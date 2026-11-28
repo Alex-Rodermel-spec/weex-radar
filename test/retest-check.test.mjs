@@ -133,7 +133,9 @@ test('existing 1m watch and 5m gating remain unchanged, retest is observation on
  assert.doesNotMatch(signals,/retest\?\.|retest\.status.*\?candidate:null/);
  assert.doesNotMatch(dispatcher,/evaluateRetestBoth|retest-check/);
  assert.doesNotMatch(early,/evaluateRetestBoth|retest-check/);
- assert.match(ntfy,/5м РЕТЕСТ: ЕЩЁ НЕ ПОДТВЕРЖДЁН/);
+ assert.match(ntfy,/binaryPhoneNotice/);
+ const binary=readFileSync(new URL('../lib/binary-phone-alert.mjs',import.meta.url),'utf8');
+ assert.match(binary,/confirmedRetest/);
  assert.match(site,/id="retest-container"/);
  const inline=site.match(/<script>([\s\S]*?)<\/script>/);
  assert.ok(inline);
