@@ -73,12 +73,14 @@ function forecast(symbol,timing,revision={sampleReady:true,status:'REVIEW_KEEP_S
  const timeframes=[1,5,10].map((v,i)=>({
   intervalMinutes:v,closedAt:closed-(i?5*MIN:0),
   direction:side,relativeVolume:1.5,rsi14:45,atr14:1,price:100,
-  voteAgreement:3,bollinger20:{position:'LOWER_HALF'}}));
+  voteAgreement:3,lastCandleBody:i===1?'DOWN':undefined,
+  bollinger20:{position:'LOWER_HALF'}}));
  return {mode:'STANDALONE_WEEX_FORECAST_1_5_10',symbol,
   exchange:'WEEX',available:true,notTrade:true,ordersSent:0,signalPermission:false,
   alignment:'THREE_TIMEFRAME_ALIGNMENT',combinedDirection:side,timeframes,
   primaryContext:{structure:'LOWER_HIGHS_LOW'},
-  arrivalTiming:timing,strongV2Review:revision};
+  arrivalTiming:timing,strongV2Review:revision,
+  reversalRisk:{sampleReady:true,risk:'CLEAR',highRisk:false,fiveMinuteBodyAtr:0.25}};
 }
 test('production-like ntfy sends non-late candidate instead of late STRONG, at same cadence and cap',async()=>{
  const env={NTFY_TOPIC:'wr-'+('c'.repeat(32))};
@@ -99,9 +101,9 @@ test('production-like ntfy sends non-late candidate instead of late STRONG, at s
  assert.equal(result.scanned,4);
  assert.equal(result.eligible,4);
  assert.equal(result.lateSuppressed,2);
- assert.equal(result.delivered,2);
+ assert.equal(result.delivered,1);
  assert.deepEqual(messages.map(x=>x.title.split(' · ')[1]),[
-  'ETHUSDT 🟥 ⬇️ SHORT','SOLUSDT 🟥 ⬇️ SHORT']);
+  'ETHUSDT 🟥 ⬇️ SHORT']);
  assert.ok(messages.every(x=>x.title.includes('ОБЫЧНЫЙ ПРОГНОЗ')));
  assert.ok(messages.every(x=>x.message.includes('НЕ сигнал входа')));
  assert.equal(result.ordersSent,0);
