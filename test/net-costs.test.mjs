@@ -118,7 +118,8 @@ test('Android ntfy confirmed signal embeds caution, 1m EARLY WATCH remains uncha
   assert.equal(res.delivered,1);
   assert.match(posts[0].title,/^🔴 НЕ ВХОДИ/);
   assert.doesNotMatch(posts[0].message,/🟢 ВХОДИ/);
-  assert.match(posts[0].message,/SL 100.05 · TP 99.9/);
+  assert.doesNotMatch(posts[0].message,/SL 100.05 · TP 99.9/);
+  assert.match(posts[0].message,/^🔴 НЕ ВХОДИ/);
   const early=await ntfySend('early',[{...s,level:'EARLY_WATCH'}]);
   assert.equal(early.delivered,1);
   assert.match(posts[1].title,/^🔴 НЕ ВХОДИ/);
