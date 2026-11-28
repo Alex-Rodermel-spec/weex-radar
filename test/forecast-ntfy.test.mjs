@@ -33,7 +33,7 @@ function precisionFixture(symbol='BTCUSDT',side='SHORT_BIAS',t=now){
 }
 test('precision channel requires clear risk and 5m evidence but claims no validated gain',()=>{
  assert.equal(FORECAST_PRECISION_POLICY.validatedAccuracyGain,false);
- assert.equal(forecastPrecisionGate(fixture()),'WEAK_5M_EVIDENCE');
+ assert.equal(forecastPrecisionGate(fixture()),'UNVERIFIED_TIMING');
  assert.equal(forecastPrecisionGate(precisionFixture()),'PRECISION_CANDIDATE');
  const risky=precisionFixture();
  risky.timeframes[2].rsi14=25;
