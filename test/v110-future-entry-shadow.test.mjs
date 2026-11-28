@@ -111,7 +111,8 @@ test('no ntfy, trade, paid services, or extra cron; report is independent and au
   'trade-confirm','/capi/v3/order','process.env','@vercel/blob'])
   assert.equal(src.includes(forbidden),false,forbidden);
  assert.match(route,/futureEntry5m15m:summarizeV110FutureEntryStudy\(earlyControlRows,confirmedAuditRows,now\)/);
- assert.match(early,/entrySetup:freezeV110FutureEntrySetup\(d,now\)/);
+ assert.match(early,/const setup=freezeV110FutureEntrySetup\(d,now\)/);
+ assert.match(early,/entrySetup:setup/);
  assert.equal(policy.scannedMarketsPer20m,4);
  assert.equal(policy.newCron,false);
 });
