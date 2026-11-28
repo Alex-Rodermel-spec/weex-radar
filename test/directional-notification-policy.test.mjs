@@ -121,7 +121,7 @@ test('№108 restores orange WATCH-RISK for late 5m observations, while hard saf
  assert.equal(PHONE_POLICY.mode,'CONFIRMED_LONG_SHORT_PRECISION_FIRST');
  assert.ok(PHONE_POLICY.requires.includes('ADX_DI_CONFIRM'));
  for(const direction of ['LONG','SHORT']){
-  const late=signal({direction,closedFiveMinuteMoveBps:32,
+  const late=signal({direction,closedFiveMinuteMoveBps:48,
    retest:{[direction]:{status:'PENDING'}}});
   assert.equal(phoneGate(late,now),'EXTENDED_UNCONFIRMED');
   const alert=formatPhoneAlert({...late,level:'NORMAL',price:late.livePrice,stop:2.05,take:2.2});
