@@ -17,14 +17,23 @@ const safety={
  shadowIndicators:{available:true,adx14:28,plusDI14:30,minusDI14:12,priceVsVwapPct:0.22},
  retest:{LONG:{status:'CONFIRMED',trendAligned:true}}
 };
-test('binary ENTER requires FULL phone gate, fresh closed candle and confirmed retest',()=>{
+test('binary ENTER exactly reflects full strict phone gate, without extra silent red labels',()=>{
  const green=binaryPhoneNotice(safety,{now,deadline:'19:02:00'});
  assert.equal(green.decision,'ENTER');
  assert.match(green.title,/^🟢 ВХОДИ · BTCUSDT 🟩 ⬆️ LONG/);
  assert.ok(green.message.split('\n').length<=5);
+ // A fresh breakout may be approved before a later separately closed retest;
+ // also 15bps is not automatically over-extended for MAJOR_CRYPTO.
+ for(const [index,canEnter] of [
+  [0,{...safety,retest:{LONG:{status:'PENDING'}}}],
+  [1,{...safety,closedFiveMinuteMoveBps:15}]
+ ]){
+  const approved=binaryPhoneNotice(canEnter,{now});
+  assert.equal(approved.decision,'ENTER','valid fresh breakout '+index+' must not be falsely red');
+ }
  const variants=[
-  {...safety,retest:{LONG:{status:'PENDING'}}},
-  {...safety,closedFiveMinuteMoveBps:15},
+  {...safety,retest:{LONG:{status:'FAILED'}}},
+  {...safety,closedFiveMinuteMoveBps:40,retest:{LONG:{status:'PENDING'}}},
   {...safety,indicators:{volumeRatio:1.1}},
   {...safety,costReview:{...safety.costReview,status:'LOW_NET_RR'}},
   {...safety,advisor:{status:'WAIT'}},
@@ -53,7 +62,7 @@ test('binary confirmed phone text remains parseable in original encrypted outcom
  assert.equal(row.stop,99);
  assert.equal(row.take,103);
  assert.equal(row.netRRAtAlert,1.95);
- const red=binaryPhoneNotice({...safety,retest:{LONG:{status:'PENDING'}}},{now});
+ const red=binaryPhoneNotice({...safety,indicators:{volumeRatio:1.1}},{now});
  const parsed=parseConfirmedNotification({...message,title:red.title,message:red.message+'\n🕒 Свеча 19:00:15 · отправка 19:00:30 · задержка 15с'});
  assert.ok(parsed);
  assert.equal(parsed.decisionAtAlert,'WAIT');
