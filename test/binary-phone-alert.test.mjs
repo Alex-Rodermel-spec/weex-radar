@@ -62,10 +62,13 @@ test('binary confirmed phone text remains parseable in original encrypted outcom
  assert.equal(row.stop,99);
  assert.equal(row.take,103);
  assert.equal(row.netRRAtAlert,1.95);
- const red=binaryPhoneNotice({...safety,indicators:{volumeRatio:1.1}},{now});
+ assert.match(green.message,/⏰ До 19:02:00 · сверь цену в WEEX/);
+ const red=binaryPhoneNotice({...safety,indicators:{volumeRatio:1.1}},{now,deadline:'19:02:00'});
+ assert.equal(red.decision,'DO_NOT_ENTER');
+ assert.match(red.message,/^🔴 НЕ ВХОДИ/);
+ assert.doesNotMatch(red.message,/SL |TP |📍 Вход:|Чистый R\/R/);
  const parsed=parseConfirmedNotification({...message,title:red.title,message:red.message+'\n🕒 Свеча 19:00:15 · отправка 19:00:30 · задержка 15с'});
- assert.ok(parsed);
- assert.equal(parsed.decisionAtAlert,'WAIT');
+ assert.equal(parsed,null,'rejected phone notices are not recorded as executed or confirmed trade signals');
 });
 const env={NTFY_TOPIC:'wr-'+'e'.repeat(32)};
 const forecast={
