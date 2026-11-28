@@ -23,7 +23,8 @@ const snapshot=(symbol,i,side='LONG')=>{
    {intervalMinutes:1,closedAt:Math.floor((NOW-1000)/M)*M,
     price:1+i*.1,direction:'NEUTRAL'},
    {intervalMinutes:5,closedAt:close,
-    lastCandleBodyBps:i<6?(side==='LONG'?18:-18):0,direction:'NEUTRAL'},
+    lastCandleBodyBps:i<6?(side==='LONG'?18:-18):0,
+    recent15mMoveBps:0,direction:'NEUTRAL'},
    {intervalMinutes:10,closedAt:Math.floor((NOW-1000)/(2*F))*2*F,
     direction:'NEUTRAL'}
   ]
@@ -45,6 +46,7 @@ test('follower gets independent private derived ntfy topic, different from prima
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.minLeaders,6);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.maxMessagesPer30Minutes,1);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.holdoutEdgeProven,false);
+ assert.equal(V110_FOLLOWER_NOTICE_POLICY.maxAbsPrior15mMoveBps,25);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.noOrders,true);
 });
 test('6 leaders + quiet crypto produce ONE clearly labeled separate research watch',async()=>{
@@ -62,6 +64,7 @@ test('6 leaders + quiet crypto produce ONE clearly labeled separate research wat
  assert.match(notices[0].message,/НЕ СИГНАЛ ВХОДА/);
  assert.match(notices[0].message,/через 5 \/ 10 \/ 15 минут/);
  assert.match(notices[0].message,/6 криптовалют/);
+ assert.match(notices[0].message,/За предыдущие 15М: 0\.00%/);
  assert.doesNotMatch(notices[0].message,/\b(?:SL|TP|плечо|КУПИТЬ)\b/);
  assert.equal(notices[0].priority,3);
  assert.match(notices[0].sequenceId,/^[a-f0-9]{32}$/);
@@ -76,6 +79,30 @@ test('SHORT direction clearly marked, no false confirmed entry',async()=>{
  assert.match(messages[0].title,/🟥 SHORT\?/);
  assert.match(messages[0].message,/двигались вниз/);
  assert.match(messages[0].message,/НЕ СИГНАЛ ВХОДА/);
+});
+test('late lagger is not alerted when 15m move already occurred, or context is unavailable',async()=>{
+ const candidates=scan('SHORT').candidates;
+ assert.equal(candidates.length,10);
+ const moved=candidates.map(c=>({...c,preMove15mBps:-40}));
+ let requests=0,posts=0;
+ const live=await sendV110FollowerNotices(moved,opts(async()=>{posts++},async()=>{
+  requests++;return emptyHistory();
+ }));
+ assert.equal(live.delivered,0);
+ assert.equal(live.priorMoveBlocked,10);
+ assert.equal(live.eligible,0);
+ assert.equal(requests,0);
+ assert.equal(posts,0);
+ const unknown=candidates.map(({preMove15mBps,...rest})=>rest);
+ const missing=await sendV110FollowerNotices(unknown,opts(async()=>{posts++}));
+ assert.equal(missing.eligible,0);
+ assert.equal(missing.missingPriorContext,10);
+ assert.equal(missing.delivered,0);
+ assert.equal(posts,0);
+ const borderline=await sendV110FollowerNotices(
+  candidates.map(c=>({...c,preMove15mBps:-24.9})),opts(async()=>{posts++}));
+ assert.equal(borderline.delivered,1);
+ assert.equal(posts,1);
 });
 test('ntfy history enforces max one hypothesis in 30m and prevents retried alerts',async()=>{
  const first=scan().candidates;
