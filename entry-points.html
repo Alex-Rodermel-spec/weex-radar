@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1223">
+<meta name="description" content="№110: понятная проверка гипотетических точек входа LONG и SHORT через 5 и 15 минут.">
+<title>WEEX RADAR · Точки входа №110</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1020;--panel:#141d30;--line:#34425d;--text:#f3f7ff;--muted:#b2bfd6;--accent:#bca3ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 5% 0,#30244c 0,transparent 50%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:950px;margin:auto;padding:20px 15px 60px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--line);padding-bottom:17px}
+.logo{font-weight:800;letter-spacing:.025em}.logo span{color:var(--accent)}
+nav{display:flex;gap:15px;flex-wrap:wrap}a{color:#cfbfff;text-decoration:none;font-weight:650}a:hover{text-decoration:underline}
+h1{font-size:clamp(29px,5vw,46px);line-height:1.12;letter-spacing:-.04em;margin:25px 0 8px}
+h2{font-size:20px;margin:0 0 12px}p{margin:8px 0 13px}.lead,.muted{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:18px;margin-top:16px}
+.note{border-left:3px solid #b89cff;padding:7px 12px;background:#211b36;border-radius:7px;color:#e5dcff}
+.actions{display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin:17px 0}
+button,select{color:var(--text);background:#283450;border:1px solid #5c6b89;border-radius:10px;font:inherit;padding:10px 13px}
+button{cursor:pointer;font-weight:750}button:hover{background:#354665}button:disabled{cursor:wait;opacity:.55}
+select{width:100%;max-width:240px}label{display:block;font-size:13px;font-weight:650;color:var(--muted);margin-bottom:5px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.metric{border-radius:11px;background:#10192b;padding:15px;min-height:115px;border:1px solid #293850}
+.metric .value{font-size:clamp(25px,4vw,35px);line-height:1.25;font-weight:800;letter-spacing:-.02em}
+.metric .label{font-size:13px;color:var(--muted);margin-top:5px}
+.formrow{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px}.formrow>div{flex:1;min-width:155px}
+.stat{display:grid;grid-template-columns:1fr auto;gap:12px;padding:11px 0;border-bottom:1px solid #31415b}
+.stat:last-child{border:0}.stat b{font-variant-numeric:tabular-nums}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.explain{background:#10192b;padding:12px 14px;border-radius:11px;border:1px solid #28384e}
+.explain strong{display:block;margin-bottom:4px}.tiny{font-size:13px;color:var(--muted)}
+a.pill{border:1px solid #554d70;border-radius:8px;padding:8px 11px;display:inline-block}
+footer{color:var(--muted);font-size:13px;margin-top:20px}
+@media(max-width:590px){.grid,.legend{grid-template-columns:1fr 1fr}.metric{min-height:98px;padding:11px}.panel{padding:14px}.grid .metric:last-child{grid-column:1 / -1}}
+@media(max-width:390px){.grid,.legend{grid-template-columns:1fr}.grid .metric:last-child{grid-column:auto}}
+</style></head>
+<body><main>
+<header><div class="logo">◈ WEEX <span>RADAR</span> · №110</div>
+<nav aria-label="Разделы"><a href="/">Главный радар</a><a href="/pro.html">PRO</a><a href="/quality.html">Статистика</a></nav></header>
+<h1>🎯 Хорошая точка входа: LONG или SHORT</h1>
+<p class="lead">Здесь робот проверяет, можно ли <b>заранее рассчитать цену</b> и увидеть результат по закрытым свечам через 5 или 15 минут. Это проверка исследовательской идеи №190/191, <b>не сигнал для открытия сделки</b>.</p>
+<div class="actions"><button id="refresh" type="button">↻ Обновить результаты</button>
+<span id="updated" role="status" aria-live="polite" class="tiny">Загружаем журнал…</span></div>
+<section class="panel" aria-label="Статус исследования">
+<div class="note" id="notice">Исследование не разрешает вход. Для подтверждённого «ВХОДИ / НЕ ВХОДИ» открывай главный радар №108.</div>
+<div class="grid" style="margin-top:15px">
+<div class="metric"><div class="value" id="candidateCount">—</div><div class="label">Кандидатов по объёму и свечам · №190</div></div>
+<div class="metric"><div class="value" id="entryPlans">—</div><div class="label">Сохранено расчётных цен входа · №191</div></div>
+<div class="metric"><div class="value" id="allObserved">—</div><div class="label">Проверенных исходов выбранного периода</div></div>
+</div>
+</section>
+<section class="panel" aria-label="Результаты точек входа">
+<h2>Что произошло после расчёта точки?</h2>
+<div class="formrow">
+<div><label for="window">Через сколько минут</label><select id="window"><option value="5">5 минут</option><option value="15">15 минут</option></select></div>
+<div><label for="side">Направление</label><select id="side"><option value="ALL">Все LONG и SHORT</option><option value="LONG_BIAS">LONG ↑</option><option value="SHORT_BIAS">SHORT ↓</option></select></div>
+<div><label for="cohort">Какой тип кандидата</label><select id="cohort"><option value="possible">Подходит по объёму и свечам</option><option value="control">Не прошёл фильтр · контроль</option></select></div>
+</div>
+<div class="stat"><span>Проверенных окон (OHLC)</span><b id="observed">—</b></div>
+<div class="stat"><span>Цена входа была достигнута*</span><b id="touched">—</b></div>
+<div class="stat"><span>Цена входа не достигнута</span><b id="notTouched">—</b></div>
+<div class="stat"><span>После касания достигнута цель</span><b id="targets">—</b></div>
+<div class="stat"><span>После касания достигнут стоп</span><b id="stops">—</b></div>
+<div class="stat"><span>Неизвестен порядок внутри свечи</span><b id="ambiguous">—</b></div>
+<div class="stat"><span>Касание было, но цель/стоп не достигнуты</span><b id="noExit">—</b></div>
+<div class="stat"><span>Нет данных / ещё рано</span><b id="unknown">—</b></div>
+<p class="tiny">*«Достигнута» означает только, что свеча своим максимумом или минимумом коснулась рассчитанной цены. Это <b>не доказательство исполнения лимитного ордера</b>. Неизвестный порядок движения не считается победой.</p>
+<p id="sampleMessage" class="note">Для процента успешности пока недостаточно наблюдений.</p>
+</section>
+<section class="panel" aria-label="Как понимать результаты">
+<h2>Как читать экран</h2>
+<div class="legend">
+<div class="explain"><strong>1. Кандидат</strong><span class="tiny">№110 увидел сочетание объёма, тела свечи и направления. Это только предположение.</span></div>
+<div class="explain"><strong>2. Цена входа</strong><span class="tiny">№191 заранее зафиксировал цену отката, расчётный стоп и цель. В открытом отчёте сейчас видны суммы наблюдений, не отдельные цены.</span></div>
+<div class="explain"><strong>3. Через 5 / 15 минут</strong><span class="tiny">Робот проверяет следующие закрытые свечи: дошла ли цена до уровня и что было после.</span></div>
+<div class="explain"><strong>4. Настоящий сигнал</strong><span class="tiny">Только №108 после своих отдельных проверок может показывать «🟢 ВХОДИ LONG/SHORT». №110 не открывает сделки.</span></div>
+</div>
+</section>
+<section class="panel" aria-label="Ограничения">
+<h2>Что ещё не видно</h2>
+<p class="muted">Этот экран показывает <b>сводку</b>. Список конкретных монет и их расчётных цен пока остаётся в закрытом журнале и <b>ещё не выведен в интерфейс</b>. Мы не будем показывать выдуманные цены или называть касание свечи прибылью.</p>
+<p class="tiny">Исследование выбирает 4 из 16 криптовалют каждые 20 минут. Нет данных за период — не значит, что входов не было на всём рынке. Расчёт не учитывает реальное исполнение ордеров, задержку, очередь, фактическую комиссию и проскальзывание.</p>
+<div class="actions"><a class="pill" href="/">◈ Смотреть сигналы №108</a><a class="pill" href="/api/signals?mode=journal">Технический журнал</a></div>
+</section>
+<footer>WEEX RADAR · №110 · Только чтение публичных агрегатов журнала. На этой странице нет реальной торговли, новых подписок и фоновых запросов.</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const keys=['observed','touched','notTouched','targets','stops','ambiguous','noExit','unknown'];
+let report=null,busy=false;
+function set(id,value){$(id).textContent=value===undefined||value===null?'—':String(value)}
+function num(n){return typeof n==='number'&&Number.isFinite(n)?new Intl.NumberFormat('ru-RU').format(n):'—'}
+function show(){
+ const study=report?.entryPrice5m15m,setup=report?.futureEntry5m15m;
+ set('candidateCount',num(setup?.candidateCount));
+ set('entryPlans',num(study?.archivedPlans));
+ const group=study?.groups?.[$('cohort').value];
+ const panel=$('side').value==='ALL'?group?.horizons:group?.byDirection?.[$('side').value];
+ const h=panel?.[$('window').value];
+ const observed=h?.observed??null,missing=h?.noData??null,pending=h?.pending??null;
+ set('allObserved',num(observed));
+ set('observed',num(observed));set('touched',num(h?.touched));
+ set('notTouched',num(h?.notTouched));set('targets',num(h?.target));
+ set('stops',num(h?.stop));set('ambiguous',num(h?.ambiguous));
+ set('noExit',num(h?.noExit));
+ set('unknown',missing===null||pending===null?'—':num(missing+pending));
+ const enough=typeof h?.targetPctOfResolved==='number';
+ set('sampleMessage',enough?
+  'Доля достижения цели среди однозначно завершённых сценариев: '+h.targetPctOfResolved+
+  '%. Это не реальная доходность и не доказанная точность входа.':
+  'Статистика пока не подтверждает качество входов. Нужны достаточное число новых наблюдений, разные дни и реальные проверки исполнения.');
+ const samples=study?.archivedPlans??0;
+ set('notice',samples===0?
+  '№191 запущен, но подтверждённых исследовательских планов ещё нет. На телефоне не появятся ложные «ВХОДИ».':
+  '№191 собирает исследовательские результаты. Даже отмеченная цель — не доказанный доход. Для торговых решений смотри №108.');
+}
+async function refresh(){
+ if(busy)return;busy=true;$('refresh').disabled=true;
+ set('updated','Проверяем журнал…');
+ try{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),17000);
+  let res;
+  try{res=await fetch('/api/signals?mode=journal',{cache:'no-store',signal:controller.signal})}
+  finally{clearTimeout(timer)}
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const payload=await res.json();
+  if(payload?.entryPrice5m15m?.mode!=='V110_ENTRY_PRICE_5M_15M_PROSPECTIVE'||
+   payload?.futureEntry5m15m?.status===undefined)throw Error('Исследование недоступно');
+  report=payload;show();
+  const updated=new Date(payload.generatedAt);
+  set('updated','Данные получены'+(Number.isFinite(updated.getTime())?
+   ' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}).format(updated):''));
+ }catch(e){set('updated','Не удалось прочитать журнал · '+String(e?.message||'Ошибка'));
+  if(!report)set('notice','Результаты сейчас недоступны. Это НЕ означает, что торговых сигналов нет.')}
+ finally{busy=false;$('refresh').disabled=false}
+}
+for(const id of ['window','side','cohort'])$(id).addEventListener('change',show);
+$('refresh').addEventListener('click',refresh);
+refresh();
+</script></main></body></html>
