@@ -105,7 +105,8 @@ test('existing OIDC freeze, encrypted journal and strictly future score preserve
  const encrypted=encryptJournal([],env,[],[],[],[],result.rows);
  assert.ok(!JSON.stringify(encrypted).includes('entryPricePlan'));
  const restored=decryptJournalArchive(encrypted,env);
- assert.deepEqual(restored.earlyControlRows,result.rows);
+ assert.deepEqual(restored.earlyControlRows,JSON.parse(JSON.stringify(result.rows)));
+ // JSON intentionally normalizes -0 to 0; the encrypted archive is JSON.
  const before190=result.rows.map(({entryPricePlan,entryPriceOutcomes,...row})=>row);
  const legacy=mergeV110EarlyControl(before190,[],null,future);
  assert.ok(legacy.rows.every(r=>!Object.hasOwn(r,'entryPricePlan')));
