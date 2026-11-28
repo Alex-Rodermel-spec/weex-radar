@@ -125,4 +125,7 @@ test('if ntfy cache is unavailable, retain emergency delivery using stable seque
 test('browser fallback also distinguishes strong and ordinary alerts',()=>{
  assert.match(ntfy,/binaryPhoneNotice\(s,\{early:isEarly/);
  assert.match(ntfy,/binaryPhoneNotice\(s,\{early:isEarly,deadline/);
+ assert.match(ntfy,/const notices=chosen\.map\(x=>binaryPhoneNotice/);
+ assert.match(ntfy,/const allGreen=notices\.every\(n=>n\.decision==='ENTER'\)/);
+ assert.doesNotMatch(ntfy,/\?'🔴 НЕ ВХОДИ · '\+chosen\.length\+' монет'/);
 });
