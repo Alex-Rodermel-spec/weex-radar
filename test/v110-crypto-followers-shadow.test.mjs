@@ -37,6 +37,30 @@ test('16 genuine crypto, six leaders create only quiet FOLLOWER hypotheses',()=>
  assert.equal(r.changesLive108,false);
  assert.equal(r.ordersSent,0);
 });
+test('FOLLOW distinguishes previous 5m leaders from same-candle coincidence without predicting a trade',()=>{
+ const samples=cohort(6,'SHORT');
+ const temporal=samples.map((d,i)=>({...d,timeframes:[
+  d.timeframes[0],{...d.timeframes[1],
+   previous5mBodyBps:i<6?-18:0},d.timeframes[2]
+ ]}));
+ const group=analyze(temporal,NOW);
+ assert.equal(group.candidateCount,10);
+ assert.ok(group.candidates.every(x=>x.earlierLeaderCount===6));
+ assert.ok(group.candidates.every(x=>
+  x.leadTimeEvidence==='EARLIER_LEADERS_WITH_QUIET_FOLLOWER'));
+ const same=analyze(temporal.map((d,i)=>({...d,timeframes:[
+  d.timeframes[0],{...d.timeframes[1],previous5mBodyBps:0},
+  d.timeframes[2]
+ ]})),NOW);
+ assert.equal(same.candidateCount,10);
+ assert.ok(same.candidates.every(x=>
+  x.leadTimeEvidence==='SAME_WINDOW_OR_WEAK_PRIOR_LEAD'));
+ const unavailable=analyze(cohort(6,'SHORT'),NOW);
+ assert.ok(unavailable.candidates.every(x=>
+  x.leadTimeEvidence==='UNKNOWN_PREVIOUS_BAR'));
+ assert.equal(group.ordersSent,0);
+ assert.equal(group.futureOutcomesMeasured,false);
+});
 test('SHORT leader cohort makes SHORT hypotheses; five leaders do NOT qualify',()=>{
  const short=analyze(cohort(6,'SHORT'),NOW);
  assert.equal(short.status,'HYPOTHESES_FROZEN');
