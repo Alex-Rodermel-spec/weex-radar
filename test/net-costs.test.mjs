@@ -81,8 +81,9 @@ test('modelled costs stay read-only in scanner but filter low-quality phone noti
  assert.match(push,/const costReview=assessNetCosts/);
  assert.match(push,/const refreshed=\{\.\.\.signal,livePrice:quote.price,entryQuality:entry,costReview\}/);
  assert.match(push,/filterPhoneCandidates\(withFreshQuote,Date\.now\(\)\)/);
- assert.match(ntfy,/const costText=/);
- assert.match(ntfy,/isEarly\|\|cost\?\.mode!=='SHADOW_COSTS'/);
+ const binary=readFileSync(new URL('../lib/binary-phone-alert.mjs',import.meta.url),'utf8');
+ assert.match(ntfy,/binaryPhoneNotice/);
+ assert.match(binary,/phoneGate\(s,now\)==='PHONE_LONG_SHORT'/);
  assert.match(ui,/function costHint\(s\)/);
  assert.match(ui,/\$\{costHint\(s\)\}/);
  assert.doesNotMatch(signalSource,/costReview\?\.status==='PASS_ESTIMATE'\?candidate/);
@@ -115,11 +116,12 @@ test('Android ntfy confirmed signal embeds caution, 1m EARLY WATCH remains uncha
   };
   const res=await ntfySend('confirmed',[s]);
   assert.equal(res.delivered,1);
-  assert.match(posts[0].message,/РАСХОДЫ: TP меньше/);
+  assert.match(posts[0].title,/^🔴 НЕ ВХОДИ/);
+  assert.doesNotMatch(posts[0].message,/🟢 ВХОДИ/);
   assert.match(posts[0].message,/SL 100.05 · TP 99.9/);
   const early=await ntfySend('early',[{...s,level:'EARLY_WATCH'}]);
   assert.equal(early.delivered,1);
-  assert.match(posts[1].message,/ЖДАТЬ подтверждения 5м/);
+  assert.match(posts[1].title,/^🔴 НЕ ВХОДИ/);
   assert.doesNotMatch(posts[1].message,/РАСХОДЫ|NET R\/R/);
   assert.doesNotMatch(posts[0].message,/WR_Private/);
  }finally{

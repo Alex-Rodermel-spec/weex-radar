@@ -149,7 +149,7 @@ test('presentation does not modify live scanner, notification dedup, or cron',()
  const p=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(f,/fetch\(|trade-confirm|trade-prepare|PUSH_CRON_KEY|NTFY_TOPIC/);
  assert.match(n,/sequenceForSignal\(kind,s\)/);
- assert.match(n,/formatPhoneAlert\(s,\{early:isEarly,deadline\}\)/);
+ assert.match(n,/binaryPhoneNotice\(s,\{early:isEarly,deadline/);
  assert.match(p,/ntfySend\('confirmed',signals\)/);
  assert.doesNotMatch(p,/webpush|telegramSend|telegramPoll/);
 });

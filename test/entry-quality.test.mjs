@@ -72,7 +72,9 @@ test('the 5m feed and cron use the same risk gate but 1m early stays watch only'
  assert.match(dispatcher,/fetchCurrentQuote\(signal\.symbol,signal\.exchange\)/);
  assert.match(early,/out\.level='EARLY_WATCH'/);
  assert.doesNotMatch(early,/checkConfirmedEntry|checkEntryLevels/);
- assert.match(ntfy,/R\/R/);
+ assert.match(ntfy,/binaryPhoneNotice/);
+ const binary=readFileSync(new URL('../lib/binary-phone-alert.mjs',import.meta.url),'utf8');
+ assert.match(binary,/Чистый R\/R/);
  const inline=site.match(/<script>([\s\S]*?)<\/script>/);
  assert.ok(inline);
  assert.doesNotThrow(()=>new Script(inline[1],{filename:'index.html'}));

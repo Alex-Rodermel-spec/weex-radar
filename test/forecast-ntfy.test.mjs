@@ -213,8 +213,8 @@ test('owner gets one onboarding message in old topic; forecasts go ONLY to deriv
  assert.equal(forecasts.length,1);
  assert.ok(configs[0].click.startsWith('ntfy://ntfy.sh/'));
  assert.match(configs[0].message,/отдельные прогнозы/);
- assert.ok(forecasts.every(x=>x.title.startsWith('🔮 🔵 ОБЫЧНЫЙ ПРОГНОЗ')&&
-  /НЕ сигнал входа/.test(x.message)));
+ assert.ok(forecasts.every(x=>x.title.startsWith('🔴 НЕ ВХОДИ ·')&&
+  /^🔴 НЕ ВХОДИ\./u.test(x.message)));
  assert.ok(events.every(x=>!x.message.includes('API_SECRET')));
  const nextHistory=async url=>{
   const target=url.includes(encodeURIComponent(forecastTopic(env)))?forecastTopic(env):topic;

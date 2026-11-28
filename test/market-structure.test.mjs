@@ -131,7 +131,8 @@ test('only the intended 5m flat gate may block; 1m early and cron remain indepen
  assert.match(signals,/!sidewaysGate\?\.blocked\?candidate:null/);
  assert.doesNotMatch(dispatch,/evaluateStructure|shadowFilter/);
  assert.doesNotMatch(early,/evaluateStructure|shadowFilter/);
- assert.match(ntfy,/ТЕСТ: ПРОПУСТИТЬ/);
+ assert.match(ntfy,/binaryPhoneNotice/);
+ assert.doesNotMatch(ntfy,/ТЕСТ: ПРОПУСТИТЬ/);
  assert.match(site,/ТЕСТ: ПРОПУСТИТЬ/);
  assert.match(quality,/shadowStats/);
  for(const page of [site,quality]){
