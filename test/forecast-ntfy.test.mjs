@@ -40,7 +40,7 @@ test('precision channel requires clear risk and 5m evidence but claims no valida
  assert.equal(forecastPrecisionGate(risky),'ELEVATED_OR_UNVERIFIED_RISK');
  const unknown=precisionFixture();
  unknown.strongV2Review.sampleReady=false;
- assert.equal(forecastPrecisionGate(unknown),'WEAK_5M_EVIDENCE');
+ assert.equal(forecastPrecisionGate(unknown),'UNVERIFIED_TIMING');
 });
 test('derived channel is private, stable and different from trading topic',()=>{
  const t=forecastTopic(env);
