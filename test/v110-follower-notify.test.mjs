@@ -65,6 +65,7 @@ test('6 leaders + quiet crypto produce ONE clearly labeled separate research wat
  assert.match(notices[0].message,/через 5 \/ 10 \/ 15 минут/);
  assert.match(notices[0].message,/6 криптовалют/);
  assert.match(notices[0].message,/За предыдущие 15М: 0\.00%/);
+ assert.match(notices[0].message,/Кто начал раньше, пока НЕ подтверждено/);
  assert.doesNotMatch(notices[0].message,/\b(?:SL|TP|плечо|КУПИТЬ)\b/);
  assert.equal(notices[0].priority,3);
  assert.match(notices[0].sequenceId,/^[a-f0-9]{32}$/);
@@ -79,6 +80,19 @@ test('SHORT direction clearly marked, no false confirmed entry',async()=>{
  assert.match(messages[0].title,/🟥 SHORT\?/);
  assert.match(messages[0].message,/двигались вниз/);
  assert.match(messages[0].message,/НЕ СИГНАЛ ВХОДА/);
+});
+test('only frozen prior-candle evidence may claim earlier leaders, never trading entry',()=>{
+ const candidate=scan('LONG').candidates[0];
+ const misleading=followerNotice(candidate);
+ assert.match(misleading.message,/Кто начал раньше, пока НЕ подтверждено/);
+ const earlier=followerNotice({...candidate,
+  earlierLeaderCount:6,
+  leadTimeEvidence:'EARLIER_LEADERS_WITH_QUIET_FOLLOWER',
+  followerPrevious5mBodyBps:0});
+ assert.match(earlier.message,/6 из них начали движение ещё на предыдущей 5М/);
+ assert.match(earlier.message,/Не гарантия продолжения/);
+ assert.match(earlier.message,/НЕ СИГНАЛ ВХОДА/);
+ assert.equal(earlier.priority,3);
 });
 test('late lagger is not alerted when 15m move already occurred, or context is unavailable',async()=>{
  const candidates=scan('SHORT').candidates;

@@ -46,6 +46,39 @@ test('one protected 20m scan freezes 6 leader -> 10 quiet followers BEFORE futur
  assert.equal(result.added,10);
  assert.equal(result.rows[0].horizons[5].status,'PENDING');
 });
+test('existing OIDC writer freezes truly earlier 5m movement of leaders while follower stays quiet',async()=>{
+ const fetchPrior=async url=>{
+  const symbol=new URL(url).searchParams.get('symbol');
+  const idx=cryptos.indexOf(symbol);
+  const lastClose=Math.floor((NOW-1000)/F)*F;
+  const bars=mkBars(symbol,NOW);
+  const adjusted=bars.map(b=>{
+   const time=b[0];
+   if(idx<6&&time>=lastClose-2*F&&time<lastClose-F){
+    const close=b[1]*1.002;
+    return [time,b[1],close*1.001,b[1]*.999,close,b[5]];
+   }
+   return b;
+  });
+  return {ok:true,text:async()=>JSON.stringify({data:adjusted})};
+ };
+ const frozen=await collect(NOW,{fetchImpl:fetchPrior});
+ assert.equal(frozen.validMarkets,16);
+ assert.equal(frozen.fresh.length,10);
+ assert.ok(frozen.fresh.every(x=>x.leadTimeEvidence===
+  'EARLIER_LEADERS_WITH_QUIET_FOLLOWER'));
+ assert.ok(frozen.fresh.every(x=>x.earlierLeaderCount===6));
+ const saved=merge([],frozen.fresh,frozen.candles,NOW);
+ const study=summary(saved.rows,NOW);
+ assert.equal(study.leadTimeProspective.LONG.priorLeadersAndQuietFollower[5].frozen,10);
+ assert.equal(study.leadTimeProspective.LONG.priorLeadersAndQuietFollower[5].favorablePctDescriptive,null);
+ assert.equal(study.accuracyImproved,false);
+ const original=saved.rows.map(({leadTimeEvidence,earlierLeaderCount,
+  followerPrevious5mBodyBps,...row})=>row);
+ const legacy=merge(original,[],null,NOW);
+ assert.ok(legacy.rows.every(r=>!Object.hasOwn(r,'leadTimeEvidence')));
+ assert.equal(summary(legacy.rows,NOW).leadTimeProspective.LONG.priorLeadersAndQuietFollower[5].frozen,0);
+});
 test('next 20m writer scores exact future 5/10/15m closed candles, then preserves them',async()=>{
  const first=await collect(NOW,{fetchImpl:fetcher(NOW)});
  const archived=merge([],first.fresh,first.candles,NOW);
