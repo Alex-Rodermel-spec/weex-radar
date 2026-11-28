@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
-import {PHONE_POLICY,phoneGate,filterPhoneCandidates} from '../lib/directional-notification-policy.mjs';
+import {PHONE_POLICY,PRECISION_PHONE_POLICY,phoneGate,filterPhoneCandidates} from '../lib/directional-notification-policy.mjs';
 import {formatPhoneAlert} from '../lib/alert-presentation.mjs';
 import {fullForecastDiagnostics} from '../lib/full-forecast-diagnostics.mjs';
 
@@ -14,10 +14,14 @@ const signal=(overrides={})=>({
  advisor:{status:'REVIEW',netRR:1.8},
  costReview:{mode:'SHADOW_COSTS',status:'PASS_ESTIMATE',netRR:1.8},
  filterDiagnostic:{stage:'ready'},indicators:{rsi:63,atr:.04,volumeRatio:1.4,trend15:'UP'},
+ closedFiveMinuteMoveBps:12,
+ shadowIndicators:overrides.direction==='SHORT'?
+  {available:true,adx14:27,plusDI14:13,minusDI14:28,priceVsVwapPct:-0.18}:
+  {available:true,adx14:27,plusDI14:28,minusDI14:13,priceVsVwapPct:0.18},
  ...overrides
 });
 test('only fresh, cost-reviewed manually-reviewable WEEX LONG and SHORT can reach phone',()=>{
- assert.equal(PHONE_POLICY.mode,'CONFIRMED_LONG_SHORT_ONLY');
+ assert.equal(PHONE_POLICY.mode,'CONFIRMED_LONG_SHORT_PRECISION_FIRST');
  assert.equal(PHONE_POLICY.earlyToPhone,false);
  assert.equal(PHONE_POLICY.forecastFollowupsToPhone,false);
  for(const side of ['LONG','SHORT'])
@@ -50,6 +54,24 @@ test('all blocked stages remain visible in diagnostic tally but never become not
  assert.equal(result.diagnostics.blocked.NOT_REVIEW_APPROVED,1);
  assert.equal(result.diagnostics.blocked.COST_RISK,1);
  assert.equal(result.diagnostics.notATrade,true);
+});
+test('precision-first phone signals use closed ADX DI VWAP and volume, reject late 5m breakout',()=>{
+ assert.equal(PRECISION_PHONE_POLICY.accuracyGainValidated,false);
+ const cases=[
+  [signal({indicators:{volumeRatio:1.19}}),'WEAK_VOLUME'],
+  [signal({shadowIndicators:{available:true,adx14:18,plusDI14:28,minusDI14:12,priceVsVwapPct:0.2}}),'WEAK_OR_OPPOSING_ADX_DI'],
+  [signal({shadowIndicators:{available:true,adx14:27,plusDI14:12,minusDI14:28,priceVsVwapPct:0.2}}),'WEAK_OR_OPPOSING_ADX_DI'],
+  [signal({shadowIndicators:{available:true,adx14:27,plusDI14:28,minusDI14:12,priceVsVwapPct:-0.01}}),'VWAP_OPPOSING'],
+  [signal({closedFiveMinuteMoveBps:48}),'EXTENDED_UNCONFIRMED'],
+  [signal({closedFiveMinuteMoveBps:null}),'MISSING_CHASE_EVIDENCE'],
+  [signal({shadowIndicators:null}),'WEAK_OR_OPPOSING_ADX_DI']
+ ];
+ for(const [row,reason] of cases)assert.equal(phoneGate(row,now),reason);
+ assert.equal(phoneGate(signal({direction:'SHORT'}),now),'PHONE_LONG_SHORT');
+ assert.equal(phoneGate(signal({closedFiveMinuteMoveBps:48,
+  retest:{LONG:{status:'CONFIRMED',trendAligned:true}}}),now),'PHONE_LONG_SHORT');
+ assert.equal(phoneGate(signal({closedFiveMinuteMoveBps:48,
+  retest:{LONG:{status:'RECENT_CONFIRMED',trendAligned:true}}}),now),'EXTENDED_UNCONFIRMED');
 });
 test('full scan explains each market without inventing LONG/SHORT on no-setup data',()=>{
  const m=[signal(),signal({symbol:'ADAUSDT',direction:null,score:null,
@@ -96,12 +118,12 @@ test('health page is valid browser JS and shows every 5m market diagnostic',()=>
 });
 
 test('№108 restores orange WATCH-RISK for late 5m observations, while hard safety gates remain',()=>{
- assert.equal(PHONE_POLICY.mode,'CONFIRMED_LONG_SHORT_ONLY');
- assert.ok(!PHONE_POLICY.requires.includes('NO_EXTENDED_5M_WITHOUT_RETEST'));
+ assert.equal(PHONE_POLICY.mode,'CONFIRMED_LONG_SHORT_PRECISION_FIRST');
+ assert.ok(PHONE_POLICY.requires.includes('ADX_DI_CONFIRM'));
  for(const direction of ['LONG','SHORT']){
   const late=signal({direction,closedFiveMinuteMoveBps:32,
    retest:{[direction]:{status:'PENDING'}}});
-  assert.equal(phoneGate(late,now),'PHONE_LONG_SHORT');
+  assert.equal(phoneGate(late,now),'EXTENDED_UNCONFIRMED');
   const alert=formatPhoneAlert({...late,level:'NORMAL',price:late.livePrice,stop:2.05,take:2.2});
   assert.match(alert.title,/^🟠 ПРОВЕРИТЬ РИСК/);
   assert.match(alert.message,/НЕ ВХОДИ ПО ОДНОМУ СИГНАЛУ/);
@@ -116,13 +138,14 @@ test('№108 restores orange WATCH-RISK for late 5m observations, while hard saf
    candleCloseTime:now-95_000}),now),'STALE_CANDLE');
  }
  const candidates=[
-  signal({symbol:'DOGEUSDT',closedFiveMinuteMoveBps:32}),
+  signal({symbol:'DOGEUSDT',closedFiveMinuteMoveBps:76}),
   signal({symbol:'XRPUSDT',closedFiveMinuteMoveBps:8}),
   signal({symbol:'ETHUSDT',direction:'SHORT',closedFiveMinuteMoveBps:34,
    retest:{SHORT:{status:'CONFIRMED',trendAligned:true}}})
  ];
  const filtered=filterPhoneCandidates(candidates,now);
- assert.deepEqual(filtered.accepted.map(x=>x.symbol),['DOGEUSDT','XRPUSDT','ETHUSDT']);
- assert.equal(filtered.diagnostics.allowed,3);
+ assert.deepEqual(filtered.accepted.map(x=>x.symbol),['XRPUSDT','ETHUSDT']);
+ assert.equal(filtered.diagnostics.allowed,2);
+ assert.equal(filtered.diagnostics.blocked.EXTENDED_UNCONFIRMED,1);
  assert.equal(filtered.diagnostics.notATrade,true);
 });
