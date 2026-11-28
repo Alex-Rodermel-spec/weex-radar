@@ -55,7 +55,7 @@ test('ntfy handles confirmation urgency and expiry while old Chrome receipts rem
  const subscribe=read('../api/push-subscribe.mjs');
  const ntfy=read('../lib/ntfy-alerts.mjs');
  const sw=read('../sw.js'),html=read('../index.html');
- assert.match(ntfy,/priority:isEarly\?4:5/);
+ assert.match(ntfy,/priority:isEarly\?4:notice\.decision==='ENTER'\?5:3/);
  assert.match(ntfy,/s\.expiresAt<=stampedAt\+12000/);
  assert.match(ntfy,/fresh\(s\)/);
  assert.match(dispatch,/deliveryMode:'ntfy-only'/);
