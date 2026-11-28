@@ -60,7 +60,7 @@ test('new symbols are allowed for read-only forecast, but never order permission
  assert.equal(forecastEligible(disallowed,now),false);
  const notifications=readFileSync(new URL('../lib/forecast-ntfy.mjs',import.meta.url),'utf8');
  assert.match(notifications,/symbols=marketSafety\.FORECAST_SYMBOLS/);
- assert.match(notifications,/MAX_PER_BUCKET=2/);
+ assert.match(notifications,/MAX_PER_BUCKET=1/);
  for(const banned of [/trade-prepare/,/trade-confirm/,/placeOrder\(/,/WEEX_API_SECRET/])
   assert.doesNotMatch(notifications,banned);
 });
