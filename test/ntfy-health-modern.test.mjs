@@ -71,6 +71,13 @@ test('gateway health uses current alert titles and does not claim Android delive
  assert.equal(failed.recentTwoHours.total,0);
 });
 
+test('health reports precision forecast cap from the active policy, not old hardcoded two',()=>{
+ const health=readFileSync(new URL('../lib/health-route.mjs',import.meta.url),'utf8');
+ const forecast=readFileSync(new URL('../lib/forecast-ntfy.mjs',import.meta.url),'utf8');
+ assert.match(health,/maxPerWindow:FORECAST_PRECISION_POLICY\.maxPer10mBucket/);
+ assert.match(forecast,/maxPer10mBucket:1/);
+ assert.doesNotMatch(health,/maxPerWindow:2/);
+});
 test('health UI displays observed counts and does not change alerts or orders',()=>{
  const ui=readFileSync(new URL('../health.html',import.meta.url),'utf8');
  const radar=readFileSync(new URL('../api/signals.mjs',import.meta.url),'utf8');
