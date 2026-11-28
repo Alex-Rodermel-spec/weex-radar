@@ -131,7 +131,7 @@ async function refresh(){
   set('updated','Данные получены'+(Number.isFinite(updated.getTime())?
    ' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}).format(updated):''));
  }catch(e){set('updated','Не удалось прочитать журнал · '+String(e?.message||'Ошибка'));
-  if(!report)set('notice','Результаты сейчас недоступны. Это НЕ означает, что торговых сигналов нет.')}
+  if(!report)set('notice','Результаты сейчас недоступны. Это не означает, что торговых сигналов нет.')}
  finally{busy=false;$('refresh').disabled=false}
 }
 for(const id of ['window','side','cohort'])$(id).addEventListener('change',show);
