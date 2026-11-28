@@ -135,7 +135,7 @@ test('existing 1m watch and 5m gating remain unchanged, retest is observation on
  assert.doesNotMatch(early,/evaluateRetestBoth|retest-check/);
  assert.match(ntfy,/binaryPhoneNotice/);
  const binary=readFileSync(new URL('../lib/binary-phone-alert.mjs',import.meta.url),'utf8');
- assert.match(binary,/confirmedRetest/);
+ assert.match(binary,/phoneGate\(s,now\)==='PHONE_LONG_SHORT'/);
  assert.match(site,/id="retest-container"/);
  const inline=site.match(/<script>([\s\S]*?)<\/script>/);
  assert.ok(inline);
