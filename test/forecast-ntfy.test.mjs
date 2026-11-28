@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {forecastTopic,forecastDue,forecastEligible,forecastMessage,
- forecastV2Line,runForecastNotifications} from '../lib/forecast-ntfy.mjs';
+ forecastV2Line,runForecastNotifications,
+ forecastPrecisionGate,FORECAST_PRECISION_POLICY} from '../lib/forecast-ntfy.mjs';
 import {parsePublishedForecast} from '../lib/forecast-journal.mjs';
 
 const now=Date.UTC(2026,10,10,10,0,30);
@@ -21,6 +22,26 @@ function fixture(symbol='BTCUSDT',side='SHORT_BIAS',t=now){
   alignment:'THREE_TIMEFRAME_ALIGNMENT',combinedDirection:side,timeframes:frames,
   primaryContext:{structure:'LOWER_HIGHS_LOW'}};
 }
+function precisionFixture(symbol='BTCUSDT',side='SHORT_BIAS',t=now){
+ const f=fixture(symbol,side,t);
+ f.reversalRisk={sampleReady:true,risk:'CLEAR',highRisk:false,fiveMinuteBodyAtr:0.25};
+ f.strongV2Review={baselineLevel:'STRONG',sampleReady:true,
+  status:'REVIEW_KEEP_STRONG',proposedLevel:'STRONG'};
+ f.arrivalTiming={sampleReady:true,lateRisk:false};
+ f.timeframes[1].lastCandleBody=side==='SHORT_BIAS'?'DOWN':'UP';
+ return f;
+}
+test('precision channel requires clear risk and 5m evidence but claims no validated gain',()=>{
+ assert.equal(FORECAST_PRECISION_POLICY.validatedAccuracyGain,false);
+ assert.equal(forecastPrecisionGate(fixture()),'WEAK_5M_EVIDENCE');
+ assert.equal(forecastPrecisionGate(precisionFixture()),'PRECISION_CANDIDATE');
+ const risky=precisionFixture();
+ risky.timeframes[2].rsi14=25;
+ assert.equal(forecastPrecisionGate(risky),'ELEVATED_OR_UNVERIFIED_RISK');
+ const unknown=precisionFixture();
+ unknown.strongV2Review.sampleReady=false;
+ assert.equal(forecastPrecisionGate(unknown),'WEAK_5M_EVIDENCE');
+});
 test('derived channel is private, stable and different from trading topic',()=>{
  const t=forecastTopic(env);
  assert.match(t,/^wr-[a-f0-9]{32}$/);
@@ -177,19 +198,19 @@ test('owner gets one onboarding message in old topic; forecasts go ONLY to deriv
  });
  const publish=async(topic,message)=>{events.push({topic,...message});return true};
  const symbols=['BTCUSDT','ETHUSDT','XRPUSDT','SOLUSDT'];
- const reader=async symbol=>fixture(symbol,'SHORT_BIAS',now);
+ const reader=async symbol=>precisionFixture(symbol,'SHORT_BIAS',now);
  const first=await runForecastNotifications({env,now,clock:()=>now,fetchImpl,publish,reader,symbols});
  assert.equal(first.configured,true);
  assert.equal(first.due,true);
  assert.equal(first.scanned,4);
  assert.equal(first.aligned,4);
  assert.equal(first.eligible,4);
- assert.equal(first.delivered,2);
+ assert.equal(first.delivered,1);
  assert.equal(first.setupSent,1);
  const configs=events.filter(x=>x.topic===topic);
  const forecasts=events.filter(x=>x.topic===forecastTopic(env));
  assert.equal(configs.length,1);
- assert.equal(forecasts.length,2);
+ assert.equal(forecasts.length,1);
  assert.ok(configs[0].click.startsWith('ntfy://ntfy.sh/'));
  assert.match(configs[0].message,/отдельные прогнозы/);
  assert.ok(forecasts.every(x=>x.title.startsWith('🔮 🔵 ОБЫЧНЫЙ ПРОГНОЗ')&&
@@ -208,7 +229,26 @@ test('owner gets one onboarding message in old topic; forecasts go ONLY to deriv
  });
  assert.equal(second.delivered,0);
  assert.equal(second.setupSent,0);
- assert.equal(events.length,3);
+ assert.equal(events.length,2);
+});
+test('precision-first suppresses CAUTION before sending while still scanning all requested markets',async()=>{
+ const sent=[];
+ const reader=async symbol=>{
+  const d=precisionFixture(symbol);
+  if(symbol==='ETHUSDT')d.timeframes[2].rsi14=25;
+  return d;
+ };
+ const result=await runForecastNotifications({
+  env,now,clock:()=>now,symbols:['BTCUSDT','ETHUSDT'],
+  reader,depthCapture:async()=>null,
+  fetchImpl:async()=>({ok:true,text:async()=>''}),
+  publish:async(topic,message)=>{sent.push({topic,...message});return true}
+ });
+ assert.equal(result.scanned,2);
+ assert.equal(result.eligible,2);
+ assert.equal(result.precisionSuppressed,1);
+ assert.equal(result.delivered,1);
+ assert.equal(sent.filter(x=>x.topic===forecastTopic(env)).length,1);
 });
 test('missing ntfy history fails closed without flooding forecast topic',async()=>{
  const messages=[];
@@ -241,7 +281,7 @@ test('main LONG/SHORT push, forecast topic and health are separated and do not p
  assert.match(dispatch,/independentForecast/);
  assert.match(health,/forecastNotifications:/);
  assert.match(health,/phoneSubscriptionVerified:false/);
- assert.match(source,/MAX_PER_BUCKET=2/);
+ assert.match(source,/MAX_PER_BUCKET=1/);
  assert.match(source,/forecastTopic\(env\)/);
  assert.match(page,/id="subscribe-forecast"/);
  assert.match(page,/ntfy:\/\/ntfy.sh\//);
