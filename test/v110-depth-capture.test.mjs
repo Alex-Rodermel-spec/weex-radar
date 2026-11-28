@@ -24,8 +24,12 @@ function fixture(symbol='BTCUSDT'){
   timeframes:[1,5,10].map((min,i)=>({
    intervalMinutes:min,closedAt:NOW-(i?300000:30000),
    direction:'LONG_BIAS',rsi14:60,relativeVolume:1.4,
-   atr14:1.0,price:100,voteAgreement:3
-  }))}
+   atr14:1.0,price:100,voteAgreement:3,lastCandleBody:i===1?'UP':undefined
+  })),
+  primaryContext:{structure:'HIGHER_HIGHS_LOW'},
+  arrivalTiming:{sampleReady:true,lateRisk:false},
+  strongV2Review:{sampleReady:true,status:'REVIEW_KEEP_STRONG',baselineLevel:'STRONG'},
+  reversalRisk:{sampleReady:true,risk:'CLEAR',highRisk:false,fiveMinuteBodyAtr:0.25}}
 }
 function archiveForecast(i,stamp,depth){
  return {id:id(i),symbol:'BTCUSDT',direction:'LONG',strength:'STANDARD',
@@ -74,7 +78,7 @@ test('bounded capture fetch is market-only, failed WEEX stays nullable',async()=
  assert.equal(V110_DEPTH_CAPTURE_POLICY.maxSnapshotsPerBucket,2);
  assert.equal(V110_DEPTH_CAPTURE_POLICY.liveSignalChanges,false);
 });
-test('only two actually sent forecasts get pre-send depth; no user-text changes',async()=>{
+test('only the single precision forecast gets pre-send depth; no user-text changes',async()=>{
  const notices=[],seen=[];
  const captured=makeV110DepthSnapshot(book,'BTCUSDT',NOW-250);
  const result=await runForecastNotifications({
@@ -85,10 +89,10 @@ test('only two actually sent forecasts get pre-send depth; no user-text changes'
   depthCapture:async symbol=>{seen.push(symbol);return captured},
   publish:async(topic,item)=>{notices.push({topic,...item});return true}
  });
- assert.equal(result.delivered,2);
- assert.equal(result.depthCaptured,2);
- assert.equal(seen.length,2);
- assert.equal(notices.length,2);
+ assert.equal(result.delivered,1);
+ assert.equal(result.depthCaptured,1);
+ assert.equal(seen.length,1);
+ assert.equal(notices.length,1);
  assert.ok(notices.every(n=>n.topic===forecastTopic(env)&&
   n.message.includes('НЕ сигнал входа')&&
   n.click.startsWith('https://weex-radar.vercel.app/forecast.html#v110d=')));

@@ -35,11 +35,14 @@ function snapshot(symbol){
     bollinger20:{position:'UPPER_HALF'}},
    {intervalMinutes:5,closedAt:current5m,direction:'LONG_BIAS',price:100,
     rsi14:61,relativeVolume:1.2,voteAgreement:3,trend:'UP',
-    lastCandleBodyBps:2},
+    lastCandleBodyBps:2,lastCandleBody:'UP'},
    {intervalMinutes:10,closedAt:current10m,direction:'LONG_BIAS',price:100,
     rsi14:61,relativeVolume:1.2,voteAgreement:3,trend:'UP',
     lastCandleBodyBps:2}
-  ],primaryContext:{structure:'HIGHER_HIGHS_LOW'}};
+  ],primaryContext:{structure:'HIGHER_HIGHS_LOW'},
+  arrivalTiming:{sampleReady:true,lateRisk:false},
+  strongV2Review:{sampleReady:true,status:'REVIEW_KEEP_STRONG',baselineLevel:'STRONG'},
+  reversalRisk:{sampleReady:true,risk:'CLEAR',highRisk:false,fiveMinuteBodyAtr:0.25}};
 }
 const history=async()=>({ok:true,text:async()=>''});
 test('exact 19 crypto/metals and 13 FX/equity markets; original 32 and manual trade-16 unchanged',()=>{
@@ -62,7 +65,7 @@ test('exact 19 crypto/metals and 13 FX/equity markets; original 32 and manual tr
   .includes(marketForecastProfile(s).group)));
  assert.equal(FORECAST_NOTIFICATION_UNIVERSE.confirmed5mUnchanged,true);
 });
-test('same 32-market ntfy research scan; only 19 permitted to compete for 2 forecast slots',async()=>{
+test('same 32-market ntfy research scan; only 19 permitted to compete for 1 precision forecast slot',async()=>{
  const sent=[],visited=[];
  const result=await runForecastNotifications({
   env,now,clock:()=>now,fetchImpl:history,
@@ -79,7 +82,7 @@ test('same 32-market ntfy research scan; only 19 permitted to compete for 2 fore
  assert.equal(result.researchUniverse,32);
  assert.equal(result.notificationUniverse,19);
  assert.equal(result.excludedFromForecastNtfy,13);
- assert.equal(result.delivered,2);
+ assert.equal(result.delivered,1);
  assert.equal(result.failed,0);
  assert.deepEqual(new Set(visited),new Set(marketSafety.FORECAST_SYMBOLS));
  assert.equal(result.all32EarlyCohortResearch.submittedSnapshots,32);
