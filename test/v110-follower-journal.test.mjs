@@ -40,6 +40,7 @@ test('one protected 20m scan freezes 6 leader -> 10 quiet followers BEFORE futur
  assert.equal(x.fresh.length,10);
  assert.ok(x.fresh.every(r=>r.leaderCount===6&&r.direction==='LONG'));
  assert.ok(x.fresh.every(r=>r.horizons[5].status==='PENDING'));
+ assert.ok(x.fresh.every(r=>r.preMove15mBps===0));
  assert.ok(x.fresh.every(r=>r.source==='OIDC_JOURNAL_PROSPECTIVE_16_CRYPTO'));
  const result=merge([],x.fresh,x.candles,NOW);
  assert.equal(result.added,10);
@@ -104,6 +105,12 @@ test('encrypt and recover prospective follower rows while legacy v1 is supported
  assert.ok(!JSON.stringify(a).includes('XRPUSDT'));
  const legacy=decryptJournalArchive(encryptJournal([],env),env);
  assert.deepEqual(legacy.leadLagRows,[]);
+ // Older encrypted follower rows have no 15m context; no retroactive labeling.
+ const oldRows=rows.map(({preMove15mBps,...record})=>record);
+ const resumed=merge(oldRows,[],null,NOW);
+ assert.equal(resumed.rows.length,10);
+ assert.ok(resumed.rows.every(x=>!Object.hasOwn(x,'preMove15mBps')));
+ assert.equal(summary(resumed.rows,NOW).preMove15mProspective.LONG.newFrozenWith15m,0);
 });
 test('only aggregate counts leave private journal, small samples never claim accuracy',async()=>{
  const f=await collect(NOW,{fetchImpl:fetcher(NOW)});
@@ -114,6 +121,9 @@ test('only aggregate counts leave private journal, small samples never claim acc
  assert.equal(a.byDirection.LONG.horizons[5].observed,0);
  assert.equal(a.byDirection.LONG.horizons[5].favorablePctDescriptive,null);
  assert.equal(a.recommendation,'KEEP_108');
+ assert.equal(a.preMove15mProspective.LONG.newFrozenWith15m,10);
+ assert.equal(a.preMove15mProspective.LONG.preMoveUnder25Bps[5].observed,0);
+ assert.equal(a.preMove15mProspective.LONG.preMoveOver25Bps[5].total,0);
  assert.equal(JSON.stringify(a).includes('XRPUSDT'),false);
  assert.equal(summary(null,NOW).status,'INVALID_INPUT');
  assert.equal(summary(Array(FOLLOWER_JOURNAL_LIMIT+1).fill(saved[0]),NOW).status,'INVALID_INPUT');
