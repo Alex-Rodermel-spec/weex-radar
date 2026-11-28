@@ -62,7 +62,7 @@ test('V5 audit never controls V4 delivery, NTFY volumes, trading or reconstructe
  assert.match(study,/row\.v5Direction===.MIXED./);
  assert.match(study,/if\(!V5_DIRECTIONS\.has/);
  assert.match(phone,/forecastEligible\(d,now\)/);
- assert.match(phone,/MAX_PER_BUCKET=2/);
+ assert.match(phone,/MAX_PER_BUCKET=1/);
  assert.doesNotMatch(study,/placeOrder\(/);
  assert.doesNotMatch(phone,/WEEX_API_SECRET|\/capi\/v3\/order|placeOrder\(/);
 });
