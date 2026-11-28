@@ -9,7 +9,7 @@ import {runForecastNotifications} from '../lib/forecast-ntfy.mjs';
 import {ntfySend} from '../lib/ntfy-alerts.mjs';
 import {linkConfirmedForecasts} from '../lib/two-stage-confirmation.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
-import {filterPhoneCandidates,PHONE_POLICY} from '../lib/directional-notification-policy.mjs';
+import {filterPhoneCandidates,phoneGate,PHONE_POLICY} from '../lib/directional-notification-policy.mjs';
 import {checkEntryLevels} from '../lib/entry-quality.mjs';
 import {summarizeFilterDiagnostics} from '../lib/filter-diagnostics.mjs';
 import {assessNetCosts} from '../lib/net-costs.mjs';
@@ -140,6 +140,16 @@ export default async function handler(req,res){
     }catch{return null}
   }));
   const withFreshQuote=checked.filter(Boolean);
+  // Freeze SAME pre-publication quote for №110's prospective old/new phone
+  // gate study, including candidates rejected by the new strict gate.
+  // No future candle, new market request, order or extra phone message.
+  const abObservedAt=Date.now();
+  const baselineCandidates=withFreshQuote.map(s=>({
+   symbol:s.symbol,direction:s.direction,candleCloseTime:s.candleCloseTime,
+   observedAt:abObservedAt,entryMid:s.livePrice,
+   entrySpreadBps:s.costReview?.observedSpreadBps??null,
+   phoneDecision:phoneGate(s,abObservedAt)
+  }));
   const review=filterPhoneCandidates(withFreshQuote,Date.now());
   // STRONG needs a REAL earlier ordinary PRE_BREAK notification plus closed 5m.
   // If early history is absent, the safe fallback label is NORMAL.
@@ -195,6 +205,7 @@ export default async function handler(req,res){
   try{
    const {runPaperTrading}=await import('../lib/paper-trading-store.mjs');
    paperTrading=await runPaperTrading({confirmed:signals,
+    baselineCandidates,
     quoteReader:symbol=>marketSafety.fetchCurrentQuote(symbol,'WEEX')});
    console.info('WEEX_RADAR_PAPER_CYCLE '+JSON.stringify(paperTrading));
   }catch(e){
