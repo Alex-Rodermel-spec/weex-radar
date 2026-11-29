@@ -116,3 +116,24 @@ test('no ntfy, trade, paid services, or extra cron; report is independent and au
  assert.equal(policy.scannedMarketsPer20m,4);
  assert.equal(policy.newCron,false);
 });
+
+test('first frozen rejection reason separates strong favorable and adverse closes, deduplicates and excludes pending',()=>{
+ const setup=freezeV110FutureEntrySetup(frozen(),now);
+ const weak=frozen();weak.timeframes[0].relativeVolume=1;
+ const rejected=freezeV110FutureEntrySetup(weak,now);
+ const row=(id,entrySetup,signedBps)=>({id,symbol:'BTCUSDT',direction:entrySetup.direction,
+  frozenAt:now,entrySetup,horizons:{5:{status:'OBSERVED',signedBps},
+  15:{status:'PENDING'}}});
+ const a=row('a',rejected,100),b=row('b',rejected,-50),c=row('c',setup,50);
+ const s=summarizeV110FutureEntryStudy([a,a,b,c],[],later);
+ const d=s.rejectionDiagnostics;
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.total,2);
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.horizons[5].strongDirectionalClose,1);
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.horizons[5].veryStrongDirectionalClose,1);
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.horizons[5].adverseAtLeast50Bps,1);
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.horizons[5].strongDirectionalPct,null);
+ assert.equal(d.INSUFFICIENT_1M_VOLUME.horizons[15].observed,0);
+ assert.equal(d.PASS.horizons[5].strongDirectionalClose,1);
+ assert.equal(s.candidateCount,1);
+ assert.equal(s.live108Changes,0);
+});
