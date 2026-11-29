@@ -102,3 +102,12 @@ test('dashboard news fetch starts strictly after forecast refresh, never modifie
  assert.doesNotMatch(sender,/v110-news-shadow|mode=v110-news|newsDisplay/);
  assert.doesNotMatch(dispatcher,/v110-news-shadow|mode=v110-news|newsDisplay/);
 });
+
+test('negative latency is not early detection and prose is not collector proof',()=>{
+ const d=summarizeV110NewsStudy([{body:event({detectedAt:'2026-11-12T17:59:30Z'})},{body:'legacy prose'}],now);
+ assert.equal(d.earlyWithin60sCandidates,0);
+ assert.equal(d.collectorEvidence.unstructuredComments,1);
+ assert.equal(d.collectorEvidence.liveCollectorHeartbeatVerified,false);
+ const empty=summarizeV110NewsStudy([{body:'legacy prose'}],now);
+ assert.equal(empty.collectorEvidence.lastStructuredDetectionAt,null);
+});
