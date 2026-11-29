@@ -94,7 +94,7 @@ test('only the single precision forecast gets pre-send depth; no user-text chang
  assert.equal(seen.length,1);
  assert.equal(notices.length,1);
  assert.ok(notices.every(n=>n.topic===forecastTopic(env)&&
-  n.message.startsWith('🔴 НЕ ВХОДИ.')&&
+  n.message.startsWith('Горизонт: 5М · вход не подтверждён')&&
   n.click.startsWith('https://weex-radar.vercel.app/forecast.html#v110d=')));
  const row=notices[0],sentAt=NOW;
  const parsed=parsePublishedForecast({event:'message',topic:row.topic,

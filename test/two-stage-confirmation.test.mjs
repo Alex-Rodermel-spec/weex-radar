@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {binaryPhoneNotice} from '../lib/binary-phone-alert.mjs';
 import {TWO_STAGE_POLICY,expectedPrebreakIds,
  classifyTwoStageConfirmation,linkConfirmedForecasts}
  from '../lib/two-stage-confirmation.mjs';
@@ -152,4 +153,22 @@ test('styled early PRE_BREAK title links to later STRONG only with matching dire
   assert.equal(result.level,'NORMAL');
   assert.equal(result.twoStage.stage,'ORDINARY_5M');
  }
+});
+
+test('actual binary EARLY PRE_BREAK message can be linked to later safe 5m signal',()=>{
+ const s=signal();
+ const earlier=CLOSE-3*MIN;
+ const early={...s,level:'EARLY_WATCH',watchType:'PRE_BREAK',
+  livePrice:1.03,forecast:{mode:'PRE_BREAK_SCENARIO',direction:'SHORT',
+   triggerPrice:1.02,invalidationPrice:1.04}};
+ const notice=binaryPhoneNotice(early,{early:true,now:earlier});
+ assert.equal(notice.decision,'DO_NOT_ENTER');
+ assert.match(notice.title,/🔮 ПРОГНОЗ/);
+ assert.match(notice.message,/Подтверждение: ниже/);
+ const row={...earlyNotice(s,earlier),title:notice.title,message:notice.message};
+ const linked=classifyTwoStageConfirmation(s,[row],NOW);
+ assert.equal(linked.level,'STRONG');
+ assert.equal(linked.twoStage.stage,'CONFIRMED_AFTER_EARLY');
+ const wrong=binaryPhoneNotice({...early,forecast:{...early.forecast,direction:'LONG'}},{early:true,now:earlier});
+ assert.equal(classifyTwoStageConfirmation(s,[{...row,title:wrong.title,message:wrong.message}],NOW).level,'NORMAL');
 });

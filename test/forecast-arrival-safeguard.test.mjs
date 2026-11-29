@@ -104,8 +104,8 @@ test('production-like ntfy sends non-late candidate instead of late STRONG, at s
  assert.equal(result.delivered,1);
  assert.deepEqual(messages.map(x=>x.title.split(' · ')[1]),[
   'ETHUSDT 🟥 ⬇️ SHORT']);
- assert.ok(messages.every(x=>x.title.startsWith('🔴 НЕ ВХОДИ ·')));
- assert.ok(messages.every(x=>x.message.startsWith('🔴 НЕ ВХОДИ.')));
+ assert.ok(messages.every(x=>x.title.startsWith('🔮 ПРОГНОЗ ·')));
+ assert.ok(messages.every(x=>x.message.startsWith('Горизонт: 5М · вход не подтверждён')));
  assert.equal(result.ordersSent,0);
  assert.equal(result.notATrade,true);
 });
