@@ -113,8 +113,10 @@ export default async function handler(req,res){
     s.expiresAt>Date.now()+15000&&s.exchange&&s.candleCloseTime);
   // A cached or slow scan is NOT a live entry. Recheck exchange quotes immediately
   // before gateway delivery, and stop late 5-minute-candle alerts.
+  const recheckReasons={};
+  const reject=reason=>{recheckReasons[reason]=(recheckReasons[reason]||0)+1;return null;};
   const checked=await Promise.all(candidates.map(async signal=>{
-    if(Date.now()-signal.candleCloseTime>90000)return null;
+    if(Date.now()-signal.candleCloseTime>90000)return reject('STALE_CANDLE');
     try{
       const quote=await marketSafety.fetchCurrentQuote(signal.symbol,signal.exchange);
       const quality=marketSafety.currentPriceQuality(signal.direction,signal.price,
@@ -133,11 +135,13 @@ export default async function handler(req,res){
         entryMid:quote.price,stop:Number(signal.stop),take:Number(signal.take),
         bid:quote.bid,ask:quote.ask
       });
-      if(!(quality.ok&&signal.entryQuality?.ok===true&&entry.ok))return null;
+      if(!quality.ok)return reject('PRICE_MOVED_OR_INVALID');
+      if(signal.entryQuality?.ok!==true)return reject('ORIGINAL_ENTRY_RISK');
+      if(!entry.ok)return reject('FRESH_ENTRY_RISK');
       const refreshed={...signal,livePrice:quote.price,entryQuality:entry,costReview};
       refreshed.advisor=adviseSymbol(refreshed,Date.now());
       return refreshed;
-    }catch{return null}
+    }catch{return reject('QUOTE_OR_RECHECK_UNAVAILABLE')}
   }));
   const withFreshQuote=checked.filter(Boolean);
   // Freeze SAME pre-publication quote for №110's prospective old/new phone
@@ -158,7 +162,8 @@ export default async function handler(req,res){
   const directionalDiagnostics={
    ...review.diagnostics,rawCandidates:candidates.length,
    recheckRejected:candidates.length-withFreshQuote.length,
-   sentToNtfy:signals.length,
+   recheckReasons,
+   submittedToNtfy:signals.length,
    strongAfterOrdinary:twoStage.linked,
    strongDowngradedWithoutEvidence:twoStage.downgraded,
    earlyHistoryAvailable:twoStage.historyAvailable
@@ -171,6 +176,9 @@ export default async function handler(req,res){
    return {enabled:false,delivered:0,failed:1,duplicates:0};
   }):Promise.resolve({enabled:Boolean(process.env.NTFY_TOPIC),delivered:0,failed:0,duplicates:0});
   const [early,ntfy]=await Promise.all([earlyPromise,ntfyPromise]);
+  console.info('WEEX_RADAR_CONFIRMED_DELIVERY '+JSON.stringify({
+   submitted:signals.length,delivered:ntfy.delivered,failed:ntfy.failed,
+   duplicates:ntfy.duplicates,finalRejected:ntfy.finalRejected??0}));
   // Separate forecast channel is strictly observational and optional.
   // It runs only in the first two minutes of each 10-minute window and
   // NEVER blocks confirmed LONG/SHORT delivery or alters order permissions.
