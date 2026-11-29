@@ -16,8 +16,8 @@ test('scheduler audit separates cron-job and GitHub without revealing secrets',(
 test('ntfy-only signed dispatch preserves filtering, starts early watch, skips old relays',()=>{
  const code=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  assert.match(code,/ntfySend\('confirmed',signals\)/);
- assert.match(code,/const earlyPromise=safeEarlyPush\(\)/);
- assert.match(code,/const early=await observeEarlyPush\(\)/);
+ assert.match(code,/const earlyPromise=safeEarlyPush\(confirmedPriority\)/);
+ assert.match(code,/const early=await observeEarlyPush\(\{confirmedPriority\}\)/);
  assert.doesNotMatch(code,/await sendEarlyPush\(\)/);
  assert.match(code,/filterPhoneCandidates\(withFreshQuote,Date\.now\(\)\)/);
  assert.match(code,/notificationPolicy:PHONE_POLICY.mode/);
