@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {evaluateV110MLShadow as evaluate,V110_ML_POLICY,evaluateV110StrongTargetML} from '../lib/v110-ml-shadow.mjs';
+import {evaluateV110MLShadow as evaluate,V110_ML_POLICY,evaluateV110StrongTargetML,evaluateV110StrongTimingML} from '../lib/v110-ml-shadow.mjs';
 
 const DAY=86_400_000,MIN=60_000,START=Date.UTC(2026,10,1);
 const NOW=Date.UTC(2026,10,10);
@@ -120,4 +120,26 @@ test('strong target model learns magnitude rather than small favorable direction
  assert.equal(a.ordersSent,0);
  assert.deepEqual(a,evaluateV110StrongTargetML(data,NOW));
  assert.equal(evaluateV110StrongTargetML(rows(),NOW).modelTrained,false);
+});
+
+test('5/10/15 strong timing compares selected checkpoint with fixed training-only baseline, includes failures and abstains on missing data',()=>{
+ const data=rows().map((r,i)=>{
+  const kind=i%4;
+  return {...r,preMove3mBps:[-50,-10,10,50][kind],
+   windows:{...r.windows,5:observed(kind===0?60:0),
+    10:observed(kind===1?60:0),15:observed(kind===2?60:0)}};
+ });
+ const out=evaluateV110StrongTimingML(data,NOW);
+ assert.equal(out.modelTrained,true);
+ assert.equal(out.holdoutN,142);
+ assert.equal(out.holdoutBaseline.anyStrong+out.holdoutBaseline.n-out.holdoutBaseline.anyStrong,142);
+ assert.ok(out.holdoutBaseline.anyStrong<out.holdoutN);
+ assert.ok(out.holdoutBaseline.exactCheckpoint<=out.holdoutBaseline.anyStrong);
+ assert.ok(out.holdoutSelected.n>0);
+ assert.equal(Object.values(out.holdoutBaseline.byPredictedHorizon).reduce((a,b)=>a+b.n,0),142);
+ assert.equal(out.readyForPromotion,false);
+ assert.equal(out.liveChanges,0);
+ assert.equal(out.ordersSent,0);
+ assert.equal(evaluateV110StrongTimingML(rows(),NOW).modelTrained,false);
+ assert.deepEqual(out,evaluateV110StrongTimingML(data,NOW));
 });
