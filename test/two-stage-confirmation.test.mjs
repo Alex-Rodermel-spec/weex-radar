@@ -13,7 +13,7 @@ const NOW=CLOSE+20_000;
 const TOPIC='WR_Private_'+('a'.repeat(24));
 function signal(patch={}){
  return {symbol:'XRPUSDT',exchange:'WEEX',status:'ok',
-  level:'STRONG',direction:'SHORT',candleCloseTime:CLOSE,
+  level:'STRONG',direction:'SHORT',price:1.01,livePrice:1.01,candleCloseTime:CLOSE,
   expiresAt:CLOSE+180_000,indicators:{volumeRatio:1.6},
   closedFiveMinuteMoveBps:18,entryQuality:{ok:true},
   advisor:{status:'REVIEW'},costReview:{status:'PASS_ESTIMATE'},
@@ -171,4 +171,29 @@ test('actual binary EARLY PRE_BREAK message can be linked to later safe 5m signa
  assert.equal(linked.twoStage.stage,'CONFIRMED_AFTER_EARLY');
  const wrong=binaryPhoneNotice({...early,forecast:{...early.forecast,direction:'LONG'}},{early:true,now:earlier});
  assert.equal(classifyTwoStageConfirmation(s,[{...row,title:wrong.title,message:wrong.message}],NOW).level,'NORMAL');
+});
+
+test('the printed breakout level must actually be crossed on both 5m close and live quote',()=>{
+ const row=earlyNotice();
+ for(const s of [signal({price:1.021}),signal({livePrice:1.021}),
+  signal({price:1.02}),signal({price:null})]){
+  assert.equal(classifyTwoStageConfirmation(s,[row],NOW).level,'NORMAL');
+ }
+ assert.equal(classifyTwoStageConfirmation(signal(),[row],NOW).level,'STRONG');
+ const long=signal({direction:'LONG',price:1.03,livePrice:1.03});
+ const longRow={...earlyNotice(long),message:'Подтверждение: выше 1,02'};
+ assert.equal(classifyTwoStageConfirmation(long,[longRow],NOW).level,'STRONG');
+ assert.equal(classifyTwoStageConfirmation({...long,livePrice:1.01},[longRow],NOW).level,'NORMAL');
+});
+test('early message states actual next and final 5m check rather than minute freshness expiry',()=>{
+ const t=Date.UTC(2026,10,29,19,3,11);
+ const s={...signal(),direction:'LONG',level:'EARLY_WATCH',watchType:'PRE_BREAK',
+  forecast:{mode:'PRE_BREAK_SCENARIO',direction:'LONG',triggerPrice:0.950639,invalidationPrice:0.948}};
+ const n=binaryPhoneNotice(s,{early:true,now:t,deadline:'20:04'});
+ assert.match(n.message,/Следующая проверка 5М: 20:05/);
+ assert.match(n.message,/Последняя проверка 5М: 20:15/);
+ assert.match(n.message,/Подтверждение: выше 0\.950639/);
+ assert.ok(!n.message.includes('20:04'));
+ assert.ok(!n.title.includes('ЖДАТЬ'));
+ assert.equal(n.decision,'DO_NOT_ENTER');
 });
