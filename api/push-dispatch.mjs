@@ -90,6 +90,11 @@ export default async function handler(req,res){
  // Resolve even on scanner failure: EARLY has no dependency on delivery success.
  let releasePriority;
  const confirmedPriority=new Promise(resolve=>{releasePriority=resolve});
+ // A confirmed 5m signal is valid at most 90 seconds after candle close.
+ // Outside that window (and away from the next close), EARLY may send
+ // immediately; there is no reason to wait for the slower full 5m scan.
+ const fiveAge=Date.now()%300000;
+ if(fiveAge>90000&&fiveAge<270000)releasePriority([]);
  const earlyPromise=safeEarlyPush(confirmedPriority).then(early=>{
   console.info('WEEX_RADAR_EARLY_RUNTIME '+JSON.stringify({
    elapsedMs:Date.now()-earlyStartedAt,checked:early.checked,
