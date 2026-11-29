@@ -79,12 +79,23 @@ test('confirmed 5m alert continues to use original WEEX Radar topic',async()=>{
  await captured(primary,async({posts,reads})=>{
   const r=await ntfySend('confirmed',[{
    symbol:'BTCUSDT',exchange:'WEEX',direction:'LONG',level:'STRONG',
-   livePrice:100,stop:97,take:105,
+   livePrice:100,stop:97,take:105,status:'ok',entryQuality:{ok:true},
+   advisor:{status:'REVIEW'},costReview:{mode:'SHADOW_COSTS',status:'PASS_ESTIMATE',netRR:1.8},
+   indicators:{volumeRatio:1.5},closedFiveMinuteMoveBps:10,
+   shadowIndicators:{available:true,adx14:30,plusDI14:32,minusDI14:10,priceVsVwapPct:0.2},
    candleCloseTime:now()-12000,expiresAt:now()+60000
   }]);
   assert.equal(r.delivered,1);
   assert.equal(posts.length,1);
   assert.equal(posts[0].topic,primary);
+  assert.match(posts[0].title,/^🟢 ВХОДИ/);
+  const rejected=await ntfySend('confirmed',[{
+   symbol:'BTCUSDT',exchange:'WEEX',direction:'LONG',level:'STRONG',
+   livePrice:100,stop:97,take:105,candleCloseTime:now()-12000,expiresAt:now()+60000
+  }]);
+  assert.equal(rejected.delivered,0);
+  assert.equal(rejected.finalRejected,1);
+  assert.equal(posts.length,1,'rejected signal must never appear on phone');
   assert.ok(reads.every(x=>x.includes(primary)));
  });
 });

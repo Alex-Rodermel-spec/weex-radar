@@ -68,7 +68,8 @@ test('the 5m feed and cron use the same risk gate but 1m early stays watch only'
  assert.match(signals,/checkConfirmedEntry\(candidate,last\.close,livePrice,volatility,five\)/);
  assert.match(signals,/entryQuality\?\.ok&&/);
  assert.match(dispatcher,/checkEntryLevels\(/);
- assert.match(dispatcher,/signal\.entryQuality\?\.ok===true&&entry\.ok/);
+ assert.match(dispatcher,/if\(signal\.entryQuality\?\.ok!==true\)return reject\('ORIGINAL_ENTRY_RISK'\)/);
+ assert.match(dispatcher,/if\(!entry\.ok\)return reject\('FRESH_ENTRY_RISK'\)/);
  assert.match(dispatcher,/fetchCurrentQuote\(signal\.symbol,signal\.exchange\)/);
  assert.match(early,/out\.level='EARLY_WATCH'/);
  assert.doesNotMatch(early,/checkConfirmedEntry|checkEntryLevels/);

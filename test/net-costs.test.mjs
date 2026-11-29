@@ -95,7 +95,7 @@ test('modelled costs stay read-only in scanner but filter low-quality phone noti
  assert.doesNotThrow(()=>new Script(script[1]));
 });
 
-test('Android ntfy confirmed signal embeds caution, 1m EARLY WATCH remains unchanged',async()=>{
+test('Android ntfy rejects unapproved costly candidate, 1m EARLY WATCH remains unchanged',async()=>{
  const {ntfySend}=await import('../lib/ntfy-alerts.mjs');
  const oldTopic=process.env.NTFY_TOPIC,originalFetch=globalThis.fetch;
  const topic='WR_Private_'+('c'.repeat(24)),posts=[];
@@ -115,15 +115,13 @@ test('Android ntfy confirmed signal embeds caution, 1m EARLY WATCH remains uncha
    costReview:assessNetCosts({...book,direction:'SHORT',stop:100.05,take:99.9})
   };
   const res=await ntfySend('confirmed',[s]);
-  assert.equal(res.delivered,1);
-  assert.match(posts[0].title,/^🔴 НЕ ВХОДИ/);
-  assert.doesNotMatch(posts[0].message,/🟢 ВХОДИ/);
-  assert.doesNotMatch(posts[0].message,/SL 100.05 · TP 99.9/);
-  assert.match(posts[0].message,/^🔴 НЕ ВХОДИ/);
+  assert.equal(res.delivered,0);
+  assert.equal(res.finalRejected,1);
+  assert.equal(posts.length,0);
   const early=await ntfySend('early',[{...s,level:'EARLY_WATCH'}]);
   assert.equal(early.delivered,1);
-  assert.match(posts[1].title,/^🔴 НЕ ВХОДИ/);
-  assert.doesNotMatch(posts[1].message,/РАСХОДЫ|NET R\/R/);
+  assert.match(posts[0].title,/^🔴 НЕ ВХОДИ/);
+  assert.doesNotMatch(posts[0].message,/РАСХОДЫ|NET R\/R/);
   assert.doesNotMatch(posts[0].message,/WR_Private/);
  }finally{
   globalThis.fetch=originalFetch;
