@@ -83,10 +83,10 @@ const forecast={
  })),
  forecastV5:{available:true,direction:'MIXED',closedAt1m:now-30_000}
 };
-test('binary forecast is always NO ENTRY and old journal still records 1m price and V5',()=>{
+test('forecast identifies direction without claiming an entry; old journal still records price and V5',()=>{
  const m=binaryForecastNotice(forecast);
- assert.match(m.title,/^🔴 НЕ ВХОДИ · XAUUSDT 🟥 ⬇️ SHORT$/u);
- assert.match(m.message,/^🔴 НЕ ВХОДИ/);
+ assert.match(m.title,/^🔮 ПРОГНОЗ · XAUUSDT 🟥 ⬇️ SHORT$/u);
+ assert.match(m.message,/^Горизонт: 5М · вход не подтверждён/);
  assert.match(m.message,/Цена 1М: 3659\.26/);
  assert.ok(m.message.split('\n').length<=5);
  assert.doesNotMatch(m.message,/сложный прогноз|ВХОДИ LONG/);
