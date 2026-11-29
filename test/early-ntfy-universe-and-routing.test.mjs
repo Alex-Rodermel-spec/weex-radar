@@ -62,7 +62,7 @@ test('PRE_BREAK 1m warning from 32 scan returns to ORIGINAL Radar ntfy for eligi
   assert.ok(posts.every(p=>p.topic===primary));
   assert.ok(posts.every(p=>p.topic!==forecastTopic({NTFY_TOPIC:primary})));
   assert.ok(reads.every(url=>url.includes(primary)));
-  assert.ok(posts.every(p=>p.message.includes('НЕ ВХОДИ')));
+  assert.ok(posts.every(p=>p.message.includes('только после подтверждения 5М')&&p.message.includes('Подтверждение:')&&p.message.includes('Отмена сценария:')));
   assert.ok(posts.every(p=>!p.message.includes('WEEX\\nWEEX')));
  });
 });
