@@ -94,14 +94,14 @@ test('cron emits prebreak ordinary alerts without skip/followup spam',()=>{
  const early=readFileSync(new URL('../lib/early-push.mjs',import.meta.url),'utf8');
  const health=readFileSync(new URL('../lib/health-route.mjs',import.meta.url),'utf8');
  const monitor=readFileSync(new URL('../lib/health-monitor.mjs',import.meta.url),'utf8');
- assert.match(push,/observeEarlyPush\(\)/);
+ assert.match(push,/observeEarlyPush\(\{confirmedPriority\}\)/);
  assert.doesNotMatch(push,/sendEarlyPush\(\)/);
  assert.doesNotMatch(push,/followupSentForecasts\(/);
  assert.match(push,/filterPhoneCandidates\(withFreshQuote,Date\.now\(\)\)/);
  assert.match(push,/ntfySend\('confirmed',signals\)/);
  assert.match(early,/export async function observeEarlyPush/);
  assert.match(early,/suppressedNotifications:Math.max/);
- assert.match(early,/await ntfySend\('early',deliverableForecasts.slice\(0,2\)\)/);
+ assert.match(early,/await ntfySend\('early',coordinated.slice\(0,2\)\)/);
  assert.match(health,/fullForecastDiagnostics\(marketResult.value,now\)/);
  assert.match(monitor,/recorded-in-diagnostics-only/);
  assert.doesNotMatch(monitor,/await publishNtfy\(main/);

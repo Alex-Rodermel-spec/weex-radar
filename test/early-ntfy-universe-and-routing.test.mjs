@@ -121,7 +121,7 @@ test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains
  const ntfy=readFileSync(new URL('../lib/ntfy-alerts.mjs',import.meta.url),'utf8');
  assert.match(early,/scanEarlyMarkets\(undefined,undefined,metrics\)/);
  assert.match(early,/deliverableForecasts=forecasts\.filter\(x=>forecastNotificationAllowed\(x\.symbol\)\)/);
- assert.match(early,/ntfySend\('early',deliverableForecasts\.slice\(0,2\)\)/);
+ assert.match(early,/ntfySend\('early',coordinated\.slice\(0,2\)\)/);
  assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,directTopic\)/);
  assert.doesNotMatch(ntfy,/sendEnvironmentNtfy\('early',selected,dedicated\)/);
  assert.match(ntfy,/signals\.filter\(x=>forecastNotificationAllowed\(x\?\.symbol\)\)/);

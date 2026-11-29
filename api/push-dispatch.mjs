@@ -39,9 +39,9 @@ export function dispatchAudit(source,http,body,checkedAt=Date.now()){
    subscribers:Number.isSafeInteger(body?.subscribers)?body.subscribers:null,
    duplicates:Number.isSafeInteger(body?.duplicates)?body.duplicates:0});
 }
-async function safeEarlyPush(){
+async function safeEarlyPush(confirmedPriority){
  try{
-  const early=await observeEarlyPush();
+  const early=await observeEarlyPush({confirmedPriority});
   // Audit scans even when no early signal is found.
   console.info('WEEX_RADAR_EARLY_DISPATCH '+JSON.stringify(early));
   return early;
@@ -87,7 +87,15 @@ export default async function handler(req,res){
  // the confirmed 5m LONG/SHORT notification path; it never publishes ntfy.
  let healthMarkets=null;
  const earlyStartedAt=Date.now();
- const earlyPromise=safeEarlyPush().then(early=>{
+ // Resolve even on scanner failure: EARLY has no dependency on delivery success.
+ let releasePriority;
+ const confirmedPriority=new Promise(resolve=>{releasePriority=resolve});
+ // A confirmed 5m signal is valid at most 90 seconds after candle close.
+ // Outside that window (and away from the next close), EARLY may send
+ // immediately; there is no reason to wait for the slower full 5m scan.
+ const fiveAge=Date.now()%300000;
+ if(fiveAge>90000&&fiveAge<270000)releasePriority([]);
+ const earlyPromise=safeEarlyPush(confirmedPriority).then(early=>{
   console.info('WEEX_RADAR_EARLY_RUNTIME '+JSON.stringify({
    elapsedMs:Date.now()-earlyStartedAt,checked:early.checked,
    earlySignals:early.earlySignals,failed:early.failed
@@ -159,6 +167,7 @@ export default async function handler(req,res){
   // If early history is absent, the safe fallback label is NORMAL.
   const twoStage=await linkConfirmedForecasts(review.accepted,{now:Date.now()});
   const signals=twoStage.signals;
+  releasePriority(signals.map(s=>s.symbol));
   const directionalDiagnostics={
    ...review.diagnostics,rawCandidates:candidates.length,
    recheckRejected:candidates.length-withFreshQuote.length,
@@ -185,7 +194,9 @@ export default async function handler(req,res){
   let independentForecast={mode:'SEPARATE_NTFY_FORECAST_1_5_10',
    configured:false,delivered:0,failed:0,ordersSent:0};
   try{
-   independentForecast=await runForecastNotifications();
+   independentForecast=await runForecastNotifications({
+    prioritySymbols:[...signals.map(s=>s.symbol),...(early.acceptedSymbols??[])]
+   });
    console.info('WEEX_RADAR_FORECAST_DISPATCH '+JSON.stringify(independentForecast));
   }catch(e){
    console.warn('WEEX_RADAR_FORECAST_DISPATCH_FAILED '+
@@ -231,6 +242,7 @@ export default async function handler(req,res){
   },healthMarkets);
  }catch(e){
   // Even if the 5m scanner fails, finish independent 1m ntfy work.
+  releasePriority([]);
   await earlyPromise;
   console.error('Push check failed:',e.message);
   return reply(res,source,503,{error:'Scan or notification delivery unavailable'},healthMarkets);

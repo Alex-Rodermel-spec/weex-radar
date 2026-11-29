@@ -26,7 +26,7 @@ test('backup check occurs after authorization but before any scan, delivery or t
  const source=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const first=source.indexOf("const source=await authorized(req)");
  const gate=source.indexOf("if(source==='github')");
- const early=source.indexOf('const earlyPromise=safeEarlyPush()');
+ const early=source.indexOf('const earlyPromise=safeEarlyPush(confirmedPriority)');
  const five=source.indexOf("const response=await fetch('https://weex-radar.vercel.app/api/signals'");
  assert.ok(first>=0&&gate>first&&early>gate&&five>early);
  assert.match(source,/const heartbeat=await latestHeartbeat\(\)/);
