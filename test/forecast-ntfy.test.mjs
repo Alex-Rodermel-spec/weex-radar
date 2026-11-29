@@ -403,7 +403,7 @@ test('higher priority same-cycle symbol is reserved in both directions; next eli
  const result=await runForecastNotifications({
   env,now:t,clock:()=>t,symbols:['BTCUSDT','ETHUSDT'],
   prioritySymbols:['BTCUSDT'],
-  reader:async symbol=>precisionFixture(symbol,symbol==='BTCUSDT'?'SHORT_BIAS':'LONG_BIAS',t),
+  reader:async symbol=>precisionFixture(symbol,'SHORT_BIAS',t),
   fetchImpl:async()=>({ok:true,text:async()=>''}),
   publish:async(topic,notice)=>{sent.push({topic,...notice})},
   depthCapture:async()=>null
@@ -411,6 +411,7 @@ test('higher priority same-cycle symbol is reserved in both directions; next eli
  assert.equal(result.scanned,2);
  assert.equal(result.eligible,2);
  assert.equal(result.delivered,1);
+ assert.equal(result.prioritySuppressed,1);
  assert.equal(sent.filter(n=>n.topic===forecastTopic(env)).length,1);
  assert.match(sent.find(n=>n.topic===forecastTopic(env)).title,/ETHUSDT/);
  assert.ok(!sent.some(n=>n.title.includes('BTCUSDT')));
