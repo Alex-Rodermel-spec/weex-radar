@@ -144,8 +144,8 @@ test('forecast follow-up cannot write orders, loosen filters, modify journal or 
  assert.match(dispatch,/reason:'LONG_SHORT_ONLY_PHONE_POLICY'/);
  assert.match(dispatch,/forecastFollowup,independentForecast,directionalDiagnostics/);
  assert.match(dispatch,/ntfySend\('confirmed',signals\)/);
- assert.match(dispatch,/const earlyPromise=safeEarlyPush\(\)/);
- assert.match(dispatch,/const early=await observeEarlyPush\(\)/);
+ assert.match(dispatch,/const earlyPromise=safeEarlyPush\(confirmedPriority\)/);
+ assert.match(dispatch,/const early=await observeEarlyPush\(\{confirmedPriority\}\)/);
  assert.match(ntfy,/followupSequence\(forecast\)/);
  for(const forbidden of [/\/trade-confirm/,/\/trade-prepare/,/@vercel\/blob/,/WEEX_API_SECRET/,/placeOrder\(/]){
   assert.doesNotMatch(core,forbidden);
