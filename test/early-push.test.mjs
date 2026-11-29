@@ -29,9 +29,9 @@ test('ntfy-only cron preserves 1m scanning independently from 5m and retains saf
  const worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
  const receiver=readFileSync(new URL('../api/push-subscribe.mjs',import.meta.url),'utf8');
  const early=readFileSync(new URL('../lib/early-push.mjs',import.meta.url),'utf8');
- assert.match(cron,/async function safeEarlyPush\(\)/);
- assert.match(cron,/const earlyPromise=safeEarlyPush\(\)/);
- assert.ok(cron.indexOf('const earlyPromise=safeEarlyPush()')<cron.indexOf("const response=await fetch('https://weex-radar.vercel.app/api/signals'"));
+ assert.match(cron,/async function safeEarlyPush\(confirmedPriority\)/);
+ assert.match(cron,/const earlyPromise=safeEarlyPush\(confirmedPriority\)/);
+ assert.ok(cron.indexOf('const earlyPromise=safeEarlyPush(confirmedPriority)')<cron.indexOf("const response=await fetch('https://weex-radar.vercel.app/api/signals'"));
  assert.match(cron,/await earlyPromise;\s*console\.error\('Push check failed:'/);
  assert.match(cron,/WEEX_RADAR_EARLY_SCAN_FAILED/);
  assert.match(cron,/ntfySend\('confirmed',signals\)/);
