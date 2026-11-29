@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {evaluateV110MLShadow as evaluate,V110_ML_POLICY} from '../lib/v110-ml-shadow.mjs';
+import {evaluateV110MLShadow as evaluate,V110_ML_POLICY,evaluateV110StrongTargetML} from '../lib/v110-ml-shadow.mjs';
 
 const DAY=86_400_000,MIN=60_000,START=Date.UTC(2026,10,1);
 const NOW=Date.UTC(2026,10,10);
@@ -103,4 +103,21 @@ test('no HTTP, no secrets, no orders, no model API dependency, and journal-only 
   'publishNtfy','@vercel/blob','Function(','eval(']){
   assert.ok(!source.includes(word),'forbidden in shadow model: '+word);
  }
+});
+
+test('strong target model learns magnitude rather than small favorable direction',()=>{
+ const data=rows().map(r=>({...r,windows:{...r.windows,15:observed(
+  r.strength==='STANDARD'? (r.direction==='LONG'?100:65):10)}}));
+ const a=evaluateV110StrongTargetML(data,NOW);
+ assert.equal(a.modelTrained,true);
+ assert.equal(a.targetBps,50);
+ assert.equal(a.topTrainFraction,0.1);
+ assert.equal(a.holdoutBaseline.strong,71);
+ assert.ok(a.holdoutSelected.strong>0);
+ assert.ok(a.holdoutSelected.strong===a.holdoutSelected.n);
+ assert.equal(a.holdoutBaseline.adverseAtLeast50Bps,0);
+ assert.equal(a.readyForPromotion,false);
+ assert.equal(a.ordersSent,0);
+ assert.deepEqual(a,evaluateV110StrongTargetML(data,NOW));
+ assert.equal(evaluateV110StrongTargetML(rows(),NOW).modelTrained,false);
 });
