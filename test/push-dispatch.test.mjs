@@ -23,7 +23,9 @@ test('ntfy-only signed dispatch preserves filtering, starts early watch, skips o
  assert.match(code,/notificationPolicy:PHONE_POLICY.mode/);
  assert.match(code,/const \[early,ntfy\]=await Promise\.all\(\[earlyPromise,ntfyPromise\]\)/);
  assert.match(code,/const source=await authorized\(req\)/);
- assert.match(code,/if\(!\(quality\.ok&&signal\.entryQuality\?\.ok===true&&entry\.ok\)\)return null/);
+ assert.match(code,/if\(!quality\.ok\)return reject\('PRICE_MOVED_OR_INVALID'\)/);
+ assert.match(code,/if\(signal\.entryQuality\?\.ok!==true\)return reject\('ORIGINAL_ENTRY_RISK'\)/);
+ assert.match(code,/if\(!entry\.ok\)return reject\('FRESH_ENTRY_RISK'\)/);
  assert.match(code,/refreshed\.advisor=adviseSymbol/);
  assert.doesNotMatch(code,/webpush|telegramPoll|telegramSend|@vercel\/blob|VAPID_PRIVATE_KEY/);
 });
