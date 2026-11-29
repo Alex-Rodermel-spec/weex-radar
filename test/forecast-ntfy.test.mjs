@@ -277,7 +277,7 @@ test('main LONG/SHORT push, forecast topic and health are separated and do not p
  const source=readFileSync(new URL('../lib/forecast-ntfy.mjs',import.meta.url),'utf8');
  const page=readFileSync(new URL('../forecast.html',import.meta.url),'utf8');
  assert.match(dispatch,/ntfySend\('confirmed',signals\)/);
- assert.match(dispatch,/await runForecastNotifications\(\)/);
+ assert.match(dispatch,/await runForecastNotifications\(\{/);
  assert.match(dispatch,/independentForecast/);
  assert.match(health,/forecastNotifications:/);
  assert.match(health,/phoneSubscriptionVerified:false/);
@@ -395,4 +395,23 @@ test('V5 MIXED/opposite is visibly flagged on phone without changing delivered V
  assert.equal(parse(stale).v5Direction,null);
  assert.equal(forecastEligible(f,now),true,'V4 policy remains unchanged');
  assert.equal(mixed.priority,3);
+});
+
+test('higher priority same-cycle symbol is reserved in both directions; next eligible forecast can publish',async()=>{
+ const t=Date.UTC(2026,10,29,14,30,20);
+ const sent=[];
+ const result=await runForecastNotifications({
+  env,now:t,clock:()=>t,symbols:['BTCUSDT','ETHUSDT'],
+  prioritySymbols:['BTCUSDT'],
+  reader:async symbol=>precisionFixture(symbol,symbol==='BTCUSDT'?'SHORT_BIAS':'LONG_BIAS',t),
+  fetchImpl:async()=>({ok:true,text:async()=>''}),
+  publish:async(topic,notice)=>{sent.push({topic,...notice})},
+  depthCapture:async()=>null
+ });
+ assert.equal(result.scanned,2);
+ assert.equal(result.eligible,2);
+ assert.equal(result.delivered,1);
+ assert.equal(sent.filter(n=>n.topic===forecastTopic(env)).length,1);
+ assert.match(sent.find(n=>n.topic===forecastTopic(env)).title,/ETHUSDT/);
+ assert.ok(!sent.some(n=>n.title.includes('BTCUSDT')));
 });
