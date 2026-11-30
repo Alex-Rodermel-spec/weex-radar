@@ -185,15 +185,13 @@ test('one existing 16-crypto 10m scan remains research-only; follower topic is i
  assert.equal(r.scanned,32);
  assert.equal(r.leaderFollowerResearch.status,'HYPOTHESES_FROZEN');
  assert.equal(r.leaderFollowerResearch.candidateCount,10);
- assert.equal(r.followerNotices.delivered,1);
+ assert.equal(r.followerNotices.delivered,0);
+ assert.equal(r.followerNotices.status,'PAUSED_UNPROVEN_EDGE');
  assert.equal(r.delivered,0,'regular forecast flow did not falsely treat a lagger as 3TF aligned');
  const followerSent=sent.filter(x=>x.topic===followerTopic(env));
  const ownerInvites=sent.filter(x=>x.topic===env.NTFY_TOPIC);
- assert.equal(followerSent.length,1);
+ assert.equal(followerSent.length,0);
  assert.equal(ownerInvites.length,1,'one-tap invitation is distinct from research watch');
- assert.equal(followerSent[0].topic,followerTopic(env));
- assert.notEqual(followerSent[0].topic,forecastTopic(env));
- assert.notEqual(followerSent[0].topic,env.NTFY_TOPIC);
  assert.equal(r.ordersSent,0);
 });
 test('source and opt-in page preserve all trade paths and expose no server secrets',()=>{
