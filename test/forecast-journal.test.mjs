@@ -509,3 +509,24 @@ test('old archive missing 30/60m pre-alert fields stays UNKNOWN until historical
  assert.equal(evaluatePublishedForecast(emitted,missingRecent,now).preMove60mBps,null,
   'missing minute cannot silently be called a clean early warning');
 });
+
+test('strong close path captures a 7m target before 10m retracement and preceding adverse move',()=>{
+ const raw=Array.from({length:30},(_,i)=>{
+  const close=i===2?100.6:i===6?99.4:i===8?98.9:100;
+  return [start+i*MIN,100,Math.max(100,close),Math.min(100,close),close,500];
+ });
+ const bars=normalizeForecastMinutes(raw,now);
+ const outcome=evaluatePublishedForecast(emitted,bars,now);
+ assert.equal(outcome.windows[10].moveBps,0);
+ assert.deepEqual(outcome.strongClosePath,{n:30,f50:7,f100:9,a50:3});
+ const partial=evaluatePublishedForecast(emitted,bars,start+5*MIN+1000);
+ assert.deepEqual(partial.strongClosePath,{n:5,f50:null,f100:null,a50:3});
+ const merged=mergeForecastArchive([partial],[outcome],now);
+ assert.deepEqual(merged.rows[0].strongClosePath,outcome.strongClosePath);
+ const rotated=mergeForecastArchive(merged.rows,[partial],now);
+ assert.equal(rotated.changed,false);
+ const opened=decryptJournalArchive(encryptJournal([],env,[],merged.rows),env);
+ assert.deepEqual(opened.forecastRows[0].strongClosePath,outcome.strongClosePath);
+ const missing=evaluatePublishedForecast(emitted,bars.filter(b=>b.time!==start+4*MIN),now);
+ assert.deepEqual(missing.strongClosePath,{n:4,f50:null,f100:null,a50:3});
+});
