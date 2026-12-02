@@ -301,7 +301,14 @@ export default async function handler(req,res){
   return handleLiquidity(req,res,SYMBOLS);
  }
  try{
-  const scanned=await scanAll();
+  // The dispatcher already requests the packed 5m context. Authenticate it
+  // before returning extra internal fields; public callers keep the old schema.
+  const key=process.env.PUSH_CRON_KEY,provided=req.headers?.['x-radar-cron-key'];
+  const includeSharedFive=req.headers?.['x-radar-shared-scan']==='1'&&
+   typeof key==='string'&&key.length>0&&typeof provided==='string'&&
+   Buffer.byteLength(provided)===Buffer.byteLength(key)&&
+   timingSafeEqual(Buffer.from(provided),Buffer.from(key));
+  const scanned=await scanAll(includeSharedFive);
   const now=Date.now();
   // Display-only advice. 5m/15m scan now covers 31; entry and ntfy safety gates are unchanged.
   const symbols=scanned.map(s=>({...s,advisor:adviseSymbol(s,now)}));
