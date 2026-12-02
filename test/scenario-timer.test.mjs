@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
-import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer} from '../lib/scenario-timer.mjs';
+import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer,observeScenarioMarket} from '../lib/scenario-timer.mjs';
 const T=Date.UTC(2026,11,2,9,10,30),MIN=60000,ID='a'.repeat(32);
 const env={NTFY_TOPIC:'wr-'+('b'.repeat(32))};
 const signal={exchange:'WEEX',symbol:'HYPEUSDT',direction:'SHORT',watchType:'PRE_BREAK',livePrice:66.709,
@@ -49,4 +49,37 @@ test('browser code is valid and receives no topic or order permission',()=>{
  assert.doesNotThrow(()=>new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]));
  assert.match(html,/Authorization:'Bearer '\+token/);
  assert.doesNotMatch(html,/innerHTML|ntfy\.sh\/|trade-confirm|localStorage/);
+});
+
+
+test('market observation detects LONG and SHORT intrabar boundary even when close recovers',()=>{
+ const first=Math.ceil((T+1)/MIN)*MIN,now=first+2*MIN+1000;
+ const mk=(time,price,hi,lo)=>[time,price,hi,lo,price,100];
+ const short=[mk(first,66.70,66.80,66.60),mk(first+MIN,66.70,67,66.60)];
+ const a=observeScenarioMarket(d,T,short,now);
+ assert.equal(a.status,'INVALIDATED');assert.equal(a.invalidatedAt,first+2*MIN);
+ const long={...d,side:'LONG',reference:100,trigger:101,invalidation:99};
+ assert.equal(observeScenarioMarket(long,T,[mk(first,100,101,98.9),mk(first+MIN,100,101,99.5)],now).status,'INVALIDATED');
+ assert.equal(observeScenarioMarket(long,T,[mk(first+MIN,100,101,98.9)],now).status,'MARKET_UNKNOWN');
+ assert.equal(observeScenarioMarket(long,T,[mk(first-MIN,100,101,98),mk(first,100,101,99.5),mk(first+MIN,100,101,99.5)],now).status,'WATCHING');
+ assert.equal(observeScenarioMarket(long,T,[mk(first,100,101,99.5),mk(first+MIN,100,101,98)],first+MIN+1000).status,'WATCHING');
+});
+test('recovery is shadow evidence, never confirmation; later invalidation wins',()=>{
+ const first=Math.ceil((T+1)/MIN)*MIN,long={...d,side:'LONG',reference:100,trigger:101,invalidation:99};
+ const rows=[100,99.8,99.75,99.8,99.9,100,100].map((p,i)=>[first+i*MIN,p,p+.01,p-.01,p,100]);
+ const a=observeScenarioMarket(long,T,rows,first+5*MIN+1000);
+ assert.equal(a.status,'RECOVERY_OBSERVED');assert.ok(a.recoveryAt);
+ rows[6][3]=98.9;
+ assert.equal(observeScenarioMarket(long,T,rows,first+7*MIN+1000).status,'INVALIDATED');
+});
+test('timer API returns real market invalidation for a published scenario, never an entry',async()=>{
+ const first=Math.ceil((T+1)/MIN)*MIN,now=first+2*MIN+1000;
+ const response={code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}};
+ const calls=[];
+ await handleScenarioTimer({headers:{authorization:'Bearer '+token}},response,{env,now,fetchImpl:async(url)=>{
+  calls.push(url);
+  return {ok:true,text:async()=>url.startsWith('https://ntfy.sh/')?JSON.stringify(early):JSON.stringify([[first,66.70,67,66.60,66.70,100],[first+MIN,66.70,66.8,66.60,66.70,100]])};
+ }});
+ assert.equal(response.body.state,'MARKET_INVALIDATED');assert.equal(response.body.ordersSent,0);assert.equal(calls.length,2);
+ assert.ok(!JSON.stringify(response.body).includes(env.NTFY_TOPIC));
 });
