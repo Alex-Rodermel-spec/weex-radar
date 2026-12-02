@@ -29,3 +29,14 @@ test('never rewrite a frozen first crossing or accept logically impossible paths
  assert.equal(normalizeStrongClosePath({n:4,f50:4,f100:1,a50:null}),null);
  assert.equal(normalizeStrongClosePath({n:4,f50:null,f100:null,a50:5}),null);
 });
+test('confirmed alerts expose a separately labelled first strong closed-minute cohort',()=>{
+ const row={id:'confirmed-hype',sentAt:now-40*MIN,symbol:'HYPEUSDT',
+  direction:'LONG',strongClosePath:{n:30,f50:5,f100:null,a50:7}};
+ const d=summarizeStrongClosePaths([row],now,'CONFIRMED');
+ assert.equal(d.cohort,'CONFIRMED');
+ assert.equal(d.mode,'V110_CONFIRMED_FIRST_STRONG_CLOSED_MINUTE');
+ assert.equal(d.all[5].observed,1);
+ assert.equal(d.all[5].reached50bps,1);
+ assert.equal(d.bySymbol.HYPEUSDT.all[5].reached50bps,1);
+ assert.equal(d.bySymbol.HYPEUSDT.byDirection.LONG[5].adverse50bps,0);
+});
