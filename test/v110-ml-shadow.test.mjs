@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {evaluateV110MLShadow as evaluate,V110_ML_POLICY,evaluateV110StrongTargetML,evaluateV110StrongTimingML} from '../lib/v110-ml-shadow.mjs';
+import {evaluateV110MLShadow as evaluate,V110_ML_POLICY,evaluateV110StrongTargetML,evaluateV110StrongTimingML,freezeV110StrongTrial,evaluateV110StrongForward} from '../lib/v110-ml-shadow.mjs';
 
 const DAY=86_400_000,MIN=60_000,START=Date.UTC(2026,10,1);
 const NOW=Date.UTC(2026,10,10);
@@ -142,4 +142,30 @@ test('5/10/15 strong timing compares selected checkpoint with fixed training-onl
  assert.equal(out.ordersSent,0);
  assert.equal(evaluateV110StrongTimingML(rows(),NOW).modelTrained,false);
  assert.deepEqual(out,evaluateV110StrongTimingML(data,NOW));
+});
+
+
+test('fixed forward trial freezes before the future window and never refits on future outcomes',()=>{
+ const train=rows().map(r=>({...r,windows:{...r.windows,15:observed(r.strength==='STANDARD'?65:-20)}}));
+ const frozen=freezeV110StrongTrial(train,NOW);
+ assert.ok(frozen);
+ assert.equal(frozen.frozenAt,NOW);
+ assert.equal(freezeV110StrongTrial(rows(),NOW),null);
+ const future=train.slice(0,48).map((r,i)=>({...r,id:(10000+i).toString(16).padStart(32,'0'),
+  sentAt:NOW+MIN+i*20*MIN}));
+ const before=JSON.stringify(frozen);
+ const report=evaluateV110StrongForward([...train,...future],frozen,NOW+DAY);
+ assert.equal(report.status,'COLLECTING_FROZEN_FORWARD');
+ assert.equal(report.baseline.observed,48);
+ assert.equal(report.ordersSent,0);
+ assert.equal(report.readyForPromotion,false);
+ assert.equal(JSON.stringify(frozen),before);
+ assert.equal(evaluateV110StrongForward(train,frozen,NOW+DAY).baseline.observed,0);
+ const missing=future.map((r,i)=>i===0?{...r,windows:{}}:r);
+ assert.equal(evaluateV110StrongForward(missing,frozen,NOW+DAY).baseline.missing,1);
+ assert.equal(evaluateV110StrongForward(future,null,NOW+DAY).status,'AWAITING_ENCRYPTED_WRITER_FREEZE');
+ assert.equal(evaluateV110StrongForward(future,{...frozen,weights:[]},NOW+DAY).status,'INVALID_TRIAL');
+ assert.equal(evaluateV110StrongForward(future,frozen,NOW+8*DAY).status,'INSUFFICIENT_FORWARD_SAMPLE');
+ assert.equal(JSON.stringify(report).includes('weights'),true); // limitation mentions weights only
+ assert.equal(Object.hasOwn(report,'weights'),false);
 });

@@ -161,3 +161,16 @@ test('new data-only writer cannot silently enable trading or publish plaintext',
  assert.ok(script);
  assert.doesNotThrow(()=>new Script(script[1]));
 });
+
+
+test('encrypted archive preserves a frozen research state without exposing it',()=>{
+ const state={version:'v110-frozen-strong-forward-v1',frozenAt:NOW,endAt:NOW+7*86400000,
+  trainN:120,trainDays:3,trainStrong:20,weights:Array(13).fill(0.1),bias:0,threshold:0.6};
+ const envelope=encryptJournal([],env,[],[],[],[],[],[],state);
+ assert.equal(JSON.stringify(envelope).includes('weights'),false);
+ // Read through existing AES-GCM archive implementation.
+ return import('../lib/journal-core.mjs').then(({decryptJournalArchive})=>{
+  assert.deepEqual(decryptJournalArchive(envelope,env).strongForwardTrial,state);
+  assert.equal(decryptJournalArchive(encryptJournal([],env),env).strongForwardTrial,undefined);
+ });
+});
