@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {minuteImpulseAudit,compactEarlyAudit} from '../lib/v110-minute-impulse.mjs';
 const MIN=60000,base=Date.UTC(2026,11,2,8);
 function bars(n=70){return Array.from({length:n},(_,i)=>{
- const p=i<37?100+(i%2)*0.4:100+(i%2)*0.01;
+ const p=i<48?100+(i%2)*0.4:100+(i%2)*0.01;
  return {closeTime:base+i*MIN,open:p,high:p+0.02,low:p-0.02,close:p,volume:100};
 });}
 test('candidate is frozen before later candles and first strong hits survive retrace',()=>{
