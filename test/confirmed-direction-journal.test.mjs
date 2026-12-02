@@ -60,16 +60,23 @@ test('study uses only closed WEEX candles, including prior 15m and 5m closes',as
  assert.doesNotMatch(urls[0],/order|api-key|private/i);
 });
 test('summary keeps LONG and SHORT separate, and TP/SL is not confused with direction',async()=>{
+ const HYPE={...SHORT,symbol:'HYPEUSDT'};
+ const ZEC={...SHORT,symbol:'ZECUSDT'};
  const fetchImpl=async()=>({ok:true,text:async()=>JSON.stringify(rawCandles())});
- const study=await recentConfirmedDirectionResearch([SHORT,LONG],NOW,{fetchImpl});
+ const study=await recentConfirmedDirectionResearch([SHORT,LONG,HYPE,ZEC],NOW,{fetchImpl});
  const report=summarizeConfirmedDirectionArchive(study.rows,NOW);
- assert.equal(report.archivedConfirmedDirections,2);
- assert.equal(report.windows[30].byDirection.SHORT.total,1);
+ assert.equal(report.archivedConfirmedDirections,4);
+ assert.equal(report.windows[30].byDirection.SHORT.total,3);
  assert.equal(report.windows[30].byDirection.LONG.total,1);
- assert.equal(report.windows[30].byLevel.STANDARD.total,1);
+ assert.equal(report.windows[30].byLevel.STANDARD.total,3);
  assert.equal(report.windows[30].byLevel.STRONG.total,1);
  assert.equal(report.windows[30].byDirection.SHORT.at10m.favorablePct,100);
  assert.equal(report.windows[30].byDirection.LONG.at10m.favorablePct,0);
+ // The requested individual symbol/horizon slices are available without mixing cohorts.
+ assert.equal(report.windows[30].bySymbol.HYPEUSDT.byDirection.SHORT.total,1);
+ assert.equal(report.windows[30].bySymbol.HYPEUSDT.at5m.favorablePct,0);
+ assert.equal(report.windows[30].bySymbol.ZECUSDT.byDirection.SHORT.total,1);
+ assert.equal(report.windows[30].bySymbol.ZECUSDT.at15m.favorablePct,100);
 });
 test('confirmed direction study is encrypted independently and does NOT overwrite legacy TP/SL',async()=>{
  const fetchImpl=async()=>({ok:true,text:async()=>JSON.stringify(rawCandles())});
@@ -105,6 +112,7 @@ test('private research does not enable orders, new cron, or expose individual al
  const site=readFileSync(new URL('../history.html',import.meta.url),'utf8');
  assert.doesNotMatch(source,/placeOrder|trade-confirm|trade-prepare|order\/place|createPosition|NTFY_TOPIC\s*=/);
  assert.match(route,/recentConfirmedDirectionResearch/);
+ assert.match(route,/confirmedStrongCloseMinuteStudy:summarizeStrongClosePaths\(confirmedAuditRows,now,'CONFIRMED'\)/);
  assert.match(route,/encryptJournal\(merged.rows,process.env,earlyMerged.rows,\s*forecastMerged.rows,confirmedMerged.rows,leadLagMerged.rows,\s*earlyControlMerged.rows,\s*v5IndependentMerged.rows\)/);
  assert.match(site,/confirmedAuditDirection/);
  const script=site.match(/<script>([\s\S]*?)<\/script>/);
