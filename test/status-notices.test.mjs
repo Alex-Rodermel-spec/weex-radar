@@ -11,8 +11,8 @@ const base={NTFY_TOPIC:'wr-'+'a'.repeat(32),PUSH_CRON_KEY:'Z'.repeat(40),
 const now=Date.UTC(2026,10,13,9),bucket=Math.floor(now/(15*60000));
 const heartbeat=(healthy=true,revision='aaaaaaaa')=>({
  at:now,bucket,healthy,revision,
- five:{total:32,weex:healthy?32:30,bybit:0,unavailable:healthy?0:2},
- early:{checked:32,failedMarkets:healthy?0:2}
+ five:{total:31,weex:healthy?31:29,bybit:0,unavailable:healthy?0:2},
+ early:{checked:31,failedMarkets:healthy?0:2}
 });
 const ndjson=(topic,rows)=>rows.map(x=>JSON.stringify({
  event:'message',topic,time:Math.floor(now/1000),...x
@@ -53,10 +53,10 @@ test('status distinguishes initial boot, deploy, degradation, recovery and quiet
 
 test('degraded status names failing symbols but does not claim a fix',()=>{
  const current=heartbeat(false);
- current.five.unavailableSymbols=['CADUSDT','<private>'];
+ current.five.unavailableSymbols=['EURUSDT','<private>'];
  const notice=decideStatusNotice(null,current,[],now);
  assert.equal(notice.kind,'DEGRADED');
- assert.match(notice.message,/Рынки WEEX: 30\/32 · Нет данных: CADUSDT/);
+ assert.match(notice.message,/Рынки WEEX: 29\/31 · Нет данных: EURUSDT/);
  assert.doesNotMatch(notice.message,/<private>/);
  assert.doesNotMatch(notice.title,/LONG|SHORT/);
 });

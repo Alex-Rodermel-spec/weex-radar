@@ -34,6 +34,7 @@ test('summary counts one status per market and distinguishes no setup from block
  ];
  const x=summarizeFilterDiagnostics(rows);
  assert.equal(x.scanned,7);
+ assert.match(x.unit,/Current 7-market snapshot/);
  assert.equal(x.noSetup,2);
  assert.equal(x.candidatesBlocked,2);
  assert.equal(x.ready,1);

@@ -194,7 +194,7 @@ export default async function handler(req,res){
   try{
    const submitted=new Set(signals.map(s=>s.symbol)),raw=new Set(candidates.map(s=>s.symbol));
    const accepted=new Set(ntfy.acceptedSymbols??[]),ab=new Map(baselineCandidates.map(s=>[s.symbol,s]));
-   for(const s of result.symbols.slice(0,32)){
+   for(const s of result.symbols.slice(0,31)){
     const d=ab.get(s.symbol);
     console.info('WEEX_RADAR_108_DECISION '+JSON.stringify({symbol:s.symbol,observedAt:abObservedAt,
      at:s.candleCloseTime??null,exchange:s.exchange??null,direction:s.direction??null,

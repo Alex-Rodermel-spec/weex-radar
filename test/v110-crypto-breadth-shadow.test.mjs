@@ -16,10 +16,10 @@ const spy=(symbol,body=-20,context='SHORT_BIAS',one='SHORT_BIAS',t=now-30_000)=>
    lastCandleBodyBps:body},
   {intervalMinutes:10,direction:context,closedAt:Math.floor(now/(2*FIVE))*(2*FIVE)}
  ]});
-test('universe has 16 genuine crypto markets vs 16 equity/FX/metals',()=>{
- assert.equal(profileSymbols().length,32);
+test('universe has 16 genuine crypto markets vs 15 equity/FX/metals',()=>{
+ assert.equal(profileSymbols().length,31);
  assert.equal(crypto.length,16);
- assert.equal(nonCrypto.length,16);
+ assert.equal(nonCrypto.length,15);
  assert.equal(POLICY.actualCryptoInstruments,16);
  assert.equal(POLICY.noNewRequests,true);
  assert.equal(POLICY.noPaidApi,true);
@@ -41,7 +41,7 @@ test('same-close 16 crypto 5m snapshot registers broad down with XRP countertren
  assert.equal(out.closed5m.down,12);
  assert.equal(out.closed5m.up,4);
  assert.equal(out.closed5m.downPct,75);
- assert.equal(out.universe.nonCryptoTotal,16);
+ assert.equal(out.universe.nonCryptoTotal,15);
  assert.equal(out.byGroup.MAJOR_CRYPTO.expected,2);
  assert.equal(out.byGroup.ALT_CRYPTO.expected,11);
  assert.equal(out.byGroup.MEME_CRYPTO.expected,3);
