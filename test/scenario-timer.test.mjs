@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
-import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer,observeScenarioMarket} from '../lib/scenario-timer.mjs';
+import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer,observeScenarioMarket,forecastTimerLink} from '../lib/scenario-timer.mjs';
 const T=Date.UTC(2026,11,2,9,10,30),MIN=60000,ID='a'.repeat(32);
 const env={NTFY_TOPIC:'wr-'+('b'.repeat(32))};
 const signal={exchange:'WEEX',symbol:'HYPEUSDT',direction:'SHORT',watchType:'PRE_BREAK',livePrice:66.709,
@@ -82,4 +82,41 @@ test('timer API returns real market invalidation for a published scenario, never
  }});
  assert.equal(response.body.state,'MARKET_INVALIDATED');assert.equal(response.body.ordersSent,0);assert.equal(calls.length,2);
  assert.ok(!JSON.stringify(response.body).includes(env.NTFY_TOPIC));
+});
+
+test('independent FORECAST timer is bound to the forecast receipt and journal horizons, not an entry',async()=>{
+ const {forecastTopic}=await import('../lib/ntfy-forecast-topic.mjs');
+ const f={symbol:'ETHUSDT',exchange:'WEEX',combinedDirection:'SHORT_BIAS',
+  notTrade:true,signalPermission:false,ordersSent:0};
+ const notice={title:'🔮 ПРОГНОЗ · ETHUSDT 🟥 ⬇️ SHORT',
+  message:'Горизонт: 5М · вход не подтверждён\nЦена 1М: 1664.09 USDT · свеча 10:10\n🧪 Сила: STANDARD'};
+ const link=forecastTimerLink(f,notice,ID,T,env);
+ assert.ok(link);
+ assert.ok(!link.includes(env.NTFY_TOPIC));
+ const token=link.split('#')[1],d=verifyTimerToken(token,T,env);
+ assert.equal(d.v,2);assert.equal(d.reference,1664.09);
+ assert.equal(verifyTimerToken(token,T+61*MIN,env),null);
+ assert.equal(forecastTimerLink({...f,signalPermission:true},notice,ID,T,env),null);
+ const topic=forecastTopic(env);
+ const receipt={...notice,event:'message',topic,sequence_id:ID,time:T/1000};
+ const start=Math.ceil((T+1)/MIN)*MIN;
+ const bars=Array.from({length:15},(_,i)=>[start+i*MIN,1660,1661,1659,1660,100]);
+ const response=()=>({code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}});
+ const calls=[],run=async(record,now,raw=bars)=>{
+  const res=response();
+  await handleScenarioTimer({headers:{authorization:'Bearer '+token}},res,{env,now,fetchImpl:async url=>{
+   calls.push(url);return {ok:true,text:async()=>url.startsWith('https://ntfy.sh/')?JSON.stringify(record):JSON.stringify(raw)};
+  }});
+  return res;
+ };
+ const complete=await run(receipt,start+15*MIN+1000);
+ assert.equal(complete.code,200);assert.equal(complete.body.state,'FORECAST_COMPLETE');
+ assert.equal(complete.body.entryConfirmed,false);assert.equal(complete.body.ordersSent,0);
+ assert.equal(complete.body.checkpoints[5].moveBps,24.58);
+ assert.equal(complete.body.checkpoints[15].status,'OBSERVED');
+ assert.ok(calls[0].includes(encodeURIComponent(topic)));
+ assert.ok(!JSON.stringify(complete.body).includes(topic));
+ assert.equal((await run(receipt,start+5*MIN+1000)).body.checkpoints[10].status,'PENDING');
+ assert.equal((await run({...receipt,topic:env.NTFY_TOPIC},start+15*MIN+1000)).body.state,'RECEIPT_UNKNOWN');
+ assert.equal((await run(receipt,start+15*MIN+1000,bars.slice(1))).body.state,'FORECAST_INCOMPLETE');
 });
