@@ -13,14 +13,14 @@ const row=(id,symbol,direction='SHORT',pre=5)=>({
   5:win('OBSERVED',6),15:win('OBSERVED',-4),
   30:win('OBSERVED',10)}
 });
-test('ALWAYS includes every official 32-market instrument even with no notice',()=>{
+test('ALWAYS includes every official 31-market instrument even with no notice',()=>{
  const a=audit([],[],NOW);
  assert.equal(a.status,'DESCRIPTIVE_ONLY');
- assert.equal(a.marketsInUniverse,32);
- assert.equal(a.markets.length,32);
+ assert.equal(a.marketsInUniverse,31);
+ assert.equal(a.markets.length,31);
  assert.deepEqual(new Set(a.markets.map(m=>m.symbol)),new Set(profileSymbols()));
  assert.equal(a.marketsWithArchivedForecasts,0);
- assert.equal(a.marketsWithoutArchivedForecasts.length,32);
+ assert.equal(a.marketsWithoutArchivedForecasts.length,31);
  assert.equal(a.totals.forecast.published,0);
  assert.equal(a.ordersSent,0);
  assert.equal(a.futurePredictionApproved,false);
@@ -57,7 +57,7 @@ test('dedupe notifications, reject fabricated symbols and stop old / future rows
  assert.equal(a.marketsWithArchivedForecasts,1);
  assert.equal(a.markets.find(m=>m.symbol==='ETHUSDT').forecast.published,1);
 });
-test('all 32 market percentages visible ONLY if at least 20 observed',()=>{
+test('all 31 market percentages visible ONLY if at least 20 observed',()=>{
  const data=Array.from({length:22},(_,i)=>{
   const r=row(i+1,'SOLUSDT');
   r.windows[15]=win('OBSERVED',i<17?12:-2);

@@ -9,10 +9,10 @@ import {HEARTBEAT_MS,STALE_MS,ALERT_COOLDOWN_MS,monitorTopic,
 const env={NTFY_TOPIC:'wr-'+'a'.repeat(32),PUSH_CRON_KEY:'B'.repeat(42)};
 const healthTopic=monitorTopic(env);
 const now=HEARTBEAT_MS*100000+30_000;
-const sample={total:32,weex:32,bybit:0,unavailable:0};
-const activeEarly={checked:32,failedMarkets:0,ntfy:{failed:0}};
+const sample={total:31,weex:31,bybit:0,unavailable:0};
+const activeEarly={checked:31,failedMarkets:0,ntfy:{failed:0}};
 const data=(at,overrides={})=>({v:1,source:'cron',at,bucket:Math.floor(at/HEARTBEAT_MS),
- http:200,five:sample,early:{checked:32,failedMarkets:0},ntfyFailed:false,
+ http:200,five:sample,early:{checked:31,failedMarkets:0},ntfyFailed:false,
  healthy:true,...overrides});
 const ndjson=(topic,messages=[])=>messages.map(message=>
  JSON.stringify({event:'message',topic,...message})).join('\n');
@@ -49,13 +49,13 @@ test('forecast health counts both historic titles and new red/green direction ba
 test('unavailable WEEX symbols are named safely without marking them healthy',()=>{
  const rows=[
   {symbol:'BTCUSDT',exchange:'WEEX',status:'ok'},
-  {symbol:'CADUSDT',exchange:null,status:'error'},
+  {symbol:'EURUSDT',exchange:null,status:'error'},
   {symbol:'<private>',exchange:null,status:'error'},
-  {symbol:'CADUSDT',exchange:null,status:'error'}
+  {symbol:'EURUSDT',exchange:null,status:'error'}
  ];
  const out=snapshotMarkets(rows);
  assert.deepEqual(out,{total:4,weex:1,bybit:0,unavailable:3,
-  unavailableSymbols:['CADUSDT']});
+  unavailableSymbols:['EURUSDT']});
  assert.equal(snapshotMarkets([{symbol:'BTCUSDT',exchange:'WEEX',status:'ok'}])
   .unavailableSymbols,undefined);
 });
@@ -110,7 +110,7 @@ test('zero trading signals do not mark a successful scanner unhealthy',async()=>
  assert.equal(JSON.parse(posted.message).ntfyFailed,false);
 });
 
-test('32-market cron health rejects silently truncated early/five scans',async()=>{
+test('31-market cron health rejects silently truncated early/five scans',async()=>{
  let posted=[];
  const mock=async(_,init)=>{
   if(init.method==='POST'){

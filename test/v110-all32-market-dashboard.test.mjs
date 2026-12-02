@@ -11,7 +11,7 @@ test('history page JS remains valid and all32 render is wired to report',()=>{
   assert.match(page,new RegExp('id="'+id+'"'));
  }
  assert.match(source,/renderV110All32\(report\.all32MarketAudit\)/);
- assert.match(source,/audit\.markets\.length!==32/);
+ assert.match(source,/audit\.markets\.length!==31/);
  assert.match(source,/td\.textContent=String\(v\)/);
  assert.match(page,/Проценты по каждому инструменту скрываются при менее 20/);
 });

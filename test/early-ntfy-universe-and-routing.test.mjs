@@ -40,8 +40,8 @@ async function captured(envValue,fn){
   else process.env.NTFY_TOPIC=original;
  }
 }
-test('32 markets unchanged; crypto16 + metals3 may notify, FX6 + equities7 cannot',()=>{
- assert.equal(safety.FORECAST_SYMBOLS.length,32);
+test('31 markets unchanged; crypto16 + metals3 may notify, FX5 + equities7 cannot',()=>{
+ assert.equal(safety.FORECAST_SYMBOLS.length,31);
  assert.equal(PRIMARY_FORECAST_NOTIFICATION_SYMBOLS.length,19);
  assert.equal(RESEARCH_ONLY_FORECAST_NOTIFICATION_SYMBOLS.length,13);
  for(const s of ['AMDUSDT','MSFTUSDT','EURUSDT','JPYUSDT','GOOGLUSDT'])
@@ -49,7 +49,7 @@ test('32 markets unchanged; crypto16 + metals3 may notify, FX6 + equities7 canno
  for(const s of ['BTCUSDT','XRPUSDT','1000SHIBUSDT','XAUUSDT','XAGUSDT'])
   assert.equal(forecastNotificationAllowed(s),true);
 });
-test('PRE_BREAK 1m warning from 32 scan returns to ORIGINAL Radar ntfy for eligible crypto/metals only',async()=>{
+test('PRE_BREAK 1m warning from 31 scan returns to ORIGINAL Radar ntfy for eligible crypto/metals only',async()=>{
  const primary='wr-'+('a'.repeat(32));
  await captured(primary,async({posts,reads})=>{
   const signals=['AMDUSDT','MSFTUSDT','EURUSDT','BTCUSDT','XAUUSDT']

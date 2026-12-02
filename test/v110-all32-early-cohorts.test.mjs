@@ -16,7 +16,7 @@ const frame=(symbol,one='LONG_BIAS',five='LONG_BIAS',ten='LONG_BIAS',now=at)=>({
   {intervalMinutes:5,direction:five,closedAt:Math.floor((now-1000)/FIVE)*FIVE,lastCandleBody:'UP'},
   {intervalMinutes:10,direction:ten,closedAt:Math.floor((now-1000)/(2*FIVE))*(2*FIVE),lastCandleBody:'UP'}
  ]});
-test('representative 32/32 observation includes early 1m vs neutral 5m LONG and SHORT separately',()=>{
+test('representative 31/31 observation includes early 1m vs neutral 5m LONG and SHORT separately',()=>{
  const snaps=all.map(s=>frame(s));
  const xrp=snaps.find(x=>x.symbol==='XRPUSDT');
  xrp.timeframes[1].direction='NEUTRAL';
@@ -27,8 +27,8 @@ test('representative 32/32 observation includes early 1m vs neutral 5m LONG and 
  stock.timeframes[0].direction='SHORT_BIAS';
  stock.timeframes[1].direction='NEUTRAL';
  const r=study(snaps,at);
- assert.equal(r.status,'COMPLETE_32_CLOSED_5M');
- assert.equal(r.validSameClose,32);
+ assert.equal(r.status,'COMPLETE_31_CLOSED_5M');
+ assert.equal(r.validSameClose,31);
  assert.equal(r.missingOrStale,0);
  assert.equal(r.totalEarlyCandidates,3);
  assert.equal(r.candidateKinds.ONE_MINUTE_LEADS_NEUTRAL_FIVE.total,2);
@@ -51,21 +51,21 @@ test('two indicator biases can agree but 10m lag; neutral 1m not counted as earl
   frame(xrp,'NEUTRAL','NEUTRAL','LONG_BIAS'),
   frame(ada,'SHORT_BIAS','SHORT_BIAS','NEUTRAL')];
  const r=study(d,at);
- assert.equal(r.status,'INCOMPLETE_32_CLOSED_5M');
+ assert.equal(r.status,'INCOMPLETE_31_CLOSED_5M');
  assert.equal(r.totalEarlyCandidates,2);
  assert.equal(r.candidateKinds.ONE_AND_FIVE_AHEAD_OF_TEN.LONG,1);
  assert.equal(r.candidateKinds.ONE_AND_FIVE_AHEAD_OF_TEN.SHORT,1);
  assert.equal(r.oneMinuteNeutral,2);
  assert.equal(r.missingOrStale,28);
 });
-test('fully consistent 32 stale 5m snapshots are UNKNOWN rather than false early signals',()=>{
+test('fully consistent 31 stale 5m snapshots are UNKNOWN rather than false early signals',()=>{
  const allRows=all.map(s=>frame(s,'SHORT_BIAS','NEUTRAL','LONG_BIAS'));
  for(const d of allRows)d.timeframes[1].closedAt-=FIVE;
  const r=study(allRows,at);
- assert.equal(r.status,'INCOMPLETE_32_CLOSED_5M');
+ assert.equal(r.status,'INCOMPLETE_31_CLOSED_5M');
  assert.equal(r.validSameClose,0);
  assert.equal(r.totalEarlyCandidates,0);
- assert.equal(r.missingOrStale,32);
+ assert.equal(r.missingOrStale,31);
  assert.equal(r.expected5mCloseAt,Math.floor((at-1000)/FIVE)*FIVE);
 });
 test('duplicate symbols, Bybit, future timestamps and wrong frame ordering cannot count',()=>{
@@ -81,12 +81,12 @@ test('duplicate symbols, Bybit, future timestamps and wrong frame ordering canno
  assert.equal(x.duplicateSymbols,1);
  assert.equal(x.totalEarlyCandidates,0);
 });
-test('all six market classes add up to exactly 32',()=>{
- assert.equal(all.length,32);
+test('all six market classes add up to exactly 31',()=>{
+ assert.equal(all.length,31);
  const expected=Object.entries(P.groupSizes);
  for(const [kind,count] of expected)
   assert.equal(all.filter(s=>marketForecastProfile(s)?.group===kind).length,count);
- assert.equal(expected.reduce((sum,x)=>sum+x[1],0),32);
+ assert.equal(expected.reduce((sum,x)=>sum+x[1],0),31);
 });
 test('integration: existing 10m ntfy scan records all32 early shadow, no new ntfy sends',async()=>{
  const seen=[];
@@ -94,20 +94,20 @@ test('integration: existing 10m ntfy scan records all32 early shadow, no new ntf
  fixture.find(d=>d.symbol==='XRPUSDT').timeframes[1].direction='NEUTRAL';
  const lookup=new Map(fixture.map(d=>[d.symbol,d]));
  const r=await runForecastNotifications({
-  env:{NTFY_TOPIC:'wr-'+('z'.repeat(32))},
+  env:{NTFY_TOPIC:'wr-'+('z'.repeat(31))},
   now:at,symbols:all,
   reader:async symbol=>{seen.push(symbol);return lookup.get(symbol)},
   fetchImpl:async()=>({ok:true,text:async()=>''}),
   publish:async()=>{throw Error('should not send a real alert')}
  });
- assert.equal(r.scanned,32);
- assert.equal(r.available,32);
- assert.equal(r.all32EarlyCohortResearch.status,'COMPLETE_32_CLOSED_5M');
+ assert.equal(r.scanned,31);
+ assert.equal(r.available,31);
+ assert.equal(r.all32EarlyCohortResearch.status,'COMPLETE_31_CLOSED_5M');
  assert.equal(r.all32EarlyCohortResearch.candidateKinds.ONE_MINUTE_LEADS_NEUTRAL_FIVE.LONG,1);
  assert.equal(r.all32EarlyCohortResearch.prospectiveOutcomesMeasured,false);
  assert.equal(r.delivered,0);
  assert.equal(r.failed,0);
- assert.equal(seen.length,32);
+ assert.equal(seen.length,31);
 });
 test('research has no paid model, market fetch, secret, user data, order API, or new storage',()=>{
  const m=readFileSync(new URL('../lib/v110-all32-early-cohorts.mjs',import.meta.url),'utf8');
