@@ -122,9 +122,10 @@ export default async function handler(req,res){
   // A cached or slow scan is NOT a live entry. Recheck exchange quotes immediately
   // before gateway delivery, and stop late 5-minute-candle alerts.
   const recheckReasons={},perSymbolRecheck=new Map();
-  const reject=(reason,symbol)=>{recheckReasons[reason]=(recheckReasons[reason]||0)+1;perSymbolRecheck.set(symbol,reason);return null;};
+  const rejectForSymbol=(reason,symbol)=>{recheckReasons[reason]=(recheckReasons[reason]||0)+1;perSymbolRecheck.set(symbol,reason);return null;};
   const checked=await Promise.all(candidates.map(async signal=>{
-    if(Date.now()-signal.candleCloseTime>90000)return reject('STALE_CANDLE',signal.symbol);
+    const reject=reason=>rejectForSymbol(reason,signal.symbol);
+    if(Date.now()-signal.candleCloseTime>90000)return reject('STALE_CANDLE');
     try{
       const quote=await marketSafety.fetchCurrentQuote(signal.symbol,signal.exchange);
       const quality=marketSafety.currentPriceQuality(signal.direction,signal.price,
@@ -143,13 +144,13 @@ export default async function handler(req,res){
         entryMid:quote.price,stop:Number(signal.stop),take:Number(signal.take),
         bid:quote.bid,ask:quote.ask
       });
-      if(!quality.ok)return reject('PRICE_MOVED_OR_INVALID',signal.symbol);
-      if(signal.entryQuality?.ok!==true)return reject('ORIGINAL_ENTRY_RISK',signal.symbol);
-      if(!entry.ok)return reject('FRESH_ENTRY_RISK',signal.symbol);
+      if(!quality.ok)return reject('PRICE_MOVED_OR_INVALID');
+      if(signal.entryQuality?.ok!==true)return reject('ORIGINAL_ENTRY_RISK');
+      if(!entry.ok)return reject('FRESH_ENTRY_RISK');
       const refreshed={...signal,livePrice:quote.price,entryQuality:entry,costReview};
       refreshed.advisor=adviseSymbol(refreshed,Date.now());
       return refreshed;
-    }catch{return reject('QUOTE_OR_RECHECK_UNAVAILABLE',signal.symbol)}
+    }catch{return reject('QUOTE_OR_RECHECK_UNAVAILABLE')}
   }));
   const withFreshQuote=checked.filter(Boolean);
   // Freeze SAME pre-publication quote for №110's prospective old/new phone
