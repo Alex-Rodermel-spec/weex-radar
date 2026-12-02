@@ -39,7 +39,7 @@ test('representative 31/31 observation includes early 1m vs neutral 5m LONG and 
  assert.equal(r.byGroup.ALT_CRYPTO.leadsNeutralFive,1);
  assert.equal(r.byGroup.EQUITY_DERIVED.leadsNeutralFive,1);
  assert.equal(r.byGroup.MAJOR_CRYPTO.opposesFive,1);
- assert.equal(r.fullThreeTimeframeAlignment,29);
+ assert.equal(r.fullThreeTimeframeAlignment,28);
  assert.equal(r.prospectiveOutcomesMeasured,false);
  assert.equal(r.ordersSent,0);
  assert.equal(P.trainingWeightsChanged,false);
@@ -56,7 +56,7 @@ test('two indicator biases can agree but 10m lag; neutral 1m not counted as earl
  assert.equal(r.candidateKinds.ONE_AND_FIVE_AHEAD_OF_TEN.LONG,1);
  assert.equal(r.candidateKinds.ONE_AND_FIVE_AHEAD_OF_TEN.SHORT,1);
  assert.equal(r.oneMinuteNeutral,2);
- assert.equal(r.missingOrStale,28);
+ assert.equal(r.missingOrStale,27);
 });
 test('fully consistent 31 stale 5m snapshots are UNKNOWN rather than false early signals',()=>{
  const allRows=all.map(s=>frame(s,'SHORT_BIAS','NEUTRAL','LONG_BIAS'));

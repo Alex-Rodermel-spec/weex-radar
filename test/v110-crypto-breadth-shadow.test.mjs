@@ -16,10 +16,10 @@ const spy=(symbol,body=-20,context='SHORT_BIAS',one='SHORT_BIAS',t=now-30_000)=>
    lastCandleBodyBps:body},
   {intervalMinutes:10,direction:context,closedAt:Math.floor(now/(2*FIVE))*(2*FIVE)}
  ]});
-test('universe has 16 genuine crypto markets vs 16 equity/FX/metals',()=>{
+test('universe has 16 genuine crypto markets vs 15 equity/FX/metals',()=>{
  assert.equal(profileSymbols().length,31);
  assert.equal(crypto.length,16);
- assert.equal(nonCrypto.length,16);
+ assert.equal(nonCrypto.length,15);
  assert.equal(POLICY.actualCryptoInstruments,16);
  assert.equal(POLICY.noNewRequests,true);
  assert.equal(POLICY.noPaidApi,true);

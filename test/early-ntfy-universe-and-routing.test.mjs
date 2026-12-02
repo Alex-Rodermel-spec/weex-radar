@@ -43,7 +43,7 @@ async function captured(envValue,fn){
 test('31 markets unchanged; crypto16 + metals3 may notify, FX5 + equities7 cannot',()=>{
  assert.equal(safety.FORECAST_SYMBOLS.length,31);
  assert.equal(PRIMARY_FORECAST_NOTIFICATION_SYMBOLS.length,19);
- assert.equal(RESEARCH_ONLY_FORECAST_NOTIFICATION_SYMBOLS.length,13);
+ assert.equal(RESEARCH_ONLY_FORECAST_NOTIFICATION_SYMBOLS.length,12);
  for(const s of ['AMDUSDT','MSFTUSDT','EURUSDT','JPYUSDT','GOOGLUSDT'])
   assert.equal(forecastNotificationAllowed(s),false);
  for(const s of ['BTCUSDT','XRPUSDT','1000SHIBUSDT','XAUUSDT','XAGUSDT'])

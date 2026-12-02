@@ -182,7 +182,7 @@ test('one existing 16-crypto 10m scan remains research-only; follower topic is i
   publish:async(topic,message)=>{sent.push({topic,...message})},
   depthCapture:async()=>null
  });
- assert.equal(r.scanned,32);
+ assert.equal(r.scanned,31);
  assert.equal(r.leaderFollowerResearch.status,'HYPOTHESES_FROZEN');
  assert.equal(r.leaderFollowerResearch.candidateCount,10);
  assert.equal(r.followerNotices.delivered,0);
