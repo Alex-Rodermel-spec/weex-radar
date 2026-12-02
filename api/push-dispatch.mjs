@@ -5,6 +5,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {jwtVerify,createRemoteJWKSet} from 'jose';
 import {_test as marketSafety} from './signals.mjs';
 import {observeEarlyPush} from '../lib/early-push.mjs';
+import {sharedForecastReader} from '../lib/shared-minute-forecast.mjs';
 import {runForecastNotifications} from '../lib/forecast-ntfy.mjs';
 import {ntfySend} from '../lib/ntfy-alerts.mjs';
 import {linkConfirmedForecasts} from '../lib/two-stage-confirmation.mjs';
@@ -103,7 +104,7 @@ export default async function handler(req,res){
   return early;
  });
  try{
-  const response=await fetch('https://weex-radar.vercel.app/api/signals',{cache:'no-store',signal:AbortSignal.timeout(26000)});
+  const response=await fetch('https://weex-radar.vercel.app/api/signals',{cache:'no-store',signal:AbortSignal.timeout(26000),redirect:'error',headers:{'x-radar-cron-key':process.env.PUSH_CRON_KEY,'x-radar-shared-scan':'1'}});
   if(!response.ok)throw Error('Radar API '+response.status);
   const result=await response.json();
   if(!Number.isFinite(result.generatedAt)||Math.abs(Date.now()-result.generatedAt)>90000||!Array.isArray(result.symbols))throw Error('Stale/invalid scan');
@@ -203,12 +204,13 @@ export default async function handler(req,res){
    }
   }catch{/* diagnostics cannot affect live delivery */}
   // Separate forecast channel is strictly observational and optional.
-  // It runs only in the first two minutes of each 10-minute window and
-  // NEVER blocks confirmed LONG/SHORT delivery or alters order permissions.
+  // Evaluate every existing minute dispatch from shared closed bars; retain the
+  // ten-minute publication cap. Never delay confirmed delivery or permit orders.
   let independentForecast={mode:'SEPARATE_NTFY_FORECAST_1_5_10',
    configured:false,delivered:0,failed:0,ordersSent:0};
   try{
    independentForecast=await runForecastNotifications({
+    sharedMinute:true,reader:sharedForecastReader(early.forecastBars1m,result.symbols),
     prioritySymbols:[...signals.map(s=>s.symbol),...(early.acceptedSymbols??[])]
    });
    console.info('WEEX_RADAR_FORECAST_DISPATCH '+JSON.stringify(independentForecast));
