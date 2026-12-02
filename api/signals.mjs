@@ -1,4 +1,6 @@
 // WEEX RADAR — market data only, no exchange keys and no trading.
+import {timingSafeEqual} from 'node:crypto';
+import {packSharedFive} from '../lib/shared-minute-forecast.mjs';
 import {checkConfirmedEntry} from '../lib/entry-quality.mjs';
 import {ACTIVE_STRATEGY} from '../lib/strategy-profile.mjs';
 import {assessNetCosts} from '../lib/net-costs.mjs';
@@ -190,14 +192,15 @@ async function fetchCurrentQuote(symbol,exchange,fetchImpl=fetch,now=Date.now())
   throw Error('Invalid or wide-spread quote');
  return {price:(bid+ask)/2,bid,ask,time:timestamp};
 }
-async function scanSymbol(symbol){
+async function scanSymbol(symbol,includeSharedFive=false){
  const errors=[];
  for(const exchange of ['WEEX','Bybit']){
   try{
    const [five,fifteen]=await Promise.all([fetchCandles(symbol,'5m',exchange),fetchCandles(symbol,'15m',exchange)]);
+   const shared=includeSharedFive&&exchange==='WEEX'?{forecastBars5m:packSharedFive(five)}:{};
    // First check candles; request extra API data only for a plausible breakout.
    const tentative=getAnalysis(five,fifteen,five.at(-1).close);
-   if(!tentative.direction)return {symbol,exchange,status:'ok',...tentative};
+   if(!tentative.direction)return {symbol,exchange,status:'ok',...tentative,...shared};
    try{
     const quote=await fetchCurrentQuote(symbol,exchange);
     const final=getAnalysis(five,fifteen,quote.price);
@@ -207,10 +210,10 @@ async function scanSymbol(symbol){
       exchange,direction:final.direction,entryMid:quote.price,
       stop:final.stop,take:final.take,bid:quote.bid,ask:quote.ask
     }):null;
-    return {symbol,exchange,status:'ok',...final,costReview};
+    return {symbol,exchange,status:'ok',...final,costReview,...shared};
    }catch(e){
     return {symbol,exchange,status:'ok',...getAnalysis(five,fifteen,null),
-      filterDiagnostic:{stage:'quote_unavailable'},
+      ...shared,filterDiagnostic:{stage:'quote_unavailable'},
       reason:'Текущая котировка недоступна — вход не подтверждён'};
    }
   }catch(e){errors.push(exchange+': '+String(e.message||e).slice(0,85));}
@@ -218,7 +221,7 @@ async function scanSymbol(symbol){
  return {symbol,exchange:null,status:'error',direction:null,level:'UNAVAILABLE',
   filterDiagnostic:{stage:'data_unavailable'},reason:errors.join(' / ')};
 }
-async function scanAll(){
+async function scanAll(includeSharedFive=false){
  // Keep four market scans in flight, including when one exchange is slow.
  // Dynamic workers avoid eight sequential batch barriers for 32 instruments,
  // while keeping WEEX request concurrency no higher than before.
@@ -226,7 +229,7 @@ async function scanAll(){
  async function worker(){
   while(next<SYMBOLS.length){
    const i=next++;
-   results[i]=await scanSymbol(SYMBOLS[i]);
+   results[i]=await scanSymbol(SYMBOLS[i],includeSharedFive);
   }
  }
  await Promise.all(Array.from({length:Math.min(4,SYMBOLS.length)},()=>worker()));
