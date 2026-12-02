@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {forecastTopic} from '../lib/forecast-ntfy.mjs';
 import {ntfySend} from '../lib/ntfy-alerts.mjs';
+import {verifyTimerToken} from '../lib/scenario-timer.mjs';
+import {parseEarlyNotification} from '../lib/early-study.mjs';
 import {formatPhoneAlert} from '../lib/alert-presentation.mjs';
 import {_test as safety} from '../api/signals.mjs';
 import {
@@ -64,6 +66,19 @@ test('PRE_BREAK 1m warning from 31 scan returns to ORIGINAL Radar ntfy for eligi
   assert.ok(reads.every(url=>url.includes(primary)));
   assert.ok(posts.every(p=>p.message.includes('только после подтверждения 5М')&&p.message.includes('Подтверждение:')&&p.message.includes('Отмена сценария:')));
   assert.ok(posts.every(p=>!p.message.includes('WEEX\\nWEEX')));
+  for(const p of posts){
+   assert.equal(p.actions.length,1);
+   assert.deepEqual(p.actions[0],{action:'view',label:'Открыть таймер',url:p.click,clear:false});
+   assert.match(p.click,/^https:\/\/weex-radar\.vercel\.app\/scenario-timer\.html#/);
+   assert.ok(!p.click.includes(primary));
+   const d=verifyTimerToken(p.click.split('#')[1],Date.now(),{NTFY_TOPIC:primary});
+   assert.ok(d);assert.equal(d.id,p.sequence_id);assert.ok(p.title.includes(d.symbol));
+   const parsed=parseEarlyNotification({...p,event:'message',time:Math.floor(d.sent/1000)});
+   assert.equal(parsed.symbol,d.symbol);assert.equal(parsed.invalidationPrice,d.invalidation);
+   assert.equal(parsed.entry,100);
+   assert.doesNotMatch(p.message,/Радар проверяет сам|Возможное ПАДЕНИЕ|Следующая проверка 5М/);
+   assert.match(p.message,/Последняя проверка 5М:/);
+  }
  });
 });
 test('all 13 excluded FX/equities still make ZERO Radar early notifications',async()=>{
@@ -89,6 +104,7 @@ test('confirmed 5m alert continues to use original WEEX Radar topic',async()=>{
   assert.equal(posts.length,1);
   assert.equal(posts[0].topic,primary);
   assert.match(posts[0].title,/^🟢 ВХОДИ/);
+  assert.equal(posts[0].actions,undefined);
   const rejected=await ntfySend('confirmed',[{
    symbol:'BTCUSDT',exchange:'WEEX',direction:'LONG',level:'STRONG',
    livePrice:100,stop:97,take:105,candleCloseTime:now()-12000,expiresAt:now()+60000
