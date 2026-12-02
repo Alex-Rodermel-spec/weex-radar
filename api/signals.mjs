@@ -13,8 +13,8 @@ import {shadowIndicators} from '../lib/shadow-indicators.mjs';
 import {evaluateTrapRisk} from '../lib/trap-risk.mjs';
 import {classifyFilterStage} from '../lib/filter-diagnostics.mjs';
 const ORIGINAL_SYMBOLS=['BTCUSDT','ETHUSDT','XRPUSDT','SOLUSDT','ALGOUSDT','1000SHIBUSDT','DOGEUSDT','XAUTUSDT','ZECUSDT','1000PEPEUSDT','HYPEUSDT','BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT'];
-const FORECAST_EXTRA_SYMBOLS=['TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT','CADUSDT','JPYUSDT','GBPUSDT','CHFUSDT','EURUSDT','GOOGLUSDT','MRNAUSDT','NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'];
-// All 32 markets receive identical READ-ONLY 1m early, 5m/15m confirmed
+const FORECAST_EXTRA_SYMBOLS=['TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT','JPYUSDT','GBPUSDT','CHFUSDT','EURUSDT','GOOGLUSDT','MRNAUSDT','NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'];
+// All 31 markets receive identical READ-ONLY 1m early, 5m/15m confirmed
 // and 1m/5m/10m forecast analysis. A missing WEEX quote/candle fails closed.
 const FORECAST_SYMBOLS=[...ORIGINAL_SYMBOLS,...FORECAST_EXTRA_SYMBOLS];
 const SYMBOLS=FORECAST_SYMBOLS;
@@ -223,7 +223,7 @@ async function scanSymbol(symbol,includeSharedFive=false){
 }
 async function scanAll(includeSharedFive=false){
  // Keep four market scans in flight, including when one exchange is slow.
- // Dynamic workers avoid eight sequential batch barriers for 32 instruments,
+ // Dynamic workers avoid eight sequential batch barriers for 31 instruments,
  // while keeping WEEX request concurrency no higher than before.
  const results=Array(SYMBOLS.length);let next=0;
  async function worker(){
@@ -303,7 +303,7 @@ export default async function handler(req,res){
  try{
   const scanned=await scanAll();
   const now=Date.now();
-  // Display-only advice. 5m/15m scan now covers 32; entry and ntfy safety gates are unchanged.
+  // Display-only advice. 5m/15m scan now covers 31; entry and ntfy safety gates are unchanged.
   const symbols=scanned.map(s=>({...s,advisor:adviseSymbol(s,now)}));
   const advisorOverview=summarizeAdvisor(scanned,now);
   res.setHeader('Cache-Control','no-store');
