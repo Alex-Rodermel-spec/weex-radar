@@ -1,0 +1,13 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>WEEX FORECAST · Таймер наблюдения</title><style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10141c;color:#f1f5f9}body{max-width:520px;margin:auto;padding:20px}section{border:1px solid #364253;border-radius:16px;padding:18px;background:#1a222e}h1{font-size:23px}p{line-height:1.55}.muted{color:#aab8ca}#elapsed{font-size:48px;font-weight:bold;font-variant-numeric:tabular-nums}li{margin:12px 0}a{color:#9bc8ff}
+</style></head><body><a href="/forecast.html">← FORECAST</a><h1>Таймер наблюдения</h1><p class="muted">Отсчёт от попытки отправки прогноза. Не подтверждение сделки и не прогноз момента входа.</p><section id="panel" hidden><h2 id="symbol"></h2><p>Прошло с отправки</p><div id="elapsed">--:--</div><p id="state" role="status"></p><ul id="checks"></ul></section><p id="error" role="status"></p><p class="muted">5 минут — исходный горизонт прогноза. 10 и 15 минут — дополнительные окна наблюдения, не продление прогноза. Здесь нет анализа рынка и подтверждения входа; сверяйся с отдельными сигналами радара.</p><script>
+(()=>{'use strict';const p=new URLSearchParams(location.hash.slice(1)),symbol=p.get('symbol'),side=p.get('side'),sent=Number(p.get('sent')),get=id=>document.getElementById(id);
+if(!/^[A-Z0-9]{2,24}$/.test(symbol||'')||!['LONG','SHORT'].includes(side)||!Number.isSafeInteger(sent)||sent<=0||sent>Date.now()+60000||sent>8640000000000000-900000){get('error').textContent='Открой таймер из нового уведомления FORECAST.';return;}
+get('symbol').textContent=symbol+' · '+side;get('panel').hidden=false;
+const fmt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const rows=[5,10,15].map(m=>{const el=document.createElement('li');get('checks').append(el);return {m,el};});
+const duration=ms=>{const s=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+function tick(){const now=Date.now();get('elapsed').textContent=duration(Math.min(now-sent,900000));get('state').textContent=now<sent+900000?'Наблюдение · вход не подтверждён':'Окно наблюдения завершено · вход не подтверждён';for(const {m,el} of rows){const t=sent+m*60000;el.textContent='+'+m+'М · '+fmt.format(t)+' (Берлин) · '+(now>=t?'время наступило':'через '+duration(t-now));}return now<sent+900000;}
+if(tick()){const timer=setInterval(()=>{if(!tick())clearInterval(timer);},250);}
+})();
+</script></body></html>
