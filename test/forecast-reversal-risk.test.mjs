@@ -78,8 +78,8 @@ test('gaps, future 5m candles and wrong close produce UNKNOWN rather than a fals
  assert.equal(assessForecastReversalRisk({...d,timeframes:[
   {...d.timeframes[0],price:80},...d.timeframes.slice(1)]},one,five).sampleReady,false);
 });
-test('all 32 instruments remain categorized, no orders or new WEEX calls',()=>{
- assert.equal(profileSymbols().length,32);
+test('all 31 instruments remain categorized, no orders or new WEEX calls',()=>{
+ assert.equal(profileSymbols().length,31);
  for(const symbol of profileSymbols())assert.ok(marketForecastProfile(symbol));
  assert.equal(REVERSAL_PROTOCOL.extraWEEXQueries,0);
  assert.equal(REVERSAL_PROTOCOL.noOrders,true);

@@ -93,19 +93,19 @@ test('SHORT favorable only when price falls; WRONG direction remains adverse',()
  assert.equal(loss.horizons[15].directionResult,'ADVERSE');
  assert.equal(loss.twoFull5m.twoCandleConfirmation,false);
 });
-test('all 32 snapshots freeze both early candidates AND fully aligned comparison baselines',()=>{
+test('all 31 snapshots freeze both early candidates AND fully aligned comparison baselines',()=>{
  const all=profileSymbols();
  const snaps=all.map(s=>doc(s,'SHORT_BIAS','SHORT_BIAS','SHORT_BIAS'));
  const xrp=snaps.find(x=>x.symbol==='XRPUSDT');
  xrp.timeframes[0].direction='LONG_BIAS';
  xrp.timeframes[1].direction='NEUTRAL';
  const y=summarizeV110All32EarlyCohorts(snaps,at);
- assert.equal(y.validSameClose,32);
- assert.equal(y.receiptsFrozenCount,32);
- assert.equal(y.frozenForwardReceipts.length,32);
+ assert.equal(y.validSameClose,31);
+ assert.equal(y.receiptsFrozenCount,31);
+ assert.equal(y.frozenForwardReceipts.length,31);
  assert.equal(y.frozenForwardReceipts.filter(r=>r.kind==='ONE_MINUTE_LEADS_NEUTRAL_FIVE').length,1);
  assert.equal(y.frozenForwardReceipts.filter(r=>r.kind==='THREE_TIMEFRAME_ALIGNMENT_CONTROL').length,31);
- assert.equal(new Set(y.frozenForwardReceipts.map(r=>r.id)).size,32);
+ assert.equal(new Set(y.frozenForwardReceipts.map(r=>r.id)).size,31);
 });
 test('future outcome aggregation hides rates under 20 and never recommends a live promotion',()=>{
  const receipt=freezeV110ForwardReceipt(doc(),'ONE_MINUTE_LEADS_NEUTRAL_FIVE',at);
@@ -129,5 +129,5 @@ test('current production only logs bounded receipts, no new HTTP, blobs, AI or n
  assert.match(scan,/frozen\.slice\(i,i\+8\)/);
  assert.match(scan,/const \{frozenForwardReceipts:ignoredFrozen,\.\.\.safeCensus\}/);
  assert.doesNotMatch(dispatch,/WEEX_RADAR_V110_EARLY_FROZEN/);
- assert.equal(POLICY.maxReceiptsPerNormalScan,32);
+ assert.equal(POLICY.maxReceiptsPerNormalScan,31);
 });

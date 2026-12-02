@@ -28,7 +28,7 @@ test('31 confirmed 5m/15m markets scan with at most 4 workers and no order endpo
   assert.equal(scanned.length,31);
   assert.deepEqual(scanned.map(x=>x.symbol),radar.SYMBOLS);
   assert.ok(scanned.every(x=>x.status==='ok'&&x.exchange==='WEEX'));
-  assert.equal(seen.length,64,'2 read-only candle fetches per market');
+  assert.equal(seen.length,62,'2 read-only candle fetches per market');
   assert.ok(peak<=8,'four workers x 2 parallel candle requests');
   assert.ok(seen.every(x=>!x.includes('/order')&&!x.includes('/account')));
  }finally{globalThis.fetch=originalFetch}
