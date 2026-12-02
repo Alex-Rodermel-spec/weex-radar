@@ -237,6 +237,10 @@ async function scanAll(includeSharedFive=false){
 }
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ if(req.query?.mode==='scenario-timer'){
+  const {handleScenarioTimer}=await import('../lib/scenario-timer.mjs');
+  return handleScenarioTimer(req,res);
+ }
  if(req.query?.mode==='v110-news-forecast'){
   // Pure NEWS → published-forecast research: after-the-fact only.
   // Not a predictor, trading filter, ntfy task, or new cron.

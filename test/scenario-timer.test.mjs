@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Script} from 'node:vm';
+import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer} from '../lib/scenario-timer.mjs';
+const T=Date.UTC(2026,11,2,9,10,30),MIN=60000,ID='a'.repeat(32);
+const env={NTFY_TOPIC:'wr-'+('b'.repeat(32))};
+const signal={exchange:'WEEX',symbol:'HYPEUSDT',direction:'SHORT',watchType:'PRE_BREAK',livePrice:66.709,
+ forecast:{mode:'PRE_BREAK_SCENARIO',direction:'SHORT',triggerPrice:66.6872386508,invalidationPrice:66.9102840475}};
+const link=timerLink(signal,ID,T,env),token=link.split('#')[1];
+const d=verifyTimerToken(token,T,env);
+const early={event:'message',topic:env.NTFY_TOPIC,sequence_id:ID,time:T/1000,title:'🔮 ПРОГНОЗ · HYPEUSDT 🟥 ⬇️ SHORT · 🔵 ОБЫЧНЫЙ',
+ message:'WEEX · 📍 Сейчас: 66,709 USDT\n❌ Отмена сценария: выше 66.9102840475'};
+const confirmed={event:'message',topic:env.NTFY_TOPIC,sequence_id:'c'.repeat(32),time:Date.UTC(2026,11,2,9,20,20)/1000,
+ title:'🟢 ВХОДИ · HYPEUSDT 🟥 ⬇️ SHORT · 🟣 СИЛЬНЫЙ',
+ message:'📉 ПАДЕНИЕ · WEEX\n📍 Вход: 66,60 USDT\nSL 67 · TP 65\n🕒 Свеча 10:20:00 · отправка 10:20:20 · задержка 20с'+linkedForecastMarker({level:'STRONG',twoStage:{stage:'CONFIRMED_AFTER_EARLY',observedEarlyAlert:true,earlySentAt:T}})};
+test('signed link is per-scenario and limited in time; never contains topic',()=>{
+ assert.ok(d);assert.equal(d.deadline,Date.UTC(2026,11,2,9,25));
+ assert.equal(d.trigger,signal.forecast.triggerPrice);assert.ok(!link.includes(env.NTFY_TOPIC));
+ assert.equal(verifyTimerToken(token,T+61*MIN,env),null);
+ assert.equal(verifyTimerToken(token,T-6000,env),null);
+ assert.equal(verifyTimerToken(token.slice(0,-1)+(token.at(-1)==='a'?'b':'a'),T,env),null);
+ assert.equal(verifyTimerToken(token,T,{NTFY_TOPIC:'wr-'+('d'.repeat(32))}),null);
+ assert.equal(timerLink({...signal,exchange:'Bybit'},ID,T,env),null);
+ assert.equal(timerLink({...signal,watchType:'BREAKOUT'},ID,T,env),null);
+});
+test('timer cannot invent confirmation from elapsed time or independent notice',()=>{
+ assert.equal(timerReceiptState(d,[],T+5*MIN).state,'RECEIPT_UNKNOWN');
+ assert.equal(timerReceiptState(d,[early],T+5*MIN).state,'OBSERVING');
+ assert.equal(timerReceiptState(d,[early],d.deadline).state,'FINAL_CHECK_PENDING');
+ assert.equal(timerReceiptState(d,[early],d.deadline+90001).state,'WINDOW_ENDED');
+ assert.equal(timerReceiptState(d,[early,{...confirmed,message:confirmed.message.split('\nСвязь')[0]}],T+12*MIN).state,'OBSERVING');
+ assert.equal(timerReceiptState(d,[early,confirmed],T+12*MIN).state,'LINKED_NOTICE');
+ assert.equal(timerReceiptState(d,[early,{...confirmed,title:confirmed.title.replace('🟣 СИЛЬНЫЙ','🔔 ОБЫЧНЫЙ')}],T+12*MIN).state,'OBSERVING');
+ assert.equal(timerReceiptState(d,[early,{...confirmed,message:confirmed.message.replace('66,60','66,80')}],T+12*MIN).state,'OBSERVING');
+ assert.equal(linkedForecastMarker({level:'NORMAL',twoStage:{stage:'CONFIRMED_AFTER_EARLY',observedEarlyAlert:true,earlySentAt:T}}),'');
+});
+test('unauthorized calls never fetch private history; failure remains unknown; response scoped',async()=>{
+ const response=()=>({code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}});
+ const a=response();await handleScenarioTimer({headers:{}},a,{env,now:T,fetchImpl:async()=>{assert.fail('unexpected fetch')}});
+ assert.equal(a.code,401);
+ const b=response();await handleScenarioTimer({headers:{authorization:'Bearer '+token}},b,{env,now:T+12*MIN,fetchImpl:async()=>({ok:true,text:async()=>[early,confirmed].map(x=>JSON.stringify(x)).join('\n')})});
+ assert.equal(b.body.state,'LINKED_NOTICE');assert.ok(!JSON.stringify(b.body).includes(env.NTFY_TOPIC));
+ const c=response();await handleScenarioTimer({headers:{authorization:'Bearer '+token}},c,{env,now:T+12*MIN,fetchImpl:async()=>{throw Error('offline')}});
+ assert.equal(c.body.state,'HISTORY_UNKNOWN');
+});
+test('browser code is valid and receives no topic or order permission',()=>{
+ const html=readFileSync(new URL('../scenario-timer.html',import.meta.url),'utf8');
+ assert.doesNotThrow(()=>new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]));
+ assert.match(html,/Authorization:'Bearer '\+token/);
+ assert.doesNotMatch(html,/innerHTML|ntfy\.sh\/|trade-confirm|localStorage/);
+});
