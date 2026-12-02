@@ -74,9 +74,13 @@ test('summary keeps LONG and SHORT separate, and TP/SL is not confused with dire
  assert.equal(report.windows[30].byDirection.LONG.at10m.favorablePct,0);
  // The requested individual symbol/horizon slices are available without mixing cohorts.
  assert.equal(report.windows[30].bySymbol.HYPEUSDT.byDirection.SHORT.total,1);
- assert.equal(report.windows[30].bySymbol.HYPEUSDT.at5m.favorablePct,0);
+ assert.equal(report.windows[30].bySymbol.HYPEUSDT.at5m.favorable,0);
+ assert.equal(report.windows[30].bySymbol.HYPEUSDT.at5m.favorablePct,null);
+ assert.equal(report.windows[30].bySymbol.HYPEUSDT.at5m.descriptiveStatus,'INSUFFICIENT_N');
  assert.equal(report.windows[30].bySymbol.ZECUSDT.byDirection.SHORT.total,1);
- assert.equal(report.windows[30].bySymbol.ZECUSDT.at15m.favorablePct,100);
+ assert.equal(report.windows[30].bySymbol.ZECUSDT.at15m.favorable,1);
+ assert.equal(report.windows[30].bySymbol.ZECUSDT.at15m.favorablePct,null);
+ assert.equal(report.windows[30].bySymbol.ZECUSDT.at15m.descriptiveStatus,'INSUFFICIENT_N');
 });
 test('confirmed direction study is encrypted independently and does NOT overwrite legacy TP/SL',async()=>{
  const fetchImpl=async()=>({ok:true,text:async()=>JSON.stringify(rawCandles())});
