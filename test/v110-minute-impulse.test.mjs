@@ -29,7 +29,7 @@ test('future close, stale data and missing minutes do not become observations',(
  const x=minuteImpulseAudit(g,t+2000);
  assert.equal(x.current.reason,'MISSING_CONTIGUOUS_HISTORY');
  assert.equal(x.matured[5],null);
- assert.equal(compactEarlyAudit('CADUSDT',null,t).early,'UNAVAILABLE');
+ assert.equal(compactEarlyAudit('EURUSDT',null,t).early,'UNAVAILABLE');
 });
 test('weak pressure is not a forecast and stale receipt is not fresh',()=>{
  const a=bars(),t=a.at(-1).closeTime;
