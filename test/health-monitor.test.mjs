@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {HEARTBEAT_MS,STALE_MS,ALERT_COOLDOWN_MS,monitorTopic,
  shouldHeartbeat,snapshotMarkets,assessHeartbeat,monitorDispatch,
- summarizeForecastNtfyHistory} from '../lib/health-monitor.mjs';
+ summarizeForecastNtfyHistory,summarizeMarketNtfyHistory} from '../lib/health-monitor.mjs';
 
 const env={NTFY_TOPIC:'wr-'+'a'.repeat(32),PUSH_CRON_KEY:'B'.repeat(42)};
 const healthTopic=monitorTopic(env);
@@ -188,4 +188,21 @@ test('only GET diagnostics, no new serverless functions, and no trading route',(
  assert.ok(script);
  assert.doesNotThrow(()=>new Script(script[1],{filename:'health.html'}));
  assert.doesNotMatch(health,/trade-confirm|\/capi\/v3\/order|WEEX_API_SECRET|@vercel\/blob/);
+});
+
+test('health recognizes current ntfy notices without mixing channels or counting malformed forecasts',()=>{
+ const t=Math.floor(now/1000);
+ const current=[
+  {event:'message',time:t-20,sequence_id:'a'.repeat(32),title:'🔮 ПРОГНОЗ · HYPEUSDT 🟥 ⬇️ SHORT',message:'Горизонт: 5М · вход не подтверждён\n🧪 Сила: STANDARD'},
+  {event:'message',time:t-10,sequence_id:'b'.repeat(32),title:'🔮 ПРОГНОЗ · XRPUSDT 🟩 ⬆️ LONG',message:'🧪 Сила: CAUTION'},
+  {event:'message',time:t-5,sequence_id:'c'.repeat(32),title:'🔮 ПРОГНОЗ · XRPUSDT 🟩 ⬆️ LONG',message:'missing strength'},
+  {event:'message',time:t-5,sequence_id:'d'.repeat(32),title:'🔮 ПРОГНОЗ · XRPUSDT 🟥 ⬇️ LONG',message:'🧪 Сила: STRONG'},
+  {event:'message',time:t-5,sequence_id:'e'.repeat(32),title:'🔮 🔵 ОБЫЧНЫЙ ПРОГНОЗ · ETHUSDT 🟥 ⬇️ SHORT'},
+  {event:'message',time:t-5,sequence_id:'f'.repeat(32),title:'🔮 ПРОГНОЗ · BTCUSDT 🟩 ⬆️ LONG · 🔵 ОБЫЧНЫЙ'},
+  {event:'message',time:t-5,sequence_id:'1'.repeat(32),title:'🟢 ВХОДИ · HYPEUSDT 🟥 ⬇️ SHORT · 🟣 СИЛЬНЫЙ'},
+  {event:'message',time:t-5,sequence_id:'2'.repeat(32),title:'🔴 НЕ ВХОДИ · BTCUSDT 🟩 ⬆️ LONG · 🔔 ОБЫЧНЫЙ'}
+ ];
+ const forecast=summarizeForecastNtfyHistory([...current,current[0]],now);
+ assert.deepEqual(forecast.recentTwoHours,{total:3,STRONG:0,STANDARD:2,CAUTION:1});
+ assert.deepEqual(summarizeMarketNtfyHistory(current,now).recentTwoHours,{total:3,early:1,confirmed:2});
 });
