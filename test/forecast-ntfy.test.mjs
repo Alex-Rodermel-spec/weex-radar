@@ -416,3 +416,35 @@ test('higher priority same-cycle symbol is reserved in both directions; next eli
  assert.match(sent.find(n=>n.topic===forecastTopic(env)).title,/ETHUSDT/);
  assert.ok(!sent.some(n=>n.title.includes('BTCUSDT')));
 });
+
+test('shared minute path evaluates outside old cadence but preserves cap and strict gates',async()=>{
+ const t=Date.UTC(2026,11,2,9,4,30),sent=[];
+ const reader=async symbol=>precisionFixture(symbol,'SHORT_BIAS',t);
+ const common={env,now:t,clock:()=>t,sharedMinute:true,
+  symbols:['BTCUSDT','ETHUSDT'],reader,depthCapture:async()=>null,
+  publish:async(topic,message)=>{sent.push({topic,...message});return true}};
+ assert.equal(forecastDue(t),false);
+ const a=await runForecastNotifications({...common,fetchImpl:async()=>({ok:true,text:async()=>''})});
+ assert.equal(a.sharedClosedBars,true);
+ assert.equal(a.scanned,2);
+ assert.equal(a.delivered,1);
+ const existing=JSON.stringify({event:'message',topic:forecastTopic(env),
+  sequence_id:sent[0].sequenceId,time:Math.floor(t/1000)});
+ const b=await runForecastNotifications({...common,fetchImpl:async()=>({ok:true,text:async()=>existing})});
+ assert.equal(b.scanned,2);
+ assert.equal(b.bucketFull,true);
+ assert.equal(b.delivered,0);
+ assert.equal(sent.length,1);
+ const stale=await runForecastNotifications({...common,clock:()=>t+60000,
+  fetchImpl:async()=>({ok:true,text:async()=>''})});
+ assert.equal(stale.delivered,0);
+ assert.equal(sent.length,1);
+});
+test('shared mode cannot silently start independent network scans',async()=>{
+ const t=Date.UTC(2026,11,2,9,4,30);
+ const r=await runForecastNotifications({env,now:t,sharedMinute:true,
+  fetchImpl:async()=>{throw Error('NO_NETWORK')},
+  publish:async()=>{throw Error('NO_PUBLICATION')}});
+ assert.equal(r.reason,'SHARED_READER_REQUIRED');
+ assert.equal(r.scanned,0);
+});
