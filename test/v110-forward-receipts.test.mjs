@@ -104,7 +104,7 @@ test('all 31 snapshots freeze both early candidates AND fully aligned comparison
  assert.equal(y.receiptsFrozenCount,31);
  assert.equal(y.frozenForwardReceipts.length,31);
  assert.equal(y.frozenForwardReceipts.filter(r=>r.kind==='ONE_MINUTE_LEADS_NEUTRAL_FIVE').length,1);
- assert.equal(y.frozenForwardReceipts.filter(r=>r.kind==='THREE_TIMEFRAME_ALIGNMENT_CONTROL').length,31);
+ assert.equal(y.frozenForwardReceipts.filter(r=>r.kind==='THREE_TIMEFRAME_ALIGNMENT_CONTROL').length,30);
  assert.equal(new Set(y.frozenForwardReceipts.map(r=>r.id)).size,31);
 });
 test('future outcome aggregation hides rates under 20 and never recommends a live promotion',()=>{

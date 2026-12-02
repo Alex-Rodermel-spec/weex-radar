@@ -94,7 +94,7 @@ test('integration: existing 10m ntfy scan records all32 early shadow, no new ntf
  fixture.find(d=>d.symbol==='XRPUSDT').timeframes[1].direction='NEUTRAL';
  const lookup=new Map(fixture.map(d=>[d.symbol,d]));
  const r=await runForecastNotifications({
-  env:{NTFY_TOPIC:'wr-'+('z'.repeat(31))},
+  env:{NTFY_TOPIC:'wr-'+('z'.repeat(32))},
   now:at,symbols:all,
   reader:async symbol=>{seen.push(symbol);return lookup.get(symbol)},
   fetchImpl:async()=>({ok:true,text:async()=>''}),

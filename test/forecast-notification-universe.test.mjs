@@ -12,7 +12,7 @@ import {runForecastNotifications,forecastTopic}
 
 const MIN=60000;
 const now=Date.UTC(2026,10,16,10,0,30);
-const env={NTFY_TOPIC:'f'.repeat(31)};
+const env={NTFY_TOPIC:'f'.repeat(32)};
 const expectedKept=new Set([
  'BTCUSDT','ETHUSDT','XRPUSDT','SOLUSDT','ALGOUSDT','ZECUSDT','HYPEUSDT',
  'BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT','TRXUSDT',
