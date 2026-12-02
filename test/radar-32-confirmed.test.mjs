@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {_test as radar} from '../api/signals.mjs';
 
-test('32 confirmed 5m/15m markets scan with at most 4 workers and no order endpoints',async()=>{
+test('31 confirmed 5m/15m markets scan with at most 4 workers and no order endpoints',async()=>{
  const originalFetch=globalThis.fetch;
  const MIN=60_000;
  const rows=duration=>{
@@ -25,7 +25,7 @@ test('32 confirmed 5m/15m markets scan with at most 4 workers and no order endpo
  };
  try{
   const scanned=await radar.scanAll();
-  assert.equal(scanned.length,32);
+  assert.equal(scanned.length,31);
   assert.deepEqual(scanned.map(x=>x.symbol),radar.SYMBOLS);
   assert.ok(scanned.every(x=>x.status==='ok'&&x.exchange==='WEEX'));
   assert.equal(seen.length,64,'2 read-only candle fetches per market');
@@ -35,7 +35,7 @@ test('32 confirmed 5m/15m markets scan with at most 4 workers and no order endpo
 });
 
 test('real orders remain limited to original 16 even after radar expansion',()=>{
- assert.equal(radar.SYMBOLS.length,32);
+ assert.equal(radar.SYMBOLS.length,31);
  assert.equal(radar.TRADE_SYMBOLS.length,16);
  for(const symbol of radar.FORECAST_SYMBOLS.slice(16)){
   assert.ok(radar.SYMBOLS.includes(symbol));
@@ -48,7 +48,7 @@ test('real orders remain limited to original 16 even after radar expansion',()=>
  const dashboard=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const health=readFileSync(new URL('../lib/health-route.mjs',import.meta.url),'utf8');
  const advisor=readFileSync(new URL('../advisor.html',import.meta.url),'utf8');
- assert.match(dashboard,/Рынок · 32 инструмента/);
- assert.match(health,/markets\.total===32/);
- assert.match(advisor,/data\.symbols\.length!==32/);
+ assert.match(dashboard,/Рынок · 31 инструмент/);
+ assert.match(health,/markets\.total===31/);
+ assert.match(advisor,/data\.symbols\.length!==31/);
 });

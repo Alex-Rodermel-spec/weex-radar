@@ -78,7 +78,7 @@ details{margin:16px 0}summary{cursor:pointer;color:#cbbeff;font-weight:850}pre{w
  <p class="legend">🟢 Позитивный / 🔴 негативный / 🟡 неоднозначный новостной контекст — лишь исследовательская оценка, не прогноз на 10 минут и не разрешение открыть LONG/SHORT. Новости загружаются отдельно ПОСЛЕ обновления прогнозов, без блокировки ntfy, торгового сканера и фильтров. Непроверенные и устаревшие публикации не получают цветовую оценку. <a href="https://github.com/Alex-Rodermel-spec/weex-radar/issues/62" target="_blank" rel="noopener noreferrer">Журнал NEWS RADAR</a>. <a href="/api/signals?mode=v110-news-forecast" target="_blank" rel="noopener noreferrer">Сравнение новостей и прогнозов №110 (исследование)</a>.</p>
 </section>
 <section class="panel">
- <div class="heading"><h2>Прогнозный монитор · 32 инструмента</h2><span class="pill">WEEX PUBLIC · READ-ONLY</span></div>
+ <div class="heading"><h2>Прогнозный монитор · 31 инструмент</h2><span class="pill">WEEX PUBLIC · READ-ONLY</span></div>
  <div class="actions">
   <button class="primary" id="refresh" type="button">↻ Обновить прогнозы</button>
   <button id="toggle" type="button" aria-pressed="false">▶ Автообновление 3 минуты</button>
@@ -89,10 +89,10 @@ details{margin:16px 0}summary{cursor:pointer;color:#cbbeff;font-weight:850}pre{w
   </select>
  </div>
  <div class="kpis">
-  <div class="kpi"><small>Данные получены</small><strong id="seen">0/32</strong></div>
+  <div class="kpi"><small>Данные получены</small><strong id="seen">0/31</strong></div>
   <div class="kpi"><small>Совпадение 1/5/10 · LONG</small><strong class="long" id="long">0</strong></div>
   <div class="kpi"><small>Совпадение 1/5/10 · SHORT</small><strong class="short" id="short">0</strong></div>
-  <div class="kpi"><small>Нейтрально / нет данных</small><strong id="mixed">32</strong></div>
+  <div class="kpi"><small>Нейтрально / нет данных</small><strong id="mixed">31</strong></div>
  </div>
  <div class="status" role="status" id="status">Запусти проверку. Прогнозы не отправляют торговые уведомления и не открывают ордера.</div>
  <div class="scroll"><table>
@@ -130,7 +130,7 @@ const SYMBOLS=[
   '1000SHIBUSDT', 'DOGEUSDT', 'XAUTUSDT', 'ZECUSDT', '1000PEPEUSDT', 
   'HYPEUSDT', 'BNBUSDT', 'ADAUSDT', 'LINKUSDT', 'SUIUSDT', 
   'AVAXUSDT', 'TRXUSDT', 'XAUUSDT', 'XAGUSDT', 'AUDUSDT', 
-  'CADUSDT', 'JPYUSDT', 'GBPUSDT', 'CHFUSDT', 'EURUSDT', 
+  'JPYUSDT', 'GBPUSDT', 'CHFUSDT', 'EURUSDT', 
   'GOOGLUSDT', 'MRNAUSDT', 'NVDAUSDT', 'AMDUSDT', 'MSFTUSDT', 
   'CSCOUSDT', 'KOUSDT'
  ];

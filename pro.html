@@ -115,8 +115,8 @@ async function data(path){
 }
 function showHealth(d){
  const m=d?.markets||{},c=d?.cron||{};
- const healthy=m.total===32&&m.unavailable===0&&c.state==='HEALTHY';
- val('scanner',(Number.isFinite(m.weex)?m.weex:0)+(Number.isFinite(m.bybit)?m.bybit:0)+' / '+(m.total||32));
+ const healthy=m.total===31&&m.unavailable===0&&c.state==='HEALTHY';
+ val('scanner',(Number.isFinite(m.weex)?m.weex:0)+(Number.isFinite(m.bybit)?m.bybit:0)+' / '+(m.total||31));
  info('scanner','Сканер '+(c.state||'UNKNOWN')+'. Недоступно рынков: '+num(m.unavailable)+
   '. Последний фоновый контакт: '+formatDate(c.lastSeenAt)+'. Версия: '+(d.statusNotifications?.revision||'неизвестна'));
  state('scanner',healthy?'ВСЕ РЫНКИ':'ТРЕБУЕТ ВНИМАНИЯ',healthy?'good':'warn');

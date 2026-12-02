@@ -128,11 +128,11 @@ progress{width:100%;height:15px;accent-color:#ac7bf5}
  <p class="muted">Здесь нет неподанных Forecast или всех минутных откатов: старый журнал хранит только отправленные уведомления. Схема двух 5М может опаздывать на 10–15 минут. Статистика не означает прибыльной сделки и не меняет №108, Forecast или риск.</p>
 </section>
 <section class="card" aria-labelledby="v110-all32-title">
- <h2 id="v110-all32-title">🔍 №110: аудит ВСЕХ 32 инструментов</h2>
+ <h2 id="v110-all32-title">🔍 №110: аудит ВСЕХ 31 инструмента</h2>
  <p class="muted">Не выбираем только HYPE/AMD: данные по каждому рынку из уже опубликованных Forecast и подтверждённых 5М LONG/SHORT. Охватывает даже инструменты с НУЛЁМ уведомлений. Выборка не включает отсеянные прогнозы и не измеряет прибыль после комиссий.</p>
- <p id="v110All32Status" class="muted" role="status">Загружаем аудит всех 32 инструментов…</p>
+ <p id="v110All32Status" class="muted" role="status">Загружаем аудит всех 31 инструмента…</p>
  <details>
-  <summary>Открыть таблицу всех 32 рынков · LONG / SHORT / опоздания / 5М / 15М</summary>
+  <summary>Открыть таблицу всех 31 рынка · LONG / SHORT / опоздания / 5М / 15М</summary>
   <div class="table-box"><table>
    <thead><tr><th>Инструмент</th><th>Forecast</th><th>LONG / SHORT</th><th>5М в сторону</th><th>15М в сторону</th><th>Уже ≥0,10% до сигнала</th><th>5М входных уведомлений</th><th>Их 15М результат</th></tr></thead>
    <tbody id="v110All32Rows"></tbody>
@@ -336,21 +336,21 @@ function renderV110Two5m(result){
  }
 }
 
-// Safe all-32 summary: only aggregated counts, never decrypted rows.
+// Safe all-31 summary: only aggregated counts, never decrypted rows.
 function renderV110All32(audit){
  const body=$('v110All32Rows');body.replaceChildren();
  const status=$('v110All32Status');
  if(audit?.mode!=='V110_ALL32_ARCHIVE_QUALITY_AUDIT'||
-  !Array.isArray(audit.markets)||audit.markets.length!==32){
-  status.textContent='Полный аудит 32 инструментов пока недоступен. Работа №108 от этого не зависит.';
+  !Array.isArray(audit.markets)||audit.markets.length!==31){
+  status.textContent='Полный аудит 31 инструментов пока недоступен. Работа №108 от этого не зависит.';
   return;
  }
  const n=v=>Number.isSafeInteger(v)&&v>=0?v:0;
  const pp=v=>typeof v==='number'&&Number.isFinite(v)?v+'%':'—';
  const markets=audit.markets;
  const hasData=markets.filter(m=>n(m.forecast?.published)>0).length;
- status.textContent='Инструментов: 32/32 · с опубликованными прогнозами: '+
-  hasData+'/32 · всего Forecast: '+n(audit.totals?.forecast?.published)+
+ status.textContent='Инструментов: 31/31 · с опубликованными прогнозами: '+
+  hasData+'/31 · всего Forecast: '+n(audit.totals?.forecast?.published)+
   ' · подтверждённых уведомлений: '+n(audit.totals?.confirmed?.published)+
   '. Недостаточная выборка обозначена «—»; это НЕ точность стратегии или доходность.';
  for(const m of markets){

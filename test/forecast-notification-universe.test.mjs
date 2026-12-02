@@ -12,14 +12,14 @@ import {runForecastNotifications,forecastTopic}
 
 const MIN=60000;
 const now=Date.UTC(2026,10,16,10,0,30);
-const env={NTFY_TOPIC:'f'.repeat(32)};
+const env={NTFY_TOPIC:'f'.repeat(31)};
 const expectedKept=new Set([
  'BTCUSDT','ETHUSDT','XRPUSDT','SOLUSDT','ALGOUSDT','ZECUSDT','HYPEUSDT',
  'BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT','TRXUSDT',
  '1000SHIBUSDT','DOGEUSDT','1000PEPEUSDT','XAUTUSDT','XAUUSDT','XAGUSDT'
 ]);
 const excluded=new Set([
- 'AUDUSDT','CADUSDT','JPYUSDT','GBPUSDT','CHFUSDT','EURUSDT',
+ 'AUDUSDT','JPYUSDT','GBPUSDT','CHFUSDT','EURUSDT',
  'GOOGLUSDT','MRNAUSDT','NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'
 ]);
 const current5m=Math.floor((now-1000)/(5*MIN))*5*MIN;
@@ -45,14 +45,14 @@ function snapshot(symbol){
   reversalRisk:{sampleReady:true,risk:'CLEAR',highRisk:false,fiveMinuteBodyAtr:0.25}};
 }
 const history=async()=>({ok:true,text:async()=>''});
-test('exact 19 crypto/metals and 13 FX/equity markets; original 32 and manual trade-16 unchanged',()=>{
+test('exact 19 crypto/metals and 12 FX/equity markets; original 31 and manual trade-16 unchanged',()=>{
  const all=profileSymbols(),kept=PRIMARY_FORECAST_NOTIFICATION_SYMBOLS,
   researchOnly=RESEARCH_ONLY_FORECAST_NOTIFICATION_SYMBOLS;
- assert.equal(all.length,32);
- assert.equal(marketSafety.FORECAST_SYMBOLS.length,32);
+ assert.equal(all.length,31);
+ assert.equal(marketSafety.FORECAST_SYMBOLS.length,31);
  assert.equal(marketSafety.TRADE_SYMBOLS.length,16);
  assert.equal(kept.length,19);
- assert.equal(researchOnly.length,13);
+ assert.equal(researchOnly.length,12);
  assert.deepEqual(new Set(kept),expectedKept);
  assert.deepEqual(new Set(researchOnly),excluded);
  assert.deepEqual(new Set([...kept,...researchOnly]),new Set(all));
@@ -65,7 +65,7 @@ test('exact 19 crypto/metals and 13 FX/equity markets; original 32 and manual tr
   .includes(marketForecastProfile(s).group)));
  assert.equal(FORECAST_NOTIFICATION_UNIVERSE.confirmed5mUnchanged,true);
 });
-test('same 32-market ntfy research scan; only 19 permitted to compete for 1 precision forecast slot',async()=>{
+test('same 31-market ntfy research scan; only 19 permitted to compete for 1 precision forecast slot',async()=>{
  const sent=[],visited=[];
  const result=await runForecastNotifications({
   env,now,clock:()=>now,fetchImpl:history,
@@ -75,25 +75,25 @@ test('same 32-market ntfy research scan; only 19 permitted to compete for 1 prec
   depthCapture:async()=>null
  });
  assert.equal(result.due,true);
- assert.equal(result.scanned,32);
- assert.equal(result.available,32);
- assert.equal(result.aligned,32);
- assert.equal(result.eligible,32);
- assert.equal(result.researchUniverse,32);
+ assert.equal(result.scanned,31);
+ assert.equal(result.available,31);
+ assert.equal(result.aligned,31);
+ assert.equal(result.eligible,31);
+ assert.equal(result.researchUniverse,31);
  assert.equal(result.notificationUniverse,19);
- assert.equal(result.excludedFromForecastNtfy,13);
+ assert.equal(result.excludedFromForecastNtfy,12);
  assert.equal(result.delivered,1);
  assert.equal(result.failed,0);
  assert.deepEqual(new Set(visited),new Set(marketSafety.FORECAST_SYMBOLS));
- assert.equal(result.all32EarlyCohortResearch.submittedSnapshots,32);
- assert.equal(result.all32EarlyCohortResearch.validSameClose,32);
+ assert.equal(result.all32EarlyCohortResearch.submittedSnapshots,31);
+ assert.equal(result.all32EarlyCohortResearch.validSameClose,31);
  assert.ok(result.cryptoBreadthResearch,
-  'existing 16-crypto breadth research must still run during the 32-market scan');
+  'existing 16-crypto breadth research must still run during the 31-market scan');
  assert.ok(sent.every(e=>e.topic===forecastTopic(env)));
  assert.ok(sent.every(e=>[...expectedKept].some(s=>e.title.includes(s))));
  assert.ok(sent.every(e=>![...excluded].some(s=>e.title.includes(' · '+s+' '))));
 });
-test('if only FX/equity candidates align, keep 13 for research but send zero forecast notices',async()=>{
+test('if only FX/equity candidates align, keep 12 for research but send zero forecast notices',async()=>{
  const sent=[];
  const result=await runForecastNotifications({
   env,now,clock:()=>now,fetchImpl:history,
@@ -102,13 +102,13 @@ test('if only FX/equity candidates align, keep 13 for research but send zero for
   publish:async(topic,message)=>{sent.push({topic,message})},
   depthCapture:async()=>null
  });
- assert.equal(result.scanned,13);
- assert.equal(result.available,13);
- assert.equal(result.eligible,13);
- assert.equal(result.excludedFromForecastNtfy,13);
+ assert.equal(result.scanned,12);
+ assert.equal(result.available,12);
+ assert.equal(result.eligible,12);
+ assert.equal(result.excludedFromForecastNtfy,12);
  assert.equal(result.delivered,0);
  assert.equal(sent.length,0);
- assert.equal(result.all32EarlyCohortResearch.submittedSnapshots,13);
+ assert.equal(result.all32EarlyCohortResearch.submittedSnapshots,12);
 });
 test('scope is ntfy forecast routing only, no 108 confirmed gate or trade endpoint changes',()=>{
  const source=readFileSync(new URL('../lib/forecast-ntfy.mjs',import.meta.url),'utf8');

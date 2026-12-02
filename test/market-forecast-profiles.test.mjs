@@ -23,11 +23,11 @@ function indicator(bars,direction='LONG_BIAS'){
  return {combinedDirection:direction,timeframes:[{
   closedAt:CLOSE,price:Number(bars.at(-1).close.toFixed(8))}]};
 }
-test('all and only the 32 forecast markets get exactly one regime',()=>{
+test('all and only the 31 forecast markets get exactly one regime',()=>{
  const expected=[...sourceMarkets.FORECAST_SYMBOLS].sort();
  const actual=profileSymbols().sort();
  assert.deepEqual(actual,expected);
- assert.equal(new Set(actual).size,32);
+ assert.equal(new Set(actual).size,31);
  const groups=new Set(actual.map(x=>marketForecastProfile(x).group));
  assert.equal(groups.size,6);
  assert.equal(marketForecastProfile('BTCUSDT').group,'MAJOR_CRYPTO');
