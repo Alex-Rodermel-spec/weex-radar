@@ -121,9 +121,10 @@ export default async function handler(req,res){
     s.expiresAt>Date.now()+15000&&s.exchange&&s.candleCloseTime);
   // A cached or slow scan is NOT a live entry. Recheck exchange quotes immediately
   // before gateway delivery, and stop late 5-minute-candle alerts.
-  const recheckReasons={};
-  const reject=reason=>{recheckReasons[reason]=(recheckReasons[reason]||0)+1;return null;};
+  const recheckReasons={},perSymbolRecheck=new Map();
+  const rejectForSymbol=(reason,symbol)=>{recheckReasons[reason]=(recheckReasons[reason]||0)+1;perSymbolRecheck.set(symbol,reason);return null;};
   const checked=await Promise.all(candidates.map(async signal=>{
+    const reject=reason=>rejectForSymbol(reason,signal.symbol);
     if(Date.now()-signal.candleCloseTime>90000)return reject('STALE_CANDLE');
     try{
       const quote=await marketSafety.fetchCurrentQuote(signal.symbol,signal.exchange);
@@ -188,6 +189,19 @@ export default async function handler(req,res){
   console.info('WEEX_RADAR_CONFIRMED_DELIVERY '+JSON.stringify({
    submitted:signals.length,delivered:ntfy.delivered,failed:ntfy.failed,
    duplicates:ntfy.duplicates,finalRejected:ntfy.finalRejected??0}));
+  // Compact per-market real gate attribution, independent of research outcomes.
+  try{
+   const submitted=new Set(signals.map(s=>s.symbol)),raw=new Set(candidates.map(s=>s.symbol));
+   const accepted=new Set(ntfy.acceptedSymbols??[]),ab=new Map(baselineCandidates.map(s=>[s.symbol,s]));
+   for(const s of result.symbols.slice(0,32)){
+    const d=ab.get(s.symbol);
+    console.info('WEEX_RADAR_108_DECISION '+JSON.stringify({symbol:s.symbol,observedAt:abObservedAt,
+     at:s.candleCloseTime??null,exchange:s.exchange??null,direction:s.direction??null,
+     price:s.price??null,stage:accepted.has(s.symbol)?'PUBLISHED':submitted.has(s.symbol)?'SUBMITTED_NOT_VERIFIED':
+      perSymbolRecheck.get(s.symbol)??(raw.has(s.symbol)?'PHONE_GATE_BLOCKED':s.filterDiagnostic?.stage??'NO_FRESH_CANDIDATE'),
+     phoneDecision:d?.phoneDecision??null,reason:typeof s.reason==='string'?s.reason.slice(0,120):null}));
+   }
+  }catch{/* diagnostics cannot affect live delivery */}
   // Separate forecast channel is strictly observational and optional.
   // It runs only in the first two minutes of each 10-minute window and
   // NEVER blocks confirmed LONG/SHORT delivery or alters order permissions.
