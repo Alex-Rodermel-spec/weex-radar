@@ -25,3 +25,11 @@ test('malformed feed is not a successful empty result',async()=>{
  const data=await collectNewsDiscovery({sources:NEWS_DISCOVERY_SOURCES.slice(0,1),clock:()=>now,fetchImpl:async()=>({ok:true,text:async()=>'<html>blocked</html>'})});
  assert.equal(data.status,'UNAVAILABLE');
 });
+
+test('all 16 crypto projects have named discovery coverage including ALGO and quantum',()=>{
+ const coverage=new Set(NEWS_DISCOVERY_SOURCES.flatMap(x=>x.assets));
+ for(const a of ['BTC','ETH','XRP','SOL','ALGO','SHIB','DOGE','ZEC','PEPE','HYPE','BNB','ADA','LINK','SUI','AVAX','TRX'])assert.ok(coverage.has(a),a);
+ const algo=NEWS_DISCOVERY_SOURCES.find(x=>x.id==='ALGO');
+ assert.ok(new URL(algo.url).searchParams.get('q').includes('Algorand'));
+ assert.ok(NEWS_DISCOVERY_SOURCES.find(x=>x.id==='Quantum-security').assets.includes('ALGO'));
+});
