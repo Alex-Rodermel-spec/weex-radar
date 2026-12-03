@@ -19,3 +19,8 @@ test('history failure blocks delivery and duplicates are not sent',async()=>{
  assert.equal(r.sent,0);assert.equal(r.duplicates,1);assert.equal(calls,2);
  await assert.rejects(dispatchNews({topic,now,fetchImpl:async url=>url.includes('github')?{ok:true,text:async()=>JSON.stringify([c])}:{ok:false}}),/HISTORY_UNAVAILABLE/);
 });
+
+test('verified ALGO and other covered crypto assets can pass delivery validation',()=>{
+ for(const asset of ['ALGO','ADA','LINK','SUI','AVAX','SHIB','PEPE'])assert.equal(selectNews([comment({assets:[asset]})],now).length,1,asset);
+ assert.equal(selectNews([comment({assets:['UNKNOWN']})],now).length,0);
+});
