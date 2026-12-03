@@ -120,3 +120,46 @@ test('independent FORECAST timer is bound to the forecast receipt and journal ho
  assert.equal((await run({...receipt,topic:env.NTFY_TOPIC},start+15*MIN+1000)).body.state,'RECEIPT_UNKNOWN');
  assert.equal((await run(receipt,start+15*MIN+1000,bars.slice(1))).body.state,'FORECAST_INCOMPLETE');
 });
+
+test('FOLLOWER timer uses only its own receipt, exact reference and closed 5/10/15m outcomes',async()=>{
+ const {followerTimerLink}=await import('../lib/scenario-timer.mjs');
+ const {followerNotice,followerTopic}=await import('../lib/v110-follower-notify.mjs');
+ const candidate={id:'a'.repeat(24),symbol:'TRXUSDT',direction:'LONG',referencePrice:0.1,
+  kind:'POSSIBLE_LAGGING_CRYPTO_NOT_VERIFIED',publicationStatus:'RESEARCH_NOT_SENT',ordersSent:0,
+  local5mBodyBps:0,preMove15mBps:0,leaderCount:6,fiveClosedAt:T};
+ const notice=followerNotice(candidate),id=notice.sequenceId;
+ const link=followerTimerLink(candidate,notice,id,T,env);
+ assert.ok(link);assert.ok(!link.includes(env.NTFY_TOPIC));assert.ok(!link.includes(followerTopic(env)));
+ const token=link.split('#')[1],d=verifyTimerToken(token,T,env);
+ assert.equal(d.v,3);assert.equal(d.reference,0.1);
+ assert.equal(verifyTimerToken(token,T+61*MIN,env),null);
+ assert.equal(followerTimerLink({...candidate,symbol:'XAUUSDT'},notice,id,T,env),null);
+ assert.equal(followerTimerLink({...candidate,ordersSent:1},notice,id,T,env),null);
+ const topic=followerTopic(env);
+ const receipt={...notice,event:'message',topic,sequence_id:id,time:T/1000};
+ const start=Math.ceil((T+1)/MIN)*MIN;
+ const bars=Array.from({length:15},(_,i)=>{const p=i<5?0.101:i<10?0.099:0.102;return [start+i*MIN,p,p+0.001,p-0.001,p,100]});
+ const run=async(record,now,raw=bars)=>{
+  const calls=[];
+  const res={code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}};
+  await handleScenarioTimer({headers:{authorization:'Bearer '+token}},res,{env,now,fetchImpl:async url=>{
+   calls.push(url);
+   return {ok:true,text:async()=>url.startsWith('https://ntfy.sh/')?JSON.stringify(record):JSON.stringify(raw)};
+  }});
+  return {res,calls};
+ };
+ const {res,calls}=await run(receipt,start+15*MIN+1000);
+ assert.equal(res.body.kind,'FOLLOWER');assert.equal(res.body.state,'FORECAST_COMPLETE');
+ assert.equal(res.body.entryConfirmed,false);assert.equal(res.body.ordersSent,0);
+ assert.equal(res.body.checkpoints[5].moveBps,100);
+ assert.equal(res.body.checkpoints[10].moveBps,-100);
+ assert.equal(res.body.checkpoints[15].moveBps,200);
+ assert.equal(calls.length,2);assert.ok(calls[0].includes(encodeURIComponent(topic)));
+ assert.ok(!JSON.stringify(res.body).includes(topic));
+ assert.equal((await run(receipt,start+5*MIN+1000)).res.body.checkpoints[10].status,'PENDING');
+ for(const bad of [{...receipt,topic:env.NTFY_TOPIC},{...receipt,message:receipt.message.replace('0.1 USDT','0.2 USDT')},{...receipt,title:receipt.title.replace('LONG?','SHORT?')}]) {
+  const x=await run(bad,start+15*MIN+1000);
+  assert.equal(x.res.body.state,'RECEIPT_UNKNOWN');assert.equal(x.calls.length,1);
+ }
+ assert.equal((await run(receipt,start+15*MIN+1000,bars.slice(1))).res.body.state,'FORECAST_INCOMPLETE');
+});
