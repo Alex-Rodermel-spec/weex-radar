@@ -11,7 +11,7 @@ test('waits for two recovery closes, scores equal 15m hold after confirmation',(
 test('does not chase, cancels and refuses incomplete path',()=>{
  assert.equal(replayForecastPullback(path([50,-12,-8,-6]),'LONG').state,'ALREADY_MOVED');
  assert.equal(replayForecastPullback(path([-31,-12,-8,-6]),'SHORT').state,'CANCELLED');
- assert.equal(replayForecastPullback(path([-12,-7,-8,-7]),'LONG').state,'NO_CONFIRMATION');
+ assert.equal(replayForecastPullback(path([-12,-7,-8,-7],-8),'LONG').state,'NO_CONFIRMATION');
  assert.equal(replayForecastPullback(path([-12,-8,-6,null]),'SHORT'),null);
 });
 test('only matured paths, separately reports unknowns and prospective cohort',()=>{
