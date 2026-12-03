@@ -16,7 +16,7 @@ const annotation=(mods={})=>'NEWS_RADAR_V110_EVENT '+JSON.stringify({
  ...mods
 });
 const comment=(changes={},posted=pub+2*MIN)=>({
- created_at:iso(posted),body:annotation(changes)
+ created_at:iso(posted),updated_at:iso(posted),user:{login:'Alex-Rodermel-spec'},author_association:'OWNER',body:annotation(changes)
 });
 function forecast(id,symbol='BTCUSDT',sentAt=pub+3*MIN,move=15){
  return {id:id.repeat(32),symbol,sentAt,direction:'SHORT',
@@ -122,4 +122,19 @@ test('strictly isolated from live ntfy, WEEX trade, cron, billing, and predictor
  assert.equal(P.noNewCron,true);
  assert.equal(P.noTradingOrders,true);
  assert.equal(P.noAutomaticPromotion,true);
+});
+
+test('all 16 crypto mappings are available, with meme contract symbols explicit',()=>{
+ const r=evaluateNewsForecastJoin([comment({impactAssets:['ALGO','PEPE','SHIB']})],[forecast('a','ALGOUSDT'),forecast('b','1000PEPEUSDT'),forecast('c','1000SHIBUSDT')],now);
+ assert.equal(r.eventLinkedForecasts,3);
+ assert.equal(r.byAsset.ALGO.alerts,1);assert.equal(r.byAsset.PEPE.alerts,1);assert.equal(r.byAsset.SHIB.alerts,1);
+ assert.equal(Object.keys(r.byAsset).length,17);
+});
+test('untrusted and retrospectively edited annotations cannot claim prior knowledge',()=>{
+ const bad={...comment(),user:{login:'other'}};
+ assert.equal(evaluateNewsForecastJoin([bad],[forecast('a')],now).eventLinkedForecasts,0);
+ const edited={...comment(),updated_at:iso(pub+10*MIN)};
+ assert.equal(evaluateNewsForecastJoin([edited],[forecast('a')],now).eventLinkedForecasts,0);
+ const noUpdate={...comment()};delete noUpdate.updated_at;
+ assert.equal(evaluateNewsForecastJoin([noUpdate],[forecast('a')],now).eventLinkedForecasts,0);
 });

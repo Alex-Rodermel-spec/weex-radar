@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
+import {createHmac} from 'node:crypto';
 import {timerLink,verifyTimerToken,timerReceiptState,linkedForecastMarker,handleScenarioTimer,observeScenarioMarket,forecastTimerLink} from '../lib/scenario-timer.mjs';
 const T=Date.UTC(2026,11,2,9,10,30),MIN=60000,ID='a'.repeat(32);
 const env={NTFY_TOPIC:'wr-'+('b'.repeat(32))};
@@ -100,7 +101,7 @@ test('independent FORECAST timer is bound to the forecast receipt and journal ho
  const topic=forecastTopic(env);
  const receipt={...notice,event:'message',topic,sequence_id:ID,time:T/1000};
  const start=Math.ceil((T+1)/MIN)*MIN;
- const bars=Array.from({length:15},(_,i)=>[start+i*MIN,1660,1661,1659,1660,100]);
+ const bars=Array.from({length:30},(_,i)=>[start+i*MIN,1660,1661,1659,1660,100]);
  const response=()=>({code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}});
  const calls=[],run=async(record,now,raw=bars)=>{
   const res=response();
@@ -109,16 +110,18 @@ test('independent FORECAST timer is bound to the forecast receipt and journal ho
   }});
   return res;
  };
- const complete=await run(receipt,start+15*MIN+1000);
+ const partial=await run(receipt,start+15*MIN+1000);
+ assert.equal(partial.body.state,'OBSERVING');assert.equal(partial.body.checkpoints[15].status,'OBSERVED');assert.equal(partial.body.checkpoints[30].status,'PENDING');
+ const complete=await run(receipt,start+30*MIN+1000);
  assert.equal(complete.code,200);assert.equal(complete.body.state,'FORECAST_COMPLETE');
  assert.equal(complete.body.entryConfirmed,false);assert.equal(complete.body.ordersSent,0);
  assert.equal(complete.body.checkpoints[5].moveBps,24.58);
- assert.equal(complete.body.checkpoints[15].status,'OBSERVED');
+ assert.equal(complete.body.checkpoints[15].status,'OBSERVED');assert.equal(complete.body.checkpoints[30].status,'OBSERVED');
  assert.ok(calls[0].includes(encodeURIComponent(topic)));
  assert.ok(!JSON.stringify(complete.body).includes(topic));
  assert.equal((await run(receipt,start+5*MIN+1000)).body.checkpoints[10].status,'PENDING');
  assert.equal((await run({...receipt,topic:env.NTFY_TOPIC},start+15*MIN+1000)).body.state,'RECEIPT_UNKNOWN');
- assert.equal((await run(receipt,start+15*MIN+1000,bars.slice(1))).body.state,'FORECAST_INCOMPLETE');
+ assert.equal((await run(receipt,start+30*MIN+1000,bars.slice(1))).body.state,'FORECAST_INCOMPLETE');
 });
 
 test('FOLLOWER timer uses only its own receipt, exact reference and closed 5/10/15m outcomes',async()=>{
@@ -138,7 +141,7 @@ test('FOLLOWER timer uses only its own receipt, exact reference and closed 5/10/
  const topic=followerTopic(env);
  const receipt={...notice,event:'message',topic,sequence_id:id,time:T/1000};
  const start=Math.ceil((T+1)/MIN)*MIN;
- const bars=Array.from({length:15},(_,i)=>{const p=i<5?0.101:i<10?0.099:0.102;return [start+i*MIN,p,p+0.001,p-0.001,p,100]});
+ const bars=Array.from({length:30},(_,i)=>{const p=i<5?0.101:i<10?0.099:0.102;return [start+i*MIN,p,p+0.001,p-0.001,p,100]});
  const run=async(record,now,raw=bars)=>{
   const calls=[];
   const res={code:null,body:null,setHeader(){},status(c){this.code=c;return this},json(b){this.body=b;return this}};
@@ -148,12 +151,14 @@ test('FOLLOWER timer uses only its own receipt, exact reference and closed 5/10/
   }});
   return {res,calls};
  };
- const {res,calls}=await run(receipt,start+15*MIN+1000);
+ const partial=await run(receipt,start+15*MIN+1000);
+ assert.equal(partial.res.body.state,'OBSERVING');assert.equal(partial.res.body.checkpoints[30].status,'PENDING');
+ const {res,calls}=await run(receipt,start+30*MIN+1000);
  assert.equal(res.body.kind,'FOLLOWER');assert.equal(res.body.state,'FORECAST_COMPLETE');
  assert.equal(res.body.entryConfirmed,false);assert.equal(res.body.ordersSent,0);
  assert.equal(res.body.checkpoints[5].moveBps,100);
  assert.equal(res.body.checkpoints[10].moveBps,-100);
- assert.equal(res.body.checkpoints[15].moveBps,200);
+ assert.equal(res.body.checkpoints[15].moveBps,200);assert.equal(res.body.checkpoints[30].moveBps,200);
  assert.equal(calls.length,2);assert.ok(calls[0].includes(encodeURIComponent(topic)));
  assert.ok(!JSON.stringify(res.body).includes(topic));
  assert.equal((await run(receipt,start+5*MIN+1000)).res.body.checkpoints[10].status,'PENDING');
@@ -161,5 +166,14 @@ test('FOLLOWER timer uses only its own receipt, exact reference and closed 5/10/
   const x=await run(bad,start+15*MIN+1000);
   assert.equal(x.res.body.state,'RECEIPT_UNKNOWN');assert.equal(x.calls.length,1);
  }
- assert.equal((await run(receipt,start+15*MIN+1000,bars.slice(1))).res.body.state,'FORECAST_INCOMPLETE');
+ assert.equal((await run(receipt,start+30*MIN+1000,bars.slice(1))).res.body.state,'FORECAST_INCOMPLETE');
+});
+
+test('legacy signed 15m forecast capability stays valid; unsupported deadline is rejected',()=>{
+ const f={symbol:'ETHUSDT',exchange:'WEEX',combinedDirection:'LONG_BIAS',notTrade:true,signalPermission:false,ordersSent:0};
+ const notice={message:'Цена 1М: 100 USDT'};
+ const current=verifyTimerToken(forecastTimerLink(f,notice,ID,T,env).split('#')[1],T,env);
+ assert.equal(current.deadline,Math.ceil((T+1)/MIN)*MIN+30*MIN);
+ const sign=h=>{const p=Buffer.from(JSON.stringify({...current,deadline:Math.ceil((T+1)/MIN)*MIN+h*MIN})).toString('base64url');return p+'.'+createHmac('sha256',env.NTFY_TOPIC).update('weex-scenario-timer-v1:'+p).digest('hex')};
+ assert.ok(verifyTimerToken(sign(15),T,env));assert.equal(verifyTimerToken(sign(60),T,env),null);
 });

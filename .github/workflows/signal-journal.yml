@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '7,27,47 * * * *'
   workflow_dispatch:
+    inputs:
+      fallback:
+        description: 'Skip catch-up if the existing encrypted archive is fresh'
+        type: boolean
+        default: false
 permissions:
   id-token: write
   contents: write
@@ -22,8 +27,20 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          JOURNAL_FALLBACK: ${{ inputs.fallback || false }}
         run: |
           set -euo pipefail
+          # Recheck freshness AFTER acquiring the existing workflow concurrency lock.
+          if [[ "$JOURNAL_FALLBACK" == 'true' ]]; then
+            stamp="$(gh api "repos/${GITHUB_REPOSITORY}/commits/journal-data" --jq '.commit.committer.date')"
+            last="$(date -u -d "$stamp" +%s)"
+            now="$(date -u +%s)"
+            if (( last > now )); then exit 1; fi
+            if (( now - last < 2700 )); then
+              echo 'Encrypted archive already fresh; redundant catch-up skipped.'
+              exit 0
+            fi
+          fi
           # GitHub Actions OIDC authenticates the scheduled archive worker.
           # The journal encryption key never leaves Vercel. Only ciphertext
           # is committed to the data-only branch of this public repository.
