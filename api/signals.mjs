@@ -241,6 +241,10 @@ export default async function handler(req,res){
   const {handleScenarioTimer}=await import('../lib/scenario-timer.mjs');
   return handleScenarioTimer(req,res);
  }
+ if(req.query?.mode==='v110-binance'){
+  const {handleBinanceContext}=await import('../lib/v110-binance-context.mjs');
+  return handleBinanceContext(req,res);
+ }
  if(req.query?.mode==='v110-news-forecast'){
   // Pure NEWS → published-forecast research: after-the-fact only.
   // Not a predictor, trading filter, ntfy task, or new cron.
