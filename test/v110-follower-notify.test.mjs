@@ -170,7 +170,7 @@ test('preview, missing owner topic, fewer leaders, old or mismatched candidates 
  assert.equal(fetches,0);
  assert.equal(sent,0);
 });
-test('one existing 16-crypto 10m scan remains research-only; follower topic is independent',async()=>{
+test('one existing 16-crypto 10m scan delivers owner-enabled research-only follower on independent topic',async()=>{
  const snapshots=cryptos.map((s,i)=>snapshot(s,i));
  const map=new Map(snapshots.map(s=>[s.symbol,s]));
  const sent=[];
@@ -185,12 +185,13 @@ test('one existing 16-crypto 10m scan remains research-only; follower topic is i
  assert.equal(r.scanned,31);
  assert.equal(r.leaderFollowerResearch.status,'HYPOTHESES_FROZEN');
  assert.equal(r.leaderFollowerResearch.candidateCount,10);
- assert.equal(r.followerNotices.delivered,0);
- assert.equal(r.followerNotices.status,'PAUSED_UNPROVEN_EDGE');
+ assert.equal(r.followerNotices.delivered,1);
+ assert.equal(r.followerNotices.status,'OWNER_ENABLED_RESEARCH_WATCH');
  assert.equal(r.delivered,0,'regular forecast flow did not falsely treat a lagger as 3TF aligned');
  const followerSent=sent.filter(x=>x.topic===followerTopic(env));
  const ownerInvites=sent.filter(x=>x.topic===env.NTFY_TOPIC);
- assert.equal(followerSent.length,0);
+ assert.equal(followerSent.length,1);
+ assert.match(followerSent[0].message,/НЕ СИГНАЛ ВХОДА/);
  assert.equal(ownerInvites.length,1,'one-tap invitation is distinct from research watch');
  assert.equal(r.ordersSent,0);
 });
@@ -211,4 +212,10 @@ test('source and opt-in page preserve all trade paths and expose no server secre
   '/capi/v3/order','WEEX_API_SECRET','@vercel/blob']){
   assert.equal(source.includes(forbidden),false,forbidden);
  }
+});
+
+test('explicit research pause still blocks all delivery',async()=>{
+ let called=0;
+ const r=await sendV110FollowerNotices(scan().candidates,{...opts(async()=>{called++},async()=>{called++;return emptyHistory()}),researchOnly:true});
+ assert.equal(r.status,'PAUSED_UNPROVEN_EDGE');assert.equal(r.delivered,0);assert.equal(called,0);
 });
