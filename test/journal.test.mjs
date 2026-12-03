@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {encryptJournal,decryptJournal,mergeJournal,
  summarizeJournal,normalizeJournalRow,JOURNAL_DAYS} from '../lib/journal-core.mjs';
-import {handleJournal} from '../lib/journal-route.mjs';
+import {handleJournal,buildOwnerProposalStatus} from '../lib/journal-route.mjs';
+import {evaluateV110Hypotheses} from '../lib/v110-hypothesis-discovery.mjs';
 
 const env={PUSH_CRON_KEY:'u'.repeat(40),NTFY_TOPIC:'p'.repeat(32)};
 const NOW=Date.UTC(2026,10,8,16,20,0);
@@ -173,4 +174,22 @@ test('encrypted archive preserves a frozen research state without exposing it',(
   assert.deepEqual(decryptJournalArchive(envelope,env).strongForwardTrial,state);
   assert.equal(decryptJournalArchive(encryptJournal([],env),env).strongForwardTrial,undefined);
  });
+});
+
+
+test('owner proposal status is compact and identical to full hypothesis evaluator',()=>{
+ const rows=[{id:'a'.repeat(32),symbol:'BTCUSDT',direction:'LONG',strength:'STANDARD',
+  sentAt:NOW-86400000,reference:100,windows:{15:{status:'OBSERVED',moveBps:20}}}];
+ const report=buildOwnerProposalStatus(rows,NOW);
+ assert.deepEqual(Object.keys(report).sort(),['generatedAt','hypothesisDiscovery']);
+ assert.equal(report.generatedAt,NOW);
+ assert.deepEqual(report.hypothesisDiscovery,evaluateV110Hypotheses(rows,NOW));
+ assert.ok(JSON.stringify(report).length<700000);
+ assert.ok(!JSON.stringify(report).includes(rows[0].id));
+ const route=readFileSync(new URL('../lib/journal-route.mjs',import.meta.url),'utf8');
+ const cli=readFileSync(new URL('../scripts/v110-export-owner-proposal.mjs',import.meta.url),'utf8');
+ assert.match(route,/mode==='journal'&&req.query\?\.view==='owner-proposal'/);
+ assert.match(cli,/mode=journal&view=owner-proposal/);
+ assert.match(cli,/V110_JOURNAL_STATUS_INVALID_VIEW/);
+ assert.match(cli,/V110_JOURNAL_STATUS_TOO_LARGE/);
 });
