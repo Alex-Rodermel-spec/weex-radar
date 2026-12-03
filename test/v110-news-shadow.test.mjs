@@ -41,7 +41,7 @@ test('read-only route checks method and safely handles public issue API unavaila
  await handleV110NewsStudy({method:'POST'},res,async()=>{throw Error('should not fetch')});
  assert.equal(res.statusCode,405);
  await handleV110NewsStudy({method:'GET'},res,async()=>({
-  ok:true,text:async()=>JSON.stringify([{body:event()}])
+  ok:true,text:async()=>JSON.stringify([{body:event(),user:{login:'Alex-Rodermel-spec'},author_association:'OWNER'}])
  }));
  assert.equal(res.statusCode,200);
  assert.equal(res.payload.earlyWithin60sCandidates,1);
@@ -110,4 +110,14 @@ test('negative latency is not early detection and prose is not collector proof',
  assert.equal(d.collectorEvidence.liveCollectorHeartbeatVerified,false);
  const empty=summarizeV110NewsStudy([{body:'legacy prose'}],now);
  assert.equal(empty.collectorEvidence.lastStructuredDetectionAt,null);
+});
+
+test('relay research annotation requires explicit evidence and accepts named crypto assets',()=>{
+ const raw={eventId:'ALGO_example_001',category:'OTHER',publishedAt:'2026-11-12T18:00:00Z',detectedAt:'2026-11-12T18:00:33Z',sourceUrl:'https://www.sec.gov/example',primaryTimeVerified:true,material:true,planned:false,marketImpact:'MIXED',assets:['ALGO','HYPE','PEPE']};
+ const relay=x=>'NEWS_RADAR_NTFY_V1 '+JSON.stringify(x);
+ assert.deepEqual(parseV110NewsComment(relay(raw))[0].impactAssets,['ALGO','HYPE','PEPE']);
+ for(const field of ['detectedAt','category','planned','marketImpact']){
+  const x={...raw};delete x[field];assert.equal(parseV110NewsComment(relay(x)).length,0,field);
+ }
+ assert.equal(parseV110NewsComment(relay({...raw,material:false})).length,0);
 });
