@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {completedForecastBars} from '../lib/standalone-forecast.mjs';
-import {replayFilterOutcomes,handleForecastFilterReplay,FILTER_REPLAY_POLICY}
+import {replayFilterOutcomes,handleForecastFilterReplay,FILTER_REPLAY_POLICY,actualForecastGate,continuationShadow}
  from '../lib/forecast-filter-replay.mjs';
 const MIN=60_000,FIVE=5*MIN;
 const now=Date.UTC(2026,10,12,16,37,30);
@@ -29,7 +29,7 @@ test('closed WEEX 1m and 5m replay: matched future 5/15/30m assessments for four
  assert.ok(q.snapshots>0&&q.snapshots<=10);
  assert.equal(q.ordersSent,0);
  assert.equal(q.noLookahead,true);
- for(const k of ['live','emaRsi','emaBollinger','fiveMinutePriority','v5']){
+ for(const k of ['live','emaRsi','emaBollinger','fiveMinutePriority','v5','actualGates','continuationShadow']){
   const m=q.models[k];
   assert.equal(m.totalSnapshots,q.snapshots);
   assert.equal(m.at30m.observed,m.candidates);
@@ -76,4 +76,23 @@ test('route is GET-only, validates WEEX symbol, fetches only two public candle i
   post,['XAUUSDT'],{fetchImpl,now});
  assert.equal(post.code,405);
  assert.equal(requests.length,2);
+});
+
+test('actual replay cannot turn mere alignment into delivery approval',()=>{
+ assert.equal(actualForecastGate({},now),'MIXED_OR_INVALID_CONTEXT');
+ const q=replayFilterOutcomes(completedForecastBars(raw(MIN),MIN,now),completedForecastBars(raw(FIVE),FIVE,now),{symbol:'BTCUSDT',now});
+ assert.equal(Object.values(q.gateReasons).reduce((a,b)=>a+b,0),q.snapshots);
+ assert.equal(q.models.actualGates.candidates,q.gateReasons.PRECISION_CANDIDATE??0);
+ assert.ok(q.models.continuationShadow.candidates<=q.snapshots-q.models.actualGates.candidates);
+});
+test('continuation hypothesis recognizes symmetric retreat and recovery, rejects chase and gaps',()=>{
+ for(const sign of [1,-1]){
+  const direction=sign===1?'LONG_BIAS':'SHORT_BIAS';
+  const bars=[0,1,0.8,0,0.3,0.6].map((x,i)=>({close:100+sign*x,closeTime:now-(5-i)*MIN}));
+  const d={timeframes:[{direction,atr14:1,relativeVolume:1,closedAt:now},{direction},{direction}]};
+  assert.equal(continuationShadow(d,bars),direction);
+  assert.equal(continuationShadow(d,[...bars.slice(0,5),{...bars[5],close:100+sign*3}]),'MIXED');
+  assert.equal(continuationShadow(d,bars.filter((_,i)=>i!==2)),'MIXED');
+  assert.equal(continuationShadow({...d,timeframes:[{...d.timeframes[0],relativeVolume:0.1},...d.timeframes.slice(1)]},bars),'MIXED');
+ }
 });
