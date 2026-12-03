@@ -59,6 +59,8 @@ test('6 leaders + quiet crypto produce independent clearly labeled research watc
  assert.equal(r.delivered,10);
  assert.equal(r.ordersSent,0);
  assert.equal(notices.length,10);
+ assert.ok(notices.every(m=>m.actions?.length===1&&m.actions[0].label==='Открыть таймер'&&m.actions[0].url.startsWith('https://weex-radar.vercel.app/scenario-timer.html#')));
+ assert.equal(new Set(notices.map(m=>m.actions[0].url)).size,10);
  assert.equal(notices[0].topic,followerTopic(env));
  assert.match(notices[0].title,/ВОЗМОЖНАЯ ДОГОНЯЮЩАЯ.*LONG\?/u);
  assert.match(notices[0].message,/НЕ СИГНАЛ ВХОДА/);
