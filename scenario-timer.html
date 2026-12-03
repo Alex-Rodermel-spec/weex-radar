@@ -11,9 +11,9 @@
 <p class="muted">Время после отправки прогноза</p><div class="time" id="elapsed">--:--</div><progress id="progress" max="1" value="0"></progress>
 <div class="stats"><div><span class="muted">До конца сценария</span><b id="remaining">--:--</b></div><div><span class="muted">Следующая плановая проверка 5М</span><b id="next">--:--</b><span class="muted" id="nextClock"></span></div>
 <div><span class="muted">Цена прогноза</span><b id="reference">—</b></div><div id="triggerRow"><span class="muted">Граница подтверждения</span><b id="trigger">—</b></div><div id="invalidationRow"><span class="muted">Граница отмены</span><b id="invalidation">—</b></div><div><span class="muted">Конец наблюдения (Берлин)</span><b id="deadline">—</b></div></div>
-<div class="stats" id="forecastChecks" hidden><div><span class="muted"><span id="check5Label">5 минут · прогноз</span></span><b id="check5">—</b></div><div><span class="muted">10 минут · наблюдение</span><b id="check10">—</b></div><div><span class="muted">15 минут · наблюдение</span><b id="check15">—</b></div></div><div class="stats"><div><span class="muted">Последняя проверенная цена 1М</span><b id="marketPrice">—</b></div><div><span class="muted">Рынок</span><b id="marketState">—</b></div></div><p id="detail" class="muted"></p><button id="refresh" type="button">Проверить статус</button><p class="muted" id="updated"></p></section>
+<div class="stats" id="forecastChecks" hidden><div><span class="muted"><span id="check5Label">5 минут · прогноз</span></span><b id="check5">—</b></div><div><span class="muted">10 минут · наблюдение</span><b id="check10">—</b></div><div><span class="muted">15 минут · наблюдение</span><b id="check15">—</b></div><div id="check30Row" hidden><span class="muted">30 минут · наблюдение</span><b id="check30">—</b></div></div><div class="stats"><div><span class="muted">Последняя проверенная цена 1М</span><b id="marketPrice">—</b></div><div><span class="muted">Рынок</span><b id="marketState">—</b></div></div><p id="detail" class="muted"></p><button id="refresh" type="button">Проверить статус</button><p class="muted" id="updated"></p></section>
 <p class="muted" id="earlyNote">Откат и восстановление — исследовательские наблюдения, не сигнал входа. Учитываются только полностью закрытые минуты после уведомления до конца сценария; первая неполная минута не проверяется. Отмена учитывает минимум/максимум свечи. Независимые сигналы №108 не изменены.</p>
-<p class="muted" id="forecastNote" hidden>FORECAST имеет горизонт 5М. Проверки 10М и 15М — наблюдение за результатом. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по прогнозу, минус — против. Это не доходность сделки и не подтверждение входа.</p>
+<p class="muted" id="forecastNote" hidden>FORECAST имеет горизонт 5М. Проверки 10М, 15М и, для новых ссылок, 30М — наблюдение за результатом. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по прогнозу, минус — против. Это не доходность сделки и не подтверждение входа.</p>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -42,7 +42,8 @@ function tick(){
  $('marketPrice').textContent=!stale&&Number.isFinite(m?.lastPrice)?num(m.lastPrice):'—';
  $('marketState').textContent=stale?'Данные не обновлены':data.kind==='FOLLOWER'&&data.state==='FORECAST_COMPLETE'?'Наблюдение завершено':marketLabels[m?.status]||'Нет данных';
  if(isForecast){
-  for(const h of [5,10,15]){
+  $('check30Row').hidden=!data.checkpoints?.[30];
+  for(const h of [5,10,15,30]){
    const c=data.checkpoints?.[h];
    $('check'+h).textContent=stale?'—':c?.status==='OBSERVED'&&Number.isFinite(c.moveBps)?
     (c.moveBps>0?'+':'')+(c.moveBps/100).toFixed(2)+'%':c?.status==='NO_DATA'?'Нет данных':'Ожидание';
@@ -67,7 +68,7 @@ async function refresh(){
   $('check5Label').textContent=isFollower?'5 минут · наблюдение':'5 минут · прогноз';
   $('triggerRow').hidden=isForecast;$('invalidationRow').hidden=isForecast;
   $('forecastChecks').hidden=!isForecast;$('earlyNote').hidden=isForecast;$('forecastNote').hidden=!isForecast;
-  $('forecastNote').textContent=isFollower?'FOLLOWER: наблюдение через 5, 10 и 15 минут. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по гипотезе, минус — против. Не сигнал входа и не доходность сделки.':'FORECAST имеет горизонт 5М. Проверки 10М и 15М — наблюдение за результатом. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по прогнозу, минус — против. Это не доходность сделки и не подтверждение входа.';
+  $('forecastNote').textContent=isFollower?'FOLLOWER: наблюдение через 5, 10, 15 и, для новых ссылок, 30 минут. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по гипотезе, минус — против. Не сигнал входа и не доходность сделки.':'FORECAST имеет горизонт 5М. Проверки 10М, 15М и, для новых ссылок, 30М — наблюдение за результатом. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по прогнозу, минус — против. Это не доходность сделки и не подтверждение входа.';
   $('reference').textContent=num(x.reference);
   if(!isForecast){
    $('trigger').textContent=(x.direction==='LONG'?'выше ':'ниже ')+num(x.trigger);
