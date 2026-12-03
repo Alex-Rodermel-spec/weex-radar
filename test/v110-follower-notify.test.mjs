@@ -44,21 +44,21 @@ test('follower gets independent private derived ntfy topic, different from prima
  assert.notEqual(followerTopic({...env,NTFY_TOPIC:'wr-'+('a'.repeat(32))}),topic);
  assert.equal(followerTopic({VERCEL_ENV:'production'}),null);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.minLeaders,6);
- assert.equal(V110_FOLLOWER_NOTICE_POLICY.maxMessagesPer30Minutes,1);
+ assert.equal(V110_FOLLOWER_NOTICE_POLICY.maxMessagesPerSymbolPer30Minutes,1);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.holdoutEdgeProven,false);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.maxAbsPrior15mMoveBps,25);
  assert.equal(V110_FOLLOWER_NOTICE_POLICY.noOrders,true);
 });
-test('6 leaders + quiet crypto produce ONE clearly labeled separate research watch',async()=>{
+test('6 leaders + quiet crypto produce independent clearly labeled research watches',async()=>{
  const notices=[],candidates=scan('LONG').candidates;
  const r=await sendV110FollowerNotices(candidates,opts(async(t,m)=>{
   notices.push({topic:t,...m});
  }));
  assert.equal(candidates.length,10);
  assert.equal(r.eligible,10);
- assert.equal(r.delivered,1);
+ assert.equal(r.delivered,10);
  assert.equal(r.ordersSent,0);
- assert.equal(notices.length,1);
+ assert.equal(notices.length,10);
  assert.equal(notices[0].topic,followerTopic(env));
  assert.match(notices[0].title,/ВОЗМОЖНАЯ ДОГОНЯЮЩАЯ.*LONG\?/u);
  assert.match(notices[0].message,/НЕ СИГНАЛ ВХОДА/);
@@ -76,7 +76,7 @@ test('SHORT direction clearly marked, no false confirmed entry',async()=>{
  const r=await sendV110FollowerNotices(scan('SHORT').candidates,opts(async(t,m)=>{
   messages.push(m);
  }));
- assert.equal(r.delivered,1);
+ assert.equal(r.delivered,10);
  assert.match(messages[0].title,/🟥 SHORT\?/);
  assert.match(messages[0].message,/двигались вниз/);
  assert.match(messages[0].message,/НЕ СИГНАЛ ВХОДА/);
@@ -115,20 +115,20 @@ test('late lagger is not alerted when 15m move already occurred, or context is u
  assert.equal(posts,0);
  const borderline=await sendV110FollowerNotices(
   candidates.map(c=>({...c,preMove15mBps:-24.9})),opts(async()=>{posts++}));
- assert.equal(borderline.delivered,1);
- assert.equal(posts,1);
+ assert.equal(borderline.delivered,10);
+ assert.equal(posts,10);
 });
-test('ntfy history enforces max one hypothesis in 30m and prevents retried alerts',async()=>{
+test('ntfy history suppresses repeated symbol only, not the other nine',async()=>{
  const first=scan().candidates;
  const id=followerNotice(first[0]).sequenceId,topic=followerTopic(env);
  let publishes=0;
  const recentlySent=async()=>({ok:true,status:200,text:async()=>JSON.stringify({
-  event:'message',topic,sequence_id:id,time:Math.floor(NOW/1000)
+  event:'message',topic,sequence_id:id,title:followerNotice(first[0]).title,time:Math.floor(NOW/1000)
  })+'\n'});
  const r=await sendV110FollowerNotices(first,opts(async()=>{publishes++},recentlySent));
- assert.equal(r.delivered,0);
- assert.equal(r.cooldown,1);
- assert.equal(publishes,0);
+ assert.equal(r.delivered,9);
+ assert.equal(r.duplicates,1);
+ assert.equal(publishes,9);
 });
 test('history unavailable or too large fails CLOSED and does not send',async()=>{
  const candidates=scan().candidates;
@@ -185,12 +185,12 @@ test('one existing 16-crypto 10m scan delivers owner-enabled research-only follo
  assert.equal(r.scanned,31);
  assert.equal(r.leaderFollowerResearch.status,'HYPOTHESES_FROZEN');
  assert.equal(r.leaderFollowerResearch.candidateCount,10);
- assert.equal(r.followerNotices.delivered,1);
+ assert.equal(r.followerNotices.delivered,10);
  assert.equal(r.followerNotices.status,'OWNER_ENABLED_RESEARCH_WATCH');
  assert.equal(r.delivered,0,'regular forecast flow did not falsely treat a lagger as 3TF aligned');
  const followerSent=sent.filter(x=>x.topic===followerTopic(env));
  const ownerInvites=sent.filter(x=>x.topic===env.NTFY_TOPIC);
- assert.equal(followerSent.length,1);
+ assert.equal(followerSent.length,10);
  assert.match(followerSent[0].message,/НЕ СИГНАЛ ВХОДА/);
  assert.equal(ownerInvites.length,1,'one-tap invitation is distinct from research watch');
  assert.equal(r.ordersSent,0);
@@ -218,4 +218,20 @@ test('explicit research pause still blocks all delivery',async()=>{
  let called=0;
  const r=await sendV110FollowerNotices(scan().candidates,{...opts(async()=>{called++},async()=>{called++;return emptyHistory()}),researchOnly:true});
  assert.equal(r.status,'PAUSED_UNPROVEN_EDGE');assert.equal(r.delivered,0);assert.equal(called,0);
+});
+
+test('same coin opposite direction is cooled down, other coins independent; legacy unknown fails closed',async()=>{
+ const candidates=scan('SHORT').candidates, first=candidates[0], topic=followerTopic(env), sent=[];
+ const previous={event:'message',topic,sequence_id:'a'.repeat(32),time:Math.floor(NOW/1000)-60,title:followerNotice({...first,direction:'LONG'}).title};
+ const r=await sendV110FollowerNotices(candidates,opts(async(t,m)=>sent.push(m),async()=>({ok:true,text:async()=>JSON.stringify(previous)})));
+ assert.equal(r.delivered,9);assert.equal(r.cooldown,1);assert.ok(sent.every(m=>!m.title.includes(first.symbol+' ')));
+ const unknown=await sendV110FollowerNotices(candidates,opts(async()=>assert.fail('unknown history must block'),async()=>({ok:true,text:async()=>JSON.stringify({...previous,title:'unknown'})})));
+ assert.equal(unknown.delivered,0);assert.equal(unknown.cooldown,10);
+});
+test('duplicate candidate in one dispatch is attempted once; stale after first send is never published',async()=>{
+ const c=scan().candidates, sent=[];
+ const r=await sendV110FollowerNotices([c[0],c[0],c[1]],opts(async(t,m)=>sent.push(m)));
+ assert.equal(r.delivered,2);assert.equal(sent.length,2);
+ let time=NOW;const stale=await sendV110FollowerNotices(c,{...opts(async()=>{time+=180000}),clock:()=>time});
+ assert.equal(stale.delivered,1);
 });
