@@ -83,3 +83,34 @@ jobs:
             echo "::error::All scheduled scanner calls failed"
             exit 1
           fi
+
+  journal-fallback:
+    # Reuse the trusted MAIN journal workflow (same OIDC identity and lock).
+    # No new cron, write token, Vercel deployment, or trading calls.
+    needs: notify
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'Alex-Rodermel-spec/weex-radar' && needs.notify.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Request journal catch-up only when archive is stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          stamp="$(gh api "repos/${GITHUB_REPOSITORY}/commits/journal-data" --jq '.commit.committer.date')"
+          last="$(date -u -d "$stamp" +%s)"
+          now="$(date -u +%s)"
+          if (( last > now )); then
+            echo "::error::Journal commit is unexpectedly in the future"
+            exit 1
+          fi
+          if (( now - last < 2700 )); then
+            echo "Journal archive younger than 45 minutes; no backup dispatch."
+            exit 0
+          fi
+          printf '%s' '{"ref":"main","inputs":{"fallback":"true"}}' | gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/signal-journal.yml/dispatches" --input -
+          echo "Stale journal catch-up requested; completion is not yet verified."
