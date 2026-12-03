@@ -175,3 +175,16 @@ test('isolation: no order API, push, extra cron, plaintext archive, or live 108 
   '@vercel/blob','NTFY_TOPIC','push-dispatch','/order/place'])
   assert.equal(follower.includes(forbidden),false,forbidden);
 });
+
+test('closed 15m range is frozen and legacy rows are not retroactively filled',async()=>{
+ const x=await collect(NOW,{fetchImpl:fetcher(NOW)});
+ assert.ok(x.fresh.every(r=>r.recent15mRangeBps===20));
+ const old=x.fresh.map(({recent15mRangeBps,...row})=>row);
+ const resumed=merge(old,x.fresh,null,NOW);
+ assert.ok(resumed.rows.every(r=>!Object.hasOwn(r,'recent15mRangeBps')));
+ assert.equal(summary(resumed.rows,NOW).amplitudeForward.forwardQualified,0);
+ const fresh=merge([],x.fresh,null,NOW);
+ assert.ok(fresh.rows.every(r=>r.recent15mRangeBps===20));
+ const env={PUSH_CRON_KEY:'a'.repeat(40),NTFY_TOPIC:'b'.repeat(32)};
+ assert.deepEqual(decryptJournalArchive(encryptJournal([],env,[],[],[],fresh.rows),env).leadLagRows,fresh.rows);
+});
