@@ -247,6 +247,10 @@ export default async function handler(req,res){
   const {handleNewsForecastJoin}=await import('../lib/v110-news-forecast-study.mjs');
   return handleNewsForecastJoin(req,res);
  }
+ if(req.query?.mode==='v110-news-discovery'){
+  const {handleNewsDiscovery}=await import('../lib/v110-news-discovery.mjs');
+  return handleNewsDiscovery(req,res);
+ }
  if(req.query?.mode==='v110-news'){
   // Public research only; no news enters the trade or forecast cron.
   const {handleV110NewsStudy}=await import('../lib/v110-news-shadow.mjs');
