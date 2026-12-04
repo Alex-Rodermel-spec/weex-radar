@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {minuteImpulseAudit,compactEarlyAudit} from '../lib/v110-minute-impulse.mjs';
+import {minuteImpulseAudit,compactEarlyAudit,classifyPressureV2} from '../lib/v110-minute-impulse.mjs';
 const MIN=60000,base=Date.UTC(2026,11,2,8);
 function bars(n=70){return Array.from({length:n},(_,i)=>{
  const p=i<48?100+(i%2)*0.4:100+(i%2)*0.01;
@@ -38,4 +38,52 @@ test('weak pressure is not a forecast and stale receipt is not fresh',()=>{
  const audit=compactEarlyAudit('DOGEUSDT',{status:'ok',level:'WAIT',impulseAudit:x},t+92000);
  assert.equal(audit.fresh,false);
  assert.equal(audit.impulse,null);
+});
+
+function pressureFixture(side='LONG'){
+ const a=bars(),i=60,s=side==='LONG'?1:-1;
+ // No compression dependence: flat earlier candles, aggregate rather than
+ // single-minute volume spike. Three modest consecutive bodies.
+ for(let k=i-23;k<=i-3;k++)a[k]={...a[k],open:100,close:100,high:100.04,low:99.96,volume:100};
+ for(let k=0;k<3;k++){
+  const o=100+s*k*.04,p=100+s*(k+1)*.04;
+  a[i-2+k]={...a[i-2+k],open:o,close:p,high:Math.max(o,p)+.01,low:Math.min(o,p)-.01,volume:105};
+ }
+ return {a,i,s};
+}
+test('challenger catches sustained pressure in both directions without one-minute volume spike',()=>{
+ for(const side of ['LONG','SHORT']){
+  const {a,i}=pressureFixture(side);
+  const r=minuteImpulseAudit(a.slice(0,i+1),a[i].closeTime+2000);
+  assert.equal(r.challenger.side,side);
+  assert.equal(r.current.side,'NONE');
+  assert.equal(r.challenger.relativeVolume3,1.05);
+  assert.equal(compactEarlyAudit('ALGOUSDT',{status:'ok',level:'WAIT',impulseAudit:r},a[i].closeTime+2000).impulseV2.side,side);
+ }
+});
+test('challenger rejects insufficient volume, no contiguous history and a mature extension',()=>{
+ const {a,i}=pressureFixture();
+ const p=a.slice(0,i+1);
+ assert.equal(classifyPressureV2(p.filter((_,k)=>k!==i-5)).reason,'MISSING_CONTIGUOUS_HISTORY');
+ const weak=p.map((b,k)=>k>=i-2?{...b,volume:40}:b);
+ assert.equal(classifyPressureV2(weak).reason,'WEAK_AGGREGATE_VOLUME');
+ const old=p.map((b,k)=>k===i-5?{...b,open:99.5,close:99.5,high:99.54,low:99.46}:b);
+ assert.equal(classifyPressureV2(old).reason,'ALREADY_EXTENDED');
+});
+test('same anchor scores challenger before later candles and records adverse-first',()=>{
+ for(const side of ['LONG','SHORT']){
+  const {a,i,s}=pressureFixture(side),p=a[i].close;
+  const before=minuteImpulseAudit(a.slice(0,i+1),a[i].closeTime+2000);
+  for(let k=1;k<=5;k++){
+   const price=p*(1+(k===1?-s*.006:k===3?s*.007:0));
+   a[i+k]={...a[i+k],open:price,close:price,high:price+.01,low:price-.01};
+  }
+  const later=minuteImpulseAudit(a.slice(0,i+6),a[i+5].closeTime+2000);
+  const m=later.matured[5];
+  assert.equal(m.replayV2,before.challenger.side);
+  assert.equal(m.comparison.v2.status,'ADVERSE_FIRST');
+  assert.equal(m.comparison.v2.favorableMinute,3);
+  assert.equal(m.comparison.v2.adverseMinute,1);
+  assert.equal(m.comparison.v1.status,'NO_CANDIDATE');
+ }
 });
