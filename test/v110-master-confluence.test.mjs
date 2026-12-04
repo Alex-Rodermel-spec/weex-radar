@@ -46,3 +46,29 @@ test('early-control bias normalized, missing outcome not counted as loss; future
  assert.equal(d.calendarForward.selected.total,1);
  assert.equal(d.recommendation,'KEEP_108');
 });
+
+test('flexible study retains standalone Radar and one supporting module without waiting for all',()=>{
+ const d=summarizeMasterConfluence({confirmedRows:[c],forecastRows:[r('LONG',-2)]},now).flexibleDecisionStudy;
+ assert.equal(d.historical.radarOnly.total,1);
+ assert.equal(d.historical.radarPlusOne.total,1);
+ assert.equal(d.historical.radarPlusForecastOrFollower.total,1);
+ assert.equal(d.historical.legacyTwoExtra.total,0);
+ assert.equal(d.forecastToRadar.historical[5].matchedSameDirection,1);
+ assert.equal(d.forecastToRadar.historical[5].afterActualRadar.horizons[15].adverse50bps,1);
+});
+test('lead-to-Radar does not use future or opposite first receipt as confirmation',()=>{
+ const opposite={...c,id:'opp',direction:'SHORT',sentAt:t-MIN};
+ const result=summarizeMasterConfluence({confirmedRows:[opposite,c],
+  forecastRows:[r('LONG',-2),r('LONG',1),r('SHORT',-1)]},now).flexibleDecisionStudy;
+ assert.equal(result.forecastToRadar.anchorCount,1);
+ assert.equal(result.forecastToRadar.historical[5].matchedSameDirection,0);
+ assert.equal(result.forecastToRadar.historical[5].matchedOppositeFirst,1);
+ assert.equal(result.historical.radarNoKnownConflict.total,0);
+});
+test('unknown evidence is not opposition, and missing forward outcome is not a win',()=>{
+ const d=summarizeMasterConfluence({confirmedRows:[{...c,windows:{5:{status:'NO_DATA'}}}]},now).flexibleDecisionStudy;
+ assert.equal(d.historical.radarNoKnownConflict.total,1);
+ assert.equal(d.historical.radarPlusOne.total,0);
+ assert.equal(d.historical.radarOnly.horizons[5].observed,0);
+ assert.equal(d.historical.radarOnly.horizons[5].unknown,1);
+});
