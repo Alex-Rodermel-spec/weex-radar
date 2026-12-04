@@ -24,7 +24,7 @@ const snapshot=(symbol,i,side='LONG')=>{
     price:1+i*.1,direction:'NEUTRAL'},
    {intervalMinutes:5,closedAt:close,
     lastCandleBodyBps:i<6?(side==='LONG'?18:-18):0,
-    recent15mMoveBps:0,direction:'NEUTRAL'},
+    recent15mMoveBps:0,recent15mRangeBps:75,direction:'NEUTRAL'},
    {intervalMinutes:10,closedAt:Math.floor((NOW-1000)/(2*F))*2*F,
     direction:'NEUTRAL'}
   ]
@@ -236,4 +236,11 @@ test('duplicate candidate in one dispatch is attempted once; stale after first s
  assert.equal(r.delivered,2);assert.equal(sent.length,2);
  let time=NOW;const stale=await sendV110FollowerNotices(c,{...opts(async()=>{time+=180000}),clock:()=>time});
  assert.equal(stale.delivered,1);
+});
+
+test('small and unknown prior amplitude stay research-only',async()=>{
+ const candidates=scan().candidates;
+ let sent=0;
+ const r=await sendV110FollowerNotices(candidates.map((c,i)=>({...c,recent15mRangeBps:i%2?25:null})),opts(async()=>sent++));
+ assert.equal(r.amplitudeSuppressed,10);assert.equal(r.delivered,0);assert.equal(sent,0);
 });
