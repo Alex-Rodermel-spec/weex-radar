@@ -294,6 +294,10 @@ export default async function handler(req,res){
   const {handleBacktest}=await import('../lib/backtest-route.mjs');
   return handleBacktest(req,res,SYMBOLS);
  }
+ if(req.query?.mode==='pro-edge'){
+  const {handleProEdge}=await import('../lib/pro-edge-replay.mjs');
+  return handleProEdge(req,res,SYMBOLS);
+ }
  if(req.query?.mode==='one-minute-research'){
   const {handleOneMinuteResearch}=await import('../lib/one-minute-entry-research-route.mjs');
   return handleOneMinuteResearch(req,res,SYMBOLS);
