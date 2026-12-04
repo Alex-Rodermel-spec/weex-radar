@@ -19,8 +19,12 @@ test('existing owner phone receives a single independent watch, not an entry',as
  const x=obs(),input=initial(x),calls=[];
  const r=await publishMasterPhone({...input,publish:async(topic,n)=>calls.push({topic,n})});
  assert.equal(r.sent,1);assert.equal(calls[0].topic,env.NTFY_TOPIC);
- assert.match(calls[0].n.title,/MEGA BRAIN · НАБЛЮДЕНИЕ/);
+ assert.match(calls[0].n.title,/MEGA BRAIN · ОЖИДАНИЕ · BTCUSDT 🟢 LONG/);
  assert.match(calls[0].n.message,/Вход не подтверждён/);
+ assert.match(calls[0].n.message,/Цена прогноза: 100 USDT/);
+ assert.match(calls[0].n.message,/Следующая проверка: 12:06/);
+ assert.equal(calls[0].n.actions[0].label,'Открыть таймер');
+ assert.equal(calls[0].n.actions[0].url,x.link);
  assert.equal(planMasterPhone({...input,primaryRows:[row(calls[0].n,input.now)]}).notices.length,0);
  assert.equal(planMasterPhone({...input,master:{completeHistory:false}}).notices.length,0);
  assert.equal(planMasterPhone({...input,observations:[{...x,link:x.link+'0'}]}).notices.length,0);
@@ -33,15 +37,17 @@ test('opposite same-market observations blocked; same direction emits one',()=>{
  const same=obs('FOLLOWER','LONG','c'.repeat(32));
  assert.equal(planMasterPhone({...initial(x),observations:[x,same]}).notices.length,1);
 });
-test('candidate follows watch once, only if selected by unified router',()=>{
+test('intermediate candidate stays internal and watch always gets a terminal result without confirmed entry',()=>{
  const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
  const at=base+11*MIN,proposal={symbol:'BTCUSDT',source:'FORECAST',direction:'LONG',at,delay:10};
  const a={...input,now:at+1000,primaryRows:[row(watch,input.now)],observations:[{...x,state:'CANDIDATE',fresh:true,proposal}]};
  assert.equal(planMasterPhone(a).notices.length,0);
  const b={...a,master:{...master,freshCandidates:[proposal]}};
- const candidate=planMasterPhone(b).notices[0];
- assert.match(candidate.title,/ПРОВЕРКА/);assert.match(candidate.message,/не подтверждение входа/);
- assert.equal(planMasterPhone({...b,primaryRows:[...b.primaryRows,row(candidate,b.now)]}).notices.length,0);
+ assert.equal(planMasterPhone(b).notices.length,0);
+ const timeout={...b,now:base+20*MIN};
+ const terminal=planMasterPhone(timeout).notices[0];
+ assert.match(terminal.title,/НЕ ВХОДИТЬ · BTCUSDT 🟢 LONG/);
+ assert.equal(planMasterPhone({...timeout,primaryRows:[...b.primaryRows,row(terminal,timeout.now)]}).notices.length,0);
  const closed=planMasterPhone({...a,observations:[{...x,state:'EXPIRED'}]}).notices[0];
  assert.match(closed.title,/НЕ ВХОДИТЬ/);
  assert.equal(planMasterPhone({...a,primaryRows:[],observations:[{...x,state:'EXPIRED'}]}).notices.length,0);
@@ -51,4 +57,11 @@ test('watch expires with missing data, old observations are not sent',()=>{
  assert.equal(planMasterPhone({...input,now:sent+2*MIN}).notices.length,0);
  const a={...input,now:base+20*MIN,primaryRows:[row(watch,input.now)],observations:[{...x,state:'MISSING'}]};
  assert.match(planMasterPhone(a).notices[0].title,/НЕ ВХОДИТЬ/);
+});
+
+test('short direction is always red, including cancellation',()=>{
+ const x=obs('FOLLOWER','SHORT','b'.repeat(32)),input=initial(x),watch=planMasterPhone(input).notices[0];
+ assert.match(watch.title,/🔴 SHORT/);
+ const closed=planMasterPhone({...input,now:base+10*MIN,primaryRows:[row(watch,input.now)],observations:[{...x,state:'EXPIRED'}]}).notices[0];
+ assert.match(closed.title,/НЕ ВХОДИТЬ · BTCUSDT 🔴 SHORT/);
 });
