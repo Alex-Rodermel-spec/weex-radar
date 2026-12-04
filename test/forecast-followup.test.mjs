@@ -141,7 +141,11 @@ test('forecast follow-up cannot write orders, loosen filters, modify journal or 
  const dispatch=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const ntfy=readFileSync(new URL('../lib/ntfy-alerts.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(dispatch,/followupSentForecasts\(/);
- assert.match(dispatch,/runScenarioAutofollow\(\{barsBySymbol:early.forecastBars1m,publish:publishNtfy\}\)/);
+ assert.match(dispatch,/runScenarioAutofollow\(\{barsBySymbol:early\.forecastBars1m,publish:publishNtfy,masterContext\}\)/);
+ assert.match(dispatch,/runObservationAutofollow\(\{barsBySymbol:early\.forecastBars1m,publish:publishNtfy,masterContext\}\)/);
+ const master=readFileSync(new URL('../lib/master-live-timer.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(master,/placeOrder\(|\/trade-confirm|\/trade-prepare|fetch\(|publish\(|@vercel\/blob|WEEX_API_SECRET/);
+ assert.match(master,/phoneNotices:0,ordersSent:0/);
  assert.ok(dispatch.indexOf("await Promise.all([earlyPromise,ntfyPromise])") < dispatch.indexOf('await runScenarioAutofollow('));
  const lifecycle=readFileSync(new URL('../lib/scenario-autofollow.mjs',import.meta.url),'utf8');
  assert.match(lifecycle,/ordersSent:0/);
