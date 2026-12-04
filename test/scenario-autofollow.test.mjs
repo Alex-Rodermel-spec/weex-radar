@@ -79,3 +79,26 @@ test('forecast and follower outcomes are routed separately, authenticated, and d
  assert.equal(isObservationOutcomeReceipt({...follower,sequence_id:'0'.repeat(32)},env,now,3),false);
  assert.equal((await runObservationAutofollow(args)).sent,0);
 });
+
+test('minute dispatch evaluates real signed follower receipt without publishing an entry',async()=>{
+ const {followerTopic}=await import('../lib/v110-follower-notify.mjs');
+ const followerId='e'.repeat(32),symbol='BTCUSDT',topic=followerTopic(env);
+ const message='🧪 ГИПОТЕЗА · НЕ СИГНАЛ ВХОДА.\nЦена 1М: 100 USDT\n👥 6 криптовалют двигались вверх на последней закрытой свече 5М.';
+ const link=followerTimerLink({symbol,kind:'POSSIBLE_LAGGING_CRYPTO_NOT_VERIFIED',publicationStatus:'RESEARCH_NOT_SENT',ordersSent:0,direction:'LONG',referencePrice:100},{message,sequenceId:followerId},followerId,sent,env);
+ assert.ok(link);
+ const start=base+MIN,now=start+5*MIN+2000;
+ const row={event:'message',topic,sequence_id:followerId,time:sent/1000,title:'👣 №110 · ВОЗМОЖНАЯ ДОГОНЯЮЩАЯ · BTCUSDT 🟩 LONG?',message,actions:[{url:link}]};
+ const rows=[row,{...row,sequence_id:'f'.repeat(32)}];
+ const barsBySymbol=new Map([[symbol,Array.from({length:5},(_,i)=>({time:start+i*MIN,closeTime:start+(i+1)*MIN,open:100,high:100.08,low:100,close:100.08,volume:100}))]]);
+ const calls=[];
+ const fetchImpl=async url=>{calls.push(url);return {ok:true,text:async()=>rows.filter(r=>url.includes('/'+r.topic+'/')).map(x=>JSON.stringify(x)).join('\n')}};
+ let published=0;
+ const r=await runObservationAutofollow({env,now,barsBySymbol,fetchImpl,publish:async()=>published++,masterContext:{radarHistoryComplete:true,radarProposals:[]}});
+ assert.equal(calls.length,2);
+ assert.equal(published,0);assert.equal(r.sent,0);
+ assert.equal(r.master.completeHistory,true);
+ assert.equal(r.master.freshCandidates.length,1);
+ assert.equal(r.master.freshCandidates[0].source,'FOLLOWER');
+ assert.equal(r.master.freshCandidates[0].delay,5);
+ assert.equal(r.master.readyForPromotion,false);
+});
