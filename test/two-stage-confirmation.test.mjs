@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {internalPrebreakTopic} from '../lib/internal-prebreak-topic.mjs';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {binaryPhoneNotice} from '../lib/binary-phone-alert.mjs';
@@ -104,14 +105,14 @@ test('history link is checked only when strong candidate exists',async()=>{
  };
  const a=await linkConfirmedForecasts([s,signal({level:'NORMAL'})],
   {now:NOW,env:{NTFY_TOPIC:TOPIC},fetchImpl});
- assert.equal(calls,1);
+ assert.equal(calls,2);
  assert.equal(a.linked,1);assert.equal(a.downgraded,0);
  assert.equal(a.historyAvailable,true);
  assert.equal(a.signals[0].level,'STRONG');
  assert.equal(a.signals[1].level,'NORMAL');
  await linkConfirmedForecasts([signal({level:'NORMAL'})],
   {now:NOW,env:{NTFY_TOPIC:TOPIC},fetchImpl});
- assert.equal(calls,1);
+ assert.equal(calls,2);
 });
 test('ntfy network or configuration failure safely downgrades strong',async()=>{
  const s=signal();
@@ -196,4 +197,10 @@ test('early message states actual next and final 5m check rather than minute fre
  assert.ok(!n.message.includes('20:04'));
  assert.ok(!n.title.includes('ЖДАТЬ'));
  assert.equal(n.decision,'DO_NOT_ENTER');
+});
+
+test('internal early receipt supports confirmation without phone delivery',async()=>{
+ const s=signal(),internal=internalPrebreakTopic({NTFY_TOPIC:TOPIC});
+ const r=await linkConfirmedForecasts([s],{now:NOW,env:{NTFY_TOPIC:TOPIC},fetchImpl:async url=>({ok:true,text:async()=>url.includes(internal)?JSON.stringify({...earlyNotice(s),topic:internal}):''})});
+ assert.equal(r.linked,1);assert.equal(r.signals[0].level,'STRONG');
 });
