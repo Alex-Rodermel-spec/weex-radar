@@ -530,3 +530,24 @@ test('strong close path captures a 7m target before 10m retracement and precedin
  const missing=evaluatePublishedForecast(emitted,bars.filter(b=>b.time!==start+4*MIN),now);
  assert.deepEqual(missing.strongClosePath,{n:4,f50:null,f100:null,a50:3});
 });
+
+
+test('historical recovery restores a missing timing grid even when legacy horizons are complete',async()=>{
+ const sentAt=now-6*60*MIN-40000,first=Math.ceil((sentAt+1)/MIN)*MIN,bound=Math.floor(sentAt/MIN)*MIN;
+ const raw=[
+  ...Array.from({length:62},(_,i)=>[bound-(62-i)*MIN,100,100.1,99.9,100,500]),
+  ...Array.from({length:30},(_,i)=>[first+i*MIN,100,100.1,99.8,99.9,500])
+ ];
+ const candles=normalizeForecastMinutes(raw,now,90*86400000);
+ const complete=evaluatePublishedForecast({...emitted,id:'f'.repeat(32),sentAt},candles,now);
+ assert.ok(complete.entryTimingGrid);
+ const old={...complete};delete old.entryTimingGrid;
+ let calls=0;
+ const r=await recoverArchivedForecasts([old],now,{budget:2,fetchImpl:async()=>{calls++;return {ok:true,text:async()=>JSON.stringify(raw)}}});
+ assert.equal(calls,1);assert.equal(r.attempted,1);
+ assert.deepEqual(r.rows[0].entryTimingGrid,complete.entryTimingGrid);
+ const merged=mergeForecastArchive([old],r.rows,now);
+ assert.deepEqual(merged.rows[0].entryTimingGrid,complete.entryTimingGrid);
+ assert.equal(merged.rows[0].sentAt,sentAt);
+ await assert.rejects(recoverArchivedForecasts([old],now,{budget:7}),/INVALID_ARCHIVE/);
+});
