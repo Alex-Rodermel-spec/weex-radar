@@ -227,6 +227,7 @@ export default async function handler(req,res){
    console.info('WEEX_RADAR_SCENARIO_AUTOFOLLOW_CYCLE '+JSON.stringify(forecastFollowup));
    const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy,masterContext});
    console.info('WEEX_RADAR_MEGA_BRAIN_LIVE_TIMER '+JSON.stringify(observationFollowup.master??{status:'UNAVAILABLE'}));
+   console.info('WEEX_RADAR_MEGA_BRAIN_PHONE '+JSON.stringify(observationFollowup.masterPhone??{enabled:false,status:'UNAVAILABLE'}));
    forecastFollowup.observations=observationFollowup;
    console.info('WEEX_RADAR_OBSERVATION_AUTOFOLLOW_CYCLE '+JSON.stringify(observationFollowup));
   }catch{
