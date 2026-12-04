@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {edgeBars,edgeCandidates,edgeOutcome,replayProEdge,EDGE_POLICY} from '../lib/pro-edge-replay.mjs';
+import {edgeBars,edgeCandidates,edgeOutcome,passiveEdgeOutcome,replayProEdge,EDGE_POLICY} from '../lib/pro-edge-replay.mjs';
 const STEP=300000,base=Date.UTC(2026,11,1);
 const bars=Array.from({length:200},(_,i)=>({time:base+i*STEP,closeTime:base+(i+1)*STEP,open:100,high:101,low:99,close:100,volume:100}));
 test('rejects gaps and future partial bars, and never trades unknown symbol',()=>{
@@ -27,4 +27,17 @@ test('research route has chronological split and no order or live change',()=>{
  assert.equal(r.policy.changesLive,false);
  assert.equal(Object.keys(r.methods).length,3);
  assert.equal(EDGE_POLICY.takerBpsPerSide,8);
+});
+
+test('passive maker arm requires a trade-through, cancels unfilled and cannot credit fill-bar target',()=>{
+ const s={at:base,direction:'LONG',reference:100,atr:1,holdMinutes:15};
+ const a=bars.slice(0,5).map(x=>({...x,low:99.7,high:100.1}));
+ assert.equal(passiveEdgeOutcome(s,a).status,'UNFILLED');
+ a[0].low=99.6;a[0].high=105;
+ const p=passiveEdgeOutcome(s,a);
+ assert.equal(p.filled,true);
+ assert.equal(p.status,'TIMEOUT');
+ assert.equal(passiveEdgeOutcome(s,a.map((x,i)=>i===0?{...x,open:99.5}:x)).status,'NOT_POST_ONLY');
+ a[0].low=98;
+ assert.equal(passiveEdgeOutcome(s,a).status,'SL');
 });
