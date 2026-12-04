@@ -65,3 +65,19 @@ test('short direction is always red, including cancellation',()=>{
  const closed=planMasterPhone({...input,now:base+10*MIN,primaryRows:[row(watch,input.now)],observations:[{...x,state:'EXPIRED'}]}).notices[0];
  assert.match(closed.title,/НЕ ВХОДИТЬ · BTCUSDT 🔴 SHORT/);
 });
+
+test('missing migrated source receipt closes authenticated prior watch once',()=>{
+ const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
+ const a={...input,now:base+21*MIN,primaryRows:[row(watch,input.now)],observations:[]};
+ const n=planMasterPhone(a).notices[0];
+ assert.match(n.title,/НЕ ВХОДИТЬ/);
+ assert.equal(planMasterPhone({...a,primaryRows:[...a.primaryRows,row(n,a.now)]}).notices.length,0);
+});
+test('a same-direction confirmed Radar receipt resolves watch without contradictory timeout',()=>{
+ const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
+ const confirmed={event:'message',sequence_id:'f'.repeat(32),time:(base+10*MIN)/1000,
+  title:'🧠 MEGA BRAIN · ВХОДИ · BTCUSDT 🟢 LONG · 🔔 ОБЫЧНЫЙ',
+  message:'Источник: RADAR\n📈 РОСТ · WEEX\n📍 Вход: 100 USDT\nSL 99 · TP 102'};
+ const a={...input,now:base+20*MIN,primaryRows:[row(watch,input.now),confirmed],observations:[{...x,state:'EXPIRED'}]};
+ assert.equal(planMasterPhone(a).notices.length,0);
+});
