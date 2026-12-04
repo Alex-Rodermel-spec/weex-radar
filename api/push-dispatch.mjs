@@ -1,6 +1,8 @@
 // WEEX RADAR cron: ntfy-only delivery. Market filtering is unchanged.
 // Google Chrome and Telegram endpoints remain in the repo for backward
 // compatibility, but are not imported or called by this scheduled workflow.
+import {sharedMarketSetups} from '../lib/mega-market-entry.mjs';
+import {publishQualifiedMarketEntries} from '../lib/mega-market-study.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {jwtVerify,createRemoteJWKSet} from 'jose';
 import {_test as marketSafety} from './signals.mjs';
@@ -220,10 +222,12 @@ export default async function handler(req,res){
   }
   // Owner-approved scenario status notices, after independent forecasts.
   // Never authorize an entry or replace the existing #108 confirmation.
+  let entryPrimaryRows=null;
   try{
    const {runScenarioAutofollow,runObservationAutofollow}=await import('../lib/scenario-autofollow.mjs');
    const masterContext={};
    forecastFollowup=await runScenarioAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy,masterContext});
+   if(masterContext.radarHistoryComplete===true)entryPrimaryRows=masterContext.primaryRows;
    console.info('WEEX_RADAR_SCENARIO_AUTOFOLLOW_CYCLE '+JSON.stringify(forecastFollowup));
    const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy,masterContext});
    console.info('WEEX_RADAR_MEGA_BRAIN_LIVE_TIMER '+JSON.stringify(observationFollowup.master??{status:'UNAVAILABLE'}));
@@ -254,9 +258,16 @@ export default async function handler(req,res){
   let paperTrading={mode:'PAPER_ONLY',enabled:false,ordersSent:0};
   try{
    const {runPaperTrading}=await import('../lib/paper-trading-store.mjs');
+   const marketSetups=sharedMarketSetups(early.forecastBars1m,result.symbols,Date.now());
    paperTrading=await runPaperTrading({confirmed:signals,
-    baselineCandidates,
+    baselineCandidates,marketSetups,marketBars:early.forecastBars1m,
     quoteReader:symbol=>marketSafety.fetchCurrentQuote(symbol,'WEEX')});
+   const marketNotices=paperTrading.marketNotices??[];
+   delete paperTrading.marketNotices;
+   const marketPhone=await publishQualifiedMarketEntries(marketNotices,{primaryRows:entryPrimaryRows,publish:publishNtfy});
+   const ms=paperTrading.marketEntryStudy;
+   console.info('WEEX_RADAR_MARKET_ENTRY '+JSON.stringify({setups:marketSetups.length,byClass:marketSetups.map(x=>x.group),
+    pending:ms?.pending??null,completed:ms?.completed??null,qualifiedSlots:Object.entries(ms?.slots??{}).filter(([,v])=>v.qualified).map(([k,v])=>({slot:k,variant:v.selectedVariant})),phone:marketPhone}));
    console.info('WEEX_RADAR_PAPER_CYCLE '+JSON.stringify(paperTrading));
   }catch(e){
    console.warn('WEEX_RADAR_PAPER_FAILED '+String(e?.message||e).slice(0,100));

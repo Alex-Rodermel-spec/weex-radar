@@ -190,14 +190,16 @@ async function fetchCurrentQuote(symbol,exchange,fetchImpl=fetch,now=Date.now())
  if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<=0||
     ask<bid||(ask-bid)/((ask+bid)/2)>0.004)
   throw Error('Invalid or wide-spread quote');
- return {price:(bid+ask)/2,bid,ask,time:timestamp};
+ const bidQty=Number(row?.bidQty),askQty=Number(row?.askQty);
+ const book=exchange==='WEEX'&&row?.bidQty!=null&&row?.askQty!=null&&Number.isFinite(bidQty)&&bidQty>=0&&Number.isFinite(askQty)&&askQty>=0&&bidQty+askQty>0?{bidQty,askQty}:{};
+ return {price:(bid+ask)/2,bid,ask,time:timestamp,...book};
 }
 async function scanSymbol(symbol,includeSharedFive=false){
  const errors=[];
  for(const exchange of ['WEEX','Bybit']){
   try{
    const [five,fifteen]=await Promise.all([fetchCandles(symbol,'5m',exchange),fetchCandles(symbol,'15m',exchange)]);
-   const shared=includeSharedFive&&exchange==='WEEX'?{forecastBars5m:packSharedFive(five)}:{};
+   const shared=includeSharedFive&&exchange==='WEEX'?{forecastBars5m:packSharedFive(five),forecastBars15m:packSharedFive(fifteen)}:{};
    // First check candles; request extra API data only for a plausible breakout.
    const tentative=getAnalysis(five,fifteen,five.at(-1).close);
    if(!tentative.direction)return {symbol,exchange,status:'ok',...tentative,...shared};
