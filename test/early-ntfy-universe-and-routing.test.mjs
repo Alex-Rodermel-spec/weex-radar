@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {forecastTopic} from '../lib/forecast-ntfy.mjs';
+import {internalPrebreakTopic} from '../lib/internal-prebreak-topic.mjs';
 import {ntfySend} from '../lib/ntfy-alerts.mjs';
 import {verifyTimerToken} from '../lib/scenario-timer.mjs';
 import {parseEarlyNotification} from '../lib/early-study.mjs';
@@ -51,19 +52,21 @@ test('31 markets unchanged; crypto16 + metals3 may notify, FX5 + equities7 canno
  for(const s of ['BTCUSDT','XRPUSDT','1000SHIBUSDT','XAUUSDT','XAGUSDT'])
   assert.equal(forecastNotificationAllowed(s),true);
 });
-test('PRE_BREAK 1m warning from 31 scan returns to ORIGINAL Radar ntfy for eligible crypto/metals only',async()=>{
+test('PRE_BREAK 1m observation stays on internal relay for eligible crypto/metals only',async()=>{
  const primary='wr-'+('a'.repeat(32));
  await captured(primary,async({posts,reads})=>{
   const signals=['AMDUSDT','MSFTUSDT','EURUSDT','BTCUSDT','XAUUSDT']
    .map(s=>candidate(s));
   const r=await ntfySend('early',signals);
-  assert.equal(r.delivered,2);
+  assert.equal(r.delivered,0);
+  assert.equal(r.internalRecorded,2);
+  assert.deepEqual(r.acceptedSymbols,[]);
   assert.equal(r.failed,0);
   assert.equal(posts.length,2);
   assert.deepEqual(posts.map(p=>p.title.match(/(?:BTCUSDT|XAUUSDT)/)?.[0]),['BTCUSDT','XAUUSDT']);
-  assert.ok(posts.every(p=>p.topic===primary));
+  assert.ok(posts.every(p=>p.topic===internalPrebreakTopic({NTFY_TOPIC:primary})&&p.topic!==primary));
   assert.ok(posts.every(p=>p.topic!==forecastTopic({NTFY_TOPIC:primary})));
-  assert.ok(reads.every(url=>url.includes(primary)));
+  assert.ok(reads.every(url=>url.includes(internalPrebreakTopic({NTFY_TOPIC:primary}))));
   assert.ok(posts.every(p=>p.message.includes('только после подтверждения 5М')&&p.message.includes('Подтверждение:')&&p.message.includes('Отмена сценария:')));
   assert.ok(posts.every(p=>!p.message.includes('WEEX\\nWEEX')));
   for(const p of posts){
@@ -130,7 +133,7 @@ test('missing primary topic cannot leak early messages to Blob/Forecast',async()
   if(old!==undefined)process.env.NTFY_TOPIC=old;
  }
 });
-test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains separate',()=>{
+test('early PRE_BREAK is internal, confirmed Radar and Forecast remain separate',()=>{
  const early=readFileSync(new URL('../lib/early-push.mjs',import.meta.url),'utf8');
  const main=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const topic=readFileSync(new URL('../lib/ntfy-forecast-topic.mjs',import.meta.url),'utf8');
@@ -138,7 +141,7 @@ test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains
  assert.match(early,/scanEarlyMarkets\(undefined,undefined,metrics\)/);
  assert.match(early,/deliverableForecasts=forecasts\.filter\(x=>forecastNotificationAllowed\(x\.symbol\)\)/);
  assert.match(early,/ntfySend\('early',coordinated\.slice\(0,2\)\)/);
- assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,directTopic\)/);
+ assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,internalPrebreakTopic\(\)\)/);
  assert.doesNotMatch(ntfy,/sendEnvironmentNtfy\('early',selected,dedicated\)/);
  assert.match(ntfy,/signals\.filter\(x=>forecastNotificationAllowed\(x\?\.symbol\)\)/);
  assert.match(main,/ntfySend\('confirmed',signals\)/);
