@@ -102,3 +102,12 @@ test('minute dispatch evaluates real signed follower receipt without publishing 
  assert.equal(r.master.freshCandidates[0].delay,5);
  assert.equal(r.master.readyForPromotion,false);
 });
+
+test('production Radar cancellation stays internal even for old signed phone watch',async()=>{
+ const now=base+2*MIN+2000;
+ const barsBySymbol=new Map([['XAGUSDT',[{time:base+MIN,open:44.64,high:44.73,low:44.62,close:44.70,volume:100}]]]);
+ const r=await runScenarioAutofollow({env:{...env,VERCEL_ENV:'production'},now,barsBySymbol,
+  fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(row)}),
+  publish:async()=>assert.fail('never send old cancellation')});
+ assert.equal(r.checked,1);assert.equal(r.sent,0);assert.equal(r.quietSuppressed,1);assert.equal(r.failed,0);
+});

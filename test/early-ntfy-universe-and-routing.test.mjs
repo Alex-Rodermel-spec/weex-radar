@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {forecastTopic} from '../lib/forecast-ntfy.mjs';
-import {ntfySend} from '../lib/ntfy-alerts.mjs';
+import {internalRadarEarlyTopic} from '../lib/owner-entry-only.mjs';
+import {ntfySend,publishNtfy} from '../lib/ntfy-alerts.mjs';
 import {verifyTimerToken} from '../lib/scenario-timer.mjs';
 import {parseEarlyNotification} from '../lib/early-study.mjs';
 import {formatPhoneAlert} from '../lib/alert-presentation.mjs';
@@ -130,7 +131,7 @@ test('missing primary topic cannot leak early messages to Blob/Forecast',async()
   if(old!==undefined)process.env.NTFY_TOPIC=old;
  }
 });
-test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains separate',()=>{
+test('early PRE_BREAK routes internally in production; confirmed 5m remains on owner Radar',()=>{
  const early=readFileSync(new URL('../lib/early-push.mjs',import.meta.url),'utf8');
  const main=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const topic=readFileSync(new URL('../lib/ntfy-forecast-topic.mjs',import.meta.url),'utf8');
@@ -138,7 +139,7 @@ test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains
  assert.match(early,/scanEarlyMarkets\(undefined,undefined,metrics\)/);
  assert.match(early,/deliverableForecasts=forecasts\.filter\(x=>forecastNotificationAllowed\(x\.symbol\)\)/);
  assert.match(early,/ntfySend\('early',coordinated\.slice\(0,2\)\)/);
- assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,directTopic\)/);
+ assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,internalRadarEarlyTopic\(\)\)/);
  assert.doesNotMatch(ntfy,/sendEnvironmentNtfy\('early',selected,dedicated\)/);
  assert.match(ntfy,/signals\.filter\(x=>forecastNotificationAllowed\(x\?\.symbol\)\)/);
  assert.match(main,/ntfySend\('confirmed',signals\)/);
@@ -153,4 +154,33 @@ test('early forecast body does not repeat exchange WEEX, but legacy parse marker
  assert.match(out.message,/WEEX · 📍 Сейчас:/);
  assert.doesNotMatch(out.message,/ПАДЕНИЕ · WEEX\nWEEX/u);
  assert.equal(out.message.split('WEEX').length-1,1);
+});
+
+test('production relay isolates real early receipts and sends only confirmed Radar entries to primary',async()=>{
+ const original=process.env.VERCEL_ENV;process.env.VERCEL_ENV='production';
+ try{
+  const primary='wr-'+('d'.repeat(32));
+  await captured(primary,async({posts})=>{
+   const r=await ntfySend('early',[candidate('BTCUSDT')]);
+   assert.equal(r.delivered,1);assert.equal(posts.length,1);
+   assert.equal(posts[0].topic,internalRadarEarlyTopic(process.env));
+   assert.notEqual(posts[0].topic,primary);
+   assert.match(posts[0].title,/ОЖИДАНИЕ · BTCUSDT 🔴 SHORT/);
+   await assert.rejects(publishNtfy(primary,{title:'🧠 MEGA BRAIN · НЕ ВХОДИТЬ · BTCUSDT 🔴 SHORT',message:'test'}),/PRIMARY_ENTRY_ONLY/);
+   assert.equal(posts.length,1);
+   const c=await ntfySend('confirmed',[{
+    symbol:'BTCUSDT',exchange:'WEEX',direction:'LONG',level:'STRONG',
+    livePrice:100,stop:97,take:105,status:'ok',entryQuality:{ok:true},
+    advisor:{status:'REVIEW'},costReview:{mode:'SHADOW_COSTS',status:'PASS_ESTIMATE',netRR:1.8},
+    indicators:{volumeRatio:1.5},closedFiveMinuteMoveBps:10,
+    shadowIndicators:{available:true,adx14:30,plusDI14:32,minusDI14:10,priceVsVwapPct:0.2},
+    candleCloseTime:now()-12000,expiresAt:now()+60000
+   }]);
+   assert.equal(c.delivered,1);assert.equal(posts.length,2);
+   assert.equal(posts[1].topic,primary);assert.match(posts[1].title,/ВХОДИ · BTCUSDT 🟢 LONG/);
+  });
+ }finally{
+  if(original===undefined)delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV=original;
+ }
 });
