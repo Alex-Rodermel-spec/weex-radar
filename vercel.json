@@ -1,6 +1,9 @@
 {
   "version": 2,
   "functions": {
+    "api/news-ntfy.mjs": {
+      "maxDuration": 45
+    },
     "api/signals.mjs": {
       "maxDuration": 30
     },
