@@ -119,7 +119,9 @@ test('Android ntfy rejects unapproved costly candidate, 1m EARLY WATCH remains u
   assert.equal(res.finalRejected,1);
   assert.equal(posts.length,0);
   const early=await ntfySend('early',[{...s,level:'EARLY_WATCH'}]);
-  assert.equal(early.delivered,1);
+  assert.equal(early.delivered,0);
+  assert.equal(early.internalRecorded,1);
+  assert.notEqual(posts[0].topic,topic);
   assert.match(posts[0].title,/^🔴 НЕ ВХОДИ/);
   assert.doesNotMatch(posts[0].message,/РАСХОДЫ|NET R\/R/);
   assert.doesNotMatch(posts[0].message,/WR_Private/);
