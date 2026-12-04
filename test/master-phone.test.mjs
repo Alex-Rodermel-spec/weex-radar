@@ -17,17 +17,18 @@ function obs(source='FORECAST',direction='LONG',id='a'.repeat(32),symbol='BTCUSD
 const master={completeHistory:true,freshCandidates:[]};
 const initial=x=>({observations:[x],master,primaryRows:[],env,now:sent+5000});
 const row=(n,at)=>({event:'message',topic:env.NTFY_TOPIC,sequence_id:n.sequenceId,time:Math.floor(at/1000),title:n.title,message:n.message,click:n.click});
-test('existing owner phone receives a single independent watch, not an entry',async()=>{
+test('independent watch remains planned internally and never reaches owner phone',async()=>{
  const x=obs(),input=initial(x),calls=[];
  const r=await publishMasterPhone({...input,publish:async(topic,n)=>calls.push({topic,n})});
- assert.equal(r.sent,1);assert.equal(calls[0].topic,env.NTFY_TOPIC);
- assert.match(calls[0].n.title,/MEGA BRAIN · ОЖИДАНИЕ · BTCUSDT 🟢 LONG/);
- assert.match(calls[0].n.message,/Вход не подтверждён/);
- assert.match(calls[0].n.message,/Цена прогноза: 100 USDT/);
- assert.match(calls[0].n.message,/Следующая проверка: 12:06/);
- assert.equal(calls[0].n.actions[0].label,'Открыть таймер');
- assert.equal(calls[0].n.actions[0].url,x.link);
- assert.equal(planMasterPhone({...input,primaryRows:[row(calls[0].n,input.now)]}).notices.length,0);
+ assert.equal(r.sent,0);assert.equal(r.eligible,0);assert.equal(r.suppressed,1);assert.equal(r.reason,'ENTRY_ONLY_OBSERVATIONS_INTERNAL');assert.equal(calls.length,0);
+ const planned=planMasterPhone(input).notices[0];
+ assert.match(planned.title,/MEGA BRAIN · ОЖИДАНИЕ · BTCUSDT 🟢 LONG/);
+ assert.match(planned.message,/Вход не подтверждён/);
+ assert.match(planned.message,/Цена прогноза: 100 USDT/);
+ assert.match(planned.message,/Следующая проверка: 12:06/);
+ assert.equal(planned.actions[0].label,'Открыть таймер');
+ assert.equal(planned.actions[0].url,x.link);
+ assert.equal(planMasterPhone({...input,primaryRows:[row(planned,input.now)]}).notices.length,0);
  assert.equal(planMasterPhone({...input,master:{completeHistory:false}}).notices.length,0);
  assert.equal(planMasterPhone({...input,observations:[{...x,link:x.link+'0'}]}).notices.length,0);
  assert.equal(planMasterPhone({...input,observations:[{...x,receipt:{...x.receipt,reference:101}}]}).notices.length,0);
@@ -84,15 +85,14 @@ test('a same-direction confirmed Radar receipt resolves watch without contradict
  assert.equal(planMasterPhone(a).notices.length,0);
 });
 
-test('validated calibration automatically changes the signed phone checkpoint; rollback restores default',async()=>{
+test('validated calibration automatically changes the internal signed checkpoint; rollback restores default',async()=>{
  const x=obs(),input=initial(x),state=advanceAutoCalibration({RADAR:[],FORECAST:[],FOLLOWER:[]},null,input.now).state;
  const slot=state.slots.FORECAST_LONG,start=input.now+35*MIN;
  slot.champion=10;slot.generation=1;slot.last={at:input.now,status:'PROMOTED'};
  slot.trial={kind:'MONITOR',candidate:10,baseline:10,start,end:start+7*86400000};
  assert.equal(observationDelay(state,'FORECAST','LONG',input.now),10);
  assert.equal(observationDelay(state,'FORECAST','SHORT',input.now),5);
- const out=[];
- await publishMasterPhone({...input,calibrationLoader:async()=>state,publish:async(topic,n)=>out.push(n)});
+ const out=planMasterPhone({...input,calibration:state}).notices;
  assert.equal(out.length,1);assert.match(out[0].message,/Следующая проверка: 12:11/);
  const token=out[0].click.split('#')[1];
  assert.equal(verifyTimerToken(token,input.now,env).preferredCheck,10);
@@ -101,4 +101,10 @@ test('validated calibration automatically changes the signed phone checkpoint; r
  slot.champion=0;slot.last={at:input.now,status:'ROLLED_BACK'};slot.trial=null;
  assert.equal(observationDelay(state,'FORECAST','LONG',input.now),5);
  assert.equal(planMasterPhone({...input,calibration:state}).notices[0].click,x.link);
+});
+
+test('production suppresses cancellation too, even for an authenticated old watch',async()=>{
+ const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
+ const r=await publishMasterPhone({...input,now:base+20*MIN,primaryRows:[row(watch,input.now)],observations:[{...x,state:'EXPIRED'}],publish:async()=>assert.fail('never publish an unconfirmed status')});
+ assert.equal(r.sent,0);assert.equal(r.suppressed,1);assert.equal(r.failed,0);
 });
