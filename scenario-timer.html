@@ -31,7 +31,7 @@ function tick(){
  $('remaining').textContent=duration(finish-now);
  $('progress').value=Math.min(1,Math.max(0,(ended-start)/span));
  const isForecast=data.kind==='FORECAST'||data.kind==='FOLLOWER';
- const next=isForecast?Object.values(data.checkpoints??{}).map(c=>c.at).find(at=>at>now)??Infinity:(Math.floor(now/FIVE)+1)*FIVE;
+ const next=isForecast?Object.entries(data.checkpoints??{}).filter(([h])=>Number(h)>=(data.preferredCheck??5)).map(([,c])=>c.at).find(at=>at>now)??Infinity:(Math.floor(now/FIVE)+1)*FIVE;
  $('next').textContent=now>=finish||next>data.deadline?'—':duration(next-now);
  $('nextClock').textContent=now>=finish||next>data.deadline?'':clock(next)+' (Берлин)';
  const labels={MARKET_INVALIDATED:'Сценарий отменён · уровень нарушен',OBSERVING:'Наблюдение · вход не подтверждён',LINKED_NOTICE:'Связанное уведомление найдено',WINDOW_ENDED:'Срок истёк · связанного подтверждения нет в истории',FINAL_CHECK_PENDING:'Срок истёк · проверка последнего уведомления',RECEIPT_UNKNOWN:'Исходное уведомление не найдено',HISTORY_UNKNOWN:'История ntfy недоступна',FORECAST_COMPLETE:'Наблюдение завершено · вход не подтверждён',FORECAST_INCOMPLETE:'Срок истёк · часть данных отсутствует'};
