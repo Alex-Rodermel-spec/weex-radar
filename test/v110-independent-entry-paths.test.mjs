@@ -26,3 +26,21 @@ test('research outcome uses the delayed price, matched immediate baseline, missi
  assert.equal(out.FORECAST.all.anchors,0);
  assert.equal(out.readyForPromotion,false);
 });
+
+test('direction evidence exposes missing grids separately for forward LONG and SHORT',()=>{
+ const t=Date.UTC(2026,11,4,8),now=t+3600000;
+ const row={direction:'LONG',frozenAt:t,leaderCount:8,entryTimingGrid:[0,10,20,30,70,90]};
+ const out=summarizeIndependentPaths({followerRows:[
+  {...row,symbol:'XRPUSDT'},
+  {...row,symbol:'ZECUSDT',entryTimingGrid:undefined},
+  {...row,symbol:'BTCUSDT',direction:'SHORT'},
+  {...row,symbol:'ETHUSDT',direction:'SHORT',leaderCount:1}
+ ]},now);
+ const {LONG,SHORT}=out.FOLLOWER.directionEvidence.forward;
+ assert.deepEqual([LONG.anchors,LONG.completeGrid,LONG.missingGrid,LONG.unknownOther,LONG.evaluable,LONG.coveragePct],[2,1,1,0,1,50]);
+ assert.deepEqual([SHORT.anchors,SHORT.completeGrid,SHORT.missingGrid,SHORT.unknownOther,SHORT.evaluable,SHORT.coveragePct],[2,2,0,1,1,50]);
+ assert.equal(LONG.selected.n,1);
+ assert.equal(SHORT.selected.n,1);
+ assert.equal(out.RADAR.directionEvidence.forward.LONG.coveragePct,null);
+ assert.equal(out.readyForPromotion,false);
+});
