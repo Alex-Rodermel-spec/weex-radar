@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planMasterPhone,publishMasterPhone} from '../lib/master-phone.mjs';
+import {forecastTimerLink,followerTimerLink} from '../lib/scenario-timer.mjs';
+const MIN=60000,base=Date.UTC(2026,11,4,11),sent=base+12000;
+const env={NTFY_TOPIC:'private-test-topic-example',VERCEL_ENV:'production'};
+function obs(source='FORECAST',direction='LONG',id='a'.repeat(32),symbol='BTCUSDT'){
+ const receipt={id,symbol,direction,reference:100,sentAt:sent};
+ const message='Цена 1М: 100 USDT';
+ const link=source==='FORECAST'?forecastTimerLink({symbol,exchange:'WEEX',combinedDirection:direction+'_BIAS',notTrade:true,signalPermission:false,ordersSent:0},{message},id,sent,env):
+  followerTimerLink({symbol,kind:'POSSIBLE_LAGGING_CRYPTO_NOT_VERIFIED',publicationStatus:'RESEARCH_NOT_SENT',ordersSent:0,direction,referencePrice:100},{message,sequenceId:id},id,sent,env);
+ assert.ok(link);
+ return {source,receipt,link,state:'WATCH'};
+}
+const master={completeHistory:true,freshCandidates:[]};
+const initial=x=>({observations:[x],master,primaryRows:[],env,now:sent+5000});
+const row=(n,at)=>({event:'message',topic:env.NTFY_TOPIC,sequence_id:n.sequenceId,time:Math.floor(at/1000),title:n.title,message:n.message,click:n.click});
+test('existing owner phone receives a single independent watch, not an entry',async()=>{
+ const x=obs(),input=initial(x),calls=[];
+ const r=await publishMasterPhone({...input,publish:async(topic,n)=>calls.push({topic,n})});
+ assert.equal(r.sent,1);assert.equal(calls[0].topic,env.NTFY_TOPIC);
+ assert.match(calls[0].n.title,/MEGA BRAIN · НАБЛЮДЕНИЕ/);
+ assert.match(calls[0].n.message,/Вход не подтверждён/);
+ assert.equal(planMasterPhone({...input,primaryRows:[row(calls[0].n,input.now)]}).notices.length,0);
+ assert.equal(planMasterPhone({...input,master:{completeHistory:false}}).notices.length,0);
+ assert.equal(planMasterPhone({...input,observations:[{...x,link:x.link+'0'}]}).notices.length,0);
+ assert.equal(planMasterPhone({...input,observations:[{...x,receipt:{...x.receipt,reference:101}}]}).notices.length,0);
+ assert.equal((await publishMasterPhone({...input,env:{...env,VERCEL_ENV:'preview'},publish:async()=>assert.fail()})).sent,0);
+});
+test('opposite same-market observations blocked; same direction emits one',()=>{
+ const x=obs(),opposite=obs('FOLLOWER','SHORT','b'.repeat(32));
+ assert.equal(planMasterPhone({...initial(x),observations:[x,opposite]}).notices.length,0);
+ const same=obs('FOLLOWER','LONG','c'.repeat(32));
+ assert.equal(planMasterPhone({...initial(x),observations:[x,same]}).notices.length,1);
+});
+test('candidate follows watch once, only if selected by unified router',()=>{
+ const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
+ const at=base+11*MIN,proposal={symbol:'BTCUSDT',source:'FORECAST',direction:'LONG',at,delay:10};
+ const a={...input,now:at+1000,primaryRows:[row(watch,input.now)],observations:[{...x,state:'CANDIDATE',fresh:true,proposal}]};
+ assert.equal(planMasterPhone(a).notices.length,0);
+ const b={...a,master:{...master,freshCandidates:[proposal]}};
+ const candidate=planMasterPhone(b).notices[0];
+ assert.match(candidate.title,/ПРОВЕРКА/);assert.match(candidate.message,/не подтверждение входа/);
+ assert.equal(planMasterPhone({...b,primaryRows:[...b.primaryRows,row(candidate,b.now)]}).notices.length,0);
+ const closed=planMasterPhone({...a,observations:[{...x,state:'EXPIRED'}]}).notices[0];
+ assert.match(closed.title,/НЕ ВХОДИТЬ/);
+ assert.equal(planMasterPhone({...a,primaryRows:[],observations:[{...x,state:'EXPIRED'}]}).notices.length,0);
+});
+test('watch expires with missing data, old observations are not sent',()=>{
+ const x=obs(),input=initial(x),watch=planMasterPhone(input).notices[0];
+ assert.equal(planMasterPhone({...input,now:sent+2*MIN}).notices.length,0);
+ const a={...input,now:base+20*MIN,primaryRows:[row(watch,input.now)],observations:[{...x,state:'MISSING'}]};
+ assert.match(planMasterPhone(a).notices[0].title,/НЕ ВХОДИТЬ/);
+});
