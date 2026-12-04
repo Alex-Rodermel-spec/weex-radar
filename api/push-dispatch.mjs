@@ -265,7 +265,9 @@ export default async function handler(req,res){
    const marketNotices=paperTrading.marketNotices??[];
    delete paperTrading.marketNotices;
    const marketPhone=await publishQualifiedMarketEntries(marketNotices,{primaryRows:entryPrimaryRows,publish:publishNtfy});
-   console.info('WEEX_RADAR_MARKET_ENTRY '+JSON.stringify({setups:marketSetups.length,byClass:marketSetups.map(x=>x.group),study:paperTrading.marketEntryStudy??null,phone:marketPhone}));
+   const ms=paperTrading.marketEntryStudy;
+   console.info('WEEX_RADAR_MARKET_ENTRY '+JSON.stringify({setups:marketSetups.length,byClass:marketSetups.map(x=>x.group),
+    pending:ms?.pending??null,completed:ms?.completed??null,qualifiedSlots:Object.entries(ms?.slots??{}).filter(([,v])=>v.qualified).map(([k,v])=>({slot:k,variant:v.selectedVariant})),phone:marketPhone}));
    console.info('WEEX_RADAR_PAPER_CYCLE '+JSON.stringify(paperTrading));
   }catch(e){
    console.warn('WEEX_RADAR_PAPER_FAILED '+String(e?.message||e).slice(0,100));

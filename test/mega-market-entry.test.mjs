@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketClass,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
-import {qualifyMarketEntries,stepMarketStudy,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
+import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
+import {qualifyMarketEntries,marketTrialBoundary,stepMarketStudy,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
 const MIN=60000,DAY=86400000,now=Date.UTC(2026,11,4,15,0,10);
 test('all four classes are separate and US/FX model sessions respect local time',()=>{
  assert.equal(marketClass('BTCUSDT'),'CRYPTO');assert.equal(marketClass('XAUUSDT'),'METALS');
  assert.equal(marketClass('EURUSDT'),'FX');assert.equal(marketClass('NVDAUSDT'),'EQUITY');
  assert.equal(marketClass('CADUSDT'),null);
+ assert.equal(marketHoldMinutes('BTCUSDT'),15);assert.equal(marketHoldMinutes('XAUUSDT'),30);assert.equal(marketHoldMinutes('EURUSDT'),60);assert.equal(marketHoldMinutes('NVDAUSDT'),30);
  assert.equal(sessionForMarket('EQUITY',now),true);
  assert.equal(sessionForMarket('EQUITY',Date.UTC(2026,11,5,15)),false);
  assert.equal(sessionForMarket('FX',Date.UTC(2026,11,4,23)),false);
@@ -31,7 +32,7 @@ test('both stop and take in a candle are counted conservatively and gaps never f
  assert.equal(evaluateMarketOutcome(p,bars.slice(1),first).status,'MISSING');
 });
 test('automatic admission needs independent live cohorts, automatically withdraws after degradation',()=>{
- const end=now-20*MIN,split=end-7*DAY;
+ const end=marketTrialBoundary(now),split=end-7*DAY;
  const make=(base,netBps)=>Array.from({length:30},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT'}));
  const a=make(split-6*DAY,35),b=make(split+DAY,40);
  assert.equal(qualifyMarketEntries(a,now).CRYPTO_LONG.qualified,false);
@@ -55,9 +56,32 @@ test('new model notice is separate from historical Radar and fail closed without
 });
 
 test('choose the bracket on training only; a different forward winner is not substituted',()=>{
- const end=now-20*MIN,split=end-7*DAY;
+ const end=marketTrialBoundary(now),split=end-7*DAY;
  const make=(base,netBps,variant)=>Array.from({length:30},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT',variant}));
  const r=qualifyMarketEntries([...make(split-6*DAY,60,'ATR_12_3'),...make(split-6*DAY,40,'ATR_09_3'),
   ...make(split+DAY,-5,'ATR_12_3'),...make(split+DAY,70,'ATR_09_3')],now).CRYPTO_LONG;
  assert.equal(r.selectedVariant,'ATR_12_3');assert.equal(r.qualified,false);
+});
+
+test('WEEX quote size is captured as top-of-book context, not fabricated historical order flow',()=>{
+ const p=planMarketEntry(setup,{...quote,bidQty:3,askQty:1},now);
+ assert.equal(p.bookSideImbalance,.5);assert.equal(planMarketEntry(setup,quote,now).bookSideImbalance,null);
+});
+test('qualified independent alert contains live price and directional color, suppresses old same-family entry',async()=>{
+ const p={...planMarketEntry(setup,quote,now),id:'a'.repeat(32),first:Math.ceil((now+1)/MIN)*MIN};
+ const env={VERCEL_ENV:'production',NTFY_TOPIC:'private-test-topic-example'},sent=[];
+ const opts={env,primaryRows:[],now,clock:()=>now,publish:async(topic,n)=>sent.push(n)};
+ assert.equal((await publishQualifiedMarketEntries([p],opts)).sent,1);
+ assert.match(sent[0].title,/BTCUSDT 🟢 LONG · МОДЕЛЬ 1М/);
+ assert.match(sent[0].message,/Горизонт модели: 15 мин/);
+ assert.equal((await publishQualifiedMarketEntries([p],{...opts,primaryRows:[{title:sent[0].title,time:Math.floor(now/1000)}]})).suppressed,1);
+ assert.equal((await publishQualifiedMarketEntries([p],{...opts,clock:()=>now+90000})).suppressed,1);
+});
+test('qualified epoch automatically withdraws when the newer live cohort deteriorates',()=>{
+ const end=marketTrialBoundary(now),split=end-7*DAY;
+ const make=(base,netBps,n=30)=>Array.from({length:n},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT',variant:'STRUCTURE'}));
+ const a=make(split-6*DAY,35),b=make(split+DAY,40),monitor=make(end+MIN,-20,10);
+ assert.equal(qualifyMarketEntries([...a,...b],now).CRYPTO_LONG.qualified,true);
+ assert.equal(qualifyMarketEntries([...a,...b,...monitor],now).CRYPTO_LONG.withdrawn,true);
+ assert.equal(qualifyMarketEntries([...a,...b,...monitor],now).CRYPTO_LONG.qualified,false);
 });

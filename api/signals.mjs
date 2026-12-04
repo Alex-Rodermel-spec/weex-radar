@@ -190,7 +190,9 @@ async function fetchCurrentQuote(symbol,exchange,fetchImpl=fetch,now=Date.now())
  if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<=0||
     ask<bid||(ask-bid)/((ask+bid)/2)>0.004)
   throw Error('Invalid or wide-spread quote');
- return {price:(bid+ask)/2,bid,ask,time:timestamp};
+ const bidQty=Number(row?.bidQty),askQty=Number(row?.askQty);
+ const book=exchange==='WEEX'&&row?.bidQty!=null&&row?.askQty!=null&&Number.isFinite(bidQty)&&bidQty>=0&&Number.isFinite(askQty)&&askQty>=0&&bidQty+askQty>0?{bidQty,askQty}:{};
+ return {price:(bid+ask)/2,bid,ask,time:timestamp,...book};
 }
 async function scanSymbol(symbol,includeSharedFive=false){
  const errors=[];
