@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {marketClass,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
+import {qualifyMarketEntries,stepMarketStudy,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
+const MIN=60000,DAY=86400000,now=Date.UTC(2026,11,4,15,0,10);
+test('all four classes are separate and US/FX model sessions respect local time',()=>{
+ assert.equal(marketClass('BTCUSDT'),'CRYPTO');assert.equal(marketClass('XAUUSDT'),'METALS');
+ assert.equal(marketClass('EURUSDT'),'FX');assert.equal(marketClass('NVDAUSDT'),'EQUITY');
+ assert.equal(marketClass('CADUSDT'),null);
+ assert.equal(sessionForMarket('EQUITY',now),true);
+ assert.equal(sessionForMarket('EQUITY',Date.UTC(2026,11,5,15)),false);
+ assert.equal(sessionForMarket('FX',Date.UTC(2026,11,4,23)),false);
+ assert.equal(sessionForMarket('CRYPTO',Date.UTC(2026,11,5,15)),true);
+ assert.equal(evaluateMarketEntry('BTCUSDT',[],[],[],now).state,'NO_SETUP');
+});
+const setup={state:'SETUP',symbol:'BTCUSDT',group:'CRYPTO',method:MARKET_ENTRY_POLICY.classMethods.CRYPTO,
+ direction:'LONG',exchange:'WEEX',at:Math.floor(now/MIN)*MIN,reference:100,atr1:.4,atr5:1,structural:99.6,five:[]};
+const quote={bid:99.99,ask:100.01,time:now};
+test('real WEEX quote, valid levels, spread and cost model required',()=>{
+ const p=planMarketEntry(setup,quote,now);assert.equal(p.ok,true);assert.ok(p.stop<100&&p.take>100);
+ assert.equal(planMarketEntry(setup,{...quote,time:now-31000},now).ok,false);
+ assert.equal(planMarketEntry(setup,{...quote,bid:100.4,ask:100.5},now).reason,'PRICE_MOVED');
+ assert.equal(planMarketEntry({...setup,atr5:.01,atr1:.003,structural:99.995},quote,now).reason,'WEEX_COST_RISK');
+});
+test('both stop and take in a candle are counted conservatively and gaps never fabricate a result',()=>{
+ const p=planMarketEntry(setup,quote,now),first=Math.ceil((now+1)/MIN)*MIN;
+ const bars=Array.from({length:15},(_,i)=>({time:first+i*MIN,closeTime:first+(i+1)*MIN,open:100,close:100,high:100.1,low:99.9,volume:10}));
+ bars[0].high=p.take+.1;bars[0].low=p.stop-.1;
+ assert.equal(evaluateMarketOutcome(p,bars,first).status,'AMBIGUOUS_AS_SL');
+ assert.ok(evaluateMarketOutcome(p,bars,first).netBps<0);
+ assert.equal(evaluateMarketOutcome(p,bars.slice(1),first).status,'MISSING');
+});
+test('automatic admission needs independent live cohorts, automatically withdraws after degradation',()=>{
+ const end=now-20*MIN,split=end-7*DAY;
+ const make=(base,netBps)=>Array.from({length:30},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT'}));
+ const a=make(split-6*DAY,35),b=make(split+DAY,40);
+ assert.equal(qualifyMarketEntries(a,now).CRYPTO_LONG.qualified,false);
+ assert.equal(qualifyMarketEntries([...a,...b],now).CRYPTO_LONG.qualified,true);
+ assert.equal(qualifyMarketEntries([...a,...b.map(x=>({...x,netBps:-15}))],now).CRYPTO_LONG.qualified,false);
+ assert.equal(qualifyMarketEntries([...a,...b.map(x=>({...x,entryAt:now+DAY}))],now).CRYPTO_LONG.qualified,false);
+ assert.equal(qualifyMarketEntries([...a,...b.map(x=>({...x,netBps:undefined}))],now).CRYPTO_LONG.qualified,false);
+ assert.equal(qualifyMarketEntries([...a,...b],now).FX_LONG.qualified,false);
+});
+test('live study freezes actual quote and emits no unqualified entry',()=>{
+ const r=stepMarketStudy(null,[setup],{BTCUSDT:quote},new Map(),now);
+ assert.equal(r.state.pending.length,1);assert.equal(r.notices.length,0);
+ const second=stepMarketStudy(r.state,[setup],{BTCUSDT:quote},new Map(),now+1000);
+ assert.equal(second.state.pending.length,1);
+});
+test('new model notice is separate from historical Radar and fail closed without primary history',async()=>{
+ assert.deepEqual(parseMarketEntryTitle('🧠 MEGA BRAIN · ВХОДИ · BTCUSDT 🔴 SHORT · МОДЕЛЬ 1М'),{symbol:'BTCUSDT',direction:'SHORT'});
+ const r=await publishQualifiedMarketEntries([planMarketEntry(setup,quote,now)],{env:{VERCEL_ENV:'production',NTFY_TOPIC:'private-test-topic-example'},primaryRows:null,now,publish:async()=>assert.fail()});
+ assert.equal(r.sent,0);
+});

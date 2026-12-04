@@ -197,7 +197,7 @@ async function scanSymbol(symbol,includeSharedFive=false){
  for(const exchange of ['WEEX','Bybit']){
   try{
    const [five,fifteen]=await Promise.all([fetchCandles(symbol,'5m',exchange),fetchCandles(symbol,'15m',exchange)]);
-   const shared=includeSharedFive&&exchange==='WEEX'?{forecastBars5m:packSharedFive(five)}:{};
+   const shared=includeSharedFive&&exchange==='WEEX'?{forecastBars5m:packSharedFive(five),forecastBars15m:packSharedFive(fifteen)}:{};
    // First check candles; request extra API data only for a plausible breakout.
    const tentative=getAnalysis(five,fifteen,five.at(-1).close);
    if(!tentative.direction)return {symbol,exchange,status:'ok',...tentative,...shared};
