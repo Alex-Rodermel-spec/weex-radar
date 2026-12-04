@@ -222,9 +222,11 @@ export default async function handler(req,res){
   // Never authorize an entry or replace the existing #108 confirmation.
   try{
    const {runScenarioAutofollow,runObservationAutofollow}=await import('../lib/scenario-autofollow.mjs');
-   forecastFollowup=await runScenarioAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
+   const masterContext={};
+   forecastFollowup=await runScenarioAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy,masterContext});
    console.info('WEEX_RADAR_SCENARIO_AUTOFOLLOW_CYCLE '+JSON.stringify(forecastFollowup));
-   const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
+   const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy,masterContext});
+   console.info('WEEX_RADAR_MEGA_BRAIN_LIVE_TIMER '+JSON.stringify(observationFollowup.master??{status:'UNAVAILABLE'}));
    forecastFollowup.observations=observationFollowup;
    console.info('WEEX_RADAR_OBSERVATION_AUTOFOLLOW_CYCLE '+JSON.stringify(observationFollowup));
   }catch{
