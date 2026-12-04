@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planMasterPhone,publishMasterPhone} from '../lib/master-phone.mjs';
-import {forecastTimerLink,followerTimerLink} from '../lib/scenario-timer.mjs';
+import {advanceAutoCalibration} from '../lib/mega-auto-calibration.mjs';
+import {observationDelay} from '../lib/mega-observation-policy.mjs';
+import {forecastTimerLink,followerTimerLink,verifyTimerToken} from '../lib/scenario-timer.mjs';
 const MIN=60000,base=Date.UTC(2026,11,4,11),sent=base+12000;
 const env={NTFY_TOPIC:'private-test-topic-example',VERCEL_ENV:'production'};
 function obs(source='FORECAST',direction='LONG',id='a'.repeat(32),symbol='BTCUSDT'){
@@ -80,4 +82,23 @@ test('a same-direction confirmed Radar receipt resolves watch without contradict
   message:'Источник: RADAR\n📈 РОСТ · WEEX\n📍 Вход: 100 USDT\nSL 99 · TP 102'};
  const a={...input,now:base+20*MIN,primaryRows:[row(watch,input.now),confirmed],observations:[{...x,state:'EXPIRED'}]};
  assert.equal(planMasterPhone(a).notices.length,0);
+});
+
+test('validated calibration automatically changes the signed phone checkpoint; rollback restores default',async()=>{
+ const x=obs(),input=initial(x),state=advanceAutoCalibration({RADAR:[],FORECAST:[],FOLLOWER:[]},null,input.now).state;
+ const slot=state.slots.FORECAST_LONG,start=input.now+35*MIN;
+ slot.champion=10;slot.generation=1;slot.last={at:input.now,status:'PROMOTED'};
+ slot.trial={kind:'MONITOR',candidate:10,baseline:10,start,end:start+7*86400000};
+ assert.equal(observationDelay(state,'FORECAST','LONG',input.now),10);
+ assert.equal(observationDelay(state,'FORECAST','SHORT',input.now),5);
+ const out=[];
+ await publishMasterPhone({...input,calibrationLoader:async()=>state,publish:async(topic,n)=>out.push(n)});
+ assert.equal(out.length,1);assert.match(out[0].message,/Следующая проверка: 12:11/);
+ const token=out[0].click.split('#')[1];
+ assert.equal(verifyTimerToken(token,input.now,env).preferredCheck,10);
+ assert.equal(verifyTimerToken(token,input.now,env).id,x.receipt.id);
+ assert.equal(verifyTimerToken(token+'0',input.now,env),null);
+ slot.champion=0;slot.last={at:input.now,status:'ROLLED_BACK'};slot.trial=null;
+ assert.equal(observationDelay(state,'FORECAST','LONG',input.now),5);
+ assert.equal(planMasterPhone({...input,calibration:state}).notices[0].click,x.link);
 });
