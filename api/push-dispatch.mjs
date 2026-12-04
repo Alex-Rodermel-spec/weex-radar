@@ -221,9 +221,12 @@ export default async function handler(req,res){
   // Owner-approved scenario status notices, after independent forecasts.
   // Never authorize an entry or replace the existing #108 confirmation.
   try{
-   const {runScenarioAutofollow}=await import('../lib/scenario-autofollow.mjs');
+   const {runScenarioAutofollow,runObservationAutofollow}=await import('../lib/scenario-autofollow.mjs');
    forecastFollowup=await runScenarioAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
    console.info('WEEX_RADAR_SCENARIO_AUTOFOLLOW_CYCLE '+JSON.stringify(forecastFollowup));
+   const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
+   forecastFollowup.observations=observationFollowup;
+   console.info('WEEX_RADAR_OBSERVATION_AUTOFOLLOW_CYCLE '+JSON.stringify(observationFollowup));
   }catch{
    forecastFollowup={enabled:true,failed:1,sent:0,reason:'HISTORY_OR_FOLLOWUP_UNAVAILABLE',ordersSent:0};
    console.warn('WEEX_RADAR_SCENARIO_AUTOFOLLOW_UNAVAILABLE');
