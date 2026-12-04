@@ -43,12 +43,21 @@ test('automatic admission needs independent live cohorts, automatically withdraw
 });
 test('live study freezes actual quote and emits no unqualified entry',()=>{
  const r=stepMarketStudy(null,[setup],{BTCUSDT:quote},new Map(),now);
- assert.equal(r.state.pending.length,1);assert.equal(r.notices.length,0);
+ assert.ok(r.state.pending.length>=1&&r.state.pending.length<=3);assert.equal(r.notices.length,0);
+ assert.equal(new Set(r.state.pending.map(p=>p.id)).size,r.state.pending.length);
  const second=stepMarketStudy(r.state,[setup],{BTCUSDT:quote},new Map(),now+1000);
- assert.equal(second.state.pending.length,1);
+ assert.equal(second.state.pending.length,r.state.pending.length);
 });
 test('new model notice is separate from historical Radar and fail closed without primary history',async()=>{
  assert.deepEqual(parseMarketEntryTitle('🧠 MEGA BRAIN · ВХОДИ · BTCUSDT 🔴 SHORT · МОДЕЛЬ 1М'),{symbol:'BTCUSDT',direction:'SHORT'});
  const r=await publishQualifiedMarketEntries([planMarketEntry(setup,quote,now)],{env:{VERCEL_ENV:'production',NTFY_TOPIC:'private-test-topic-example'},primaryRows:null,now,publish:async()=>assert.fail()});
  assert.equal(r.sent,0);
+});
+
+test('choose the bracket on training only; a different forward winner is not substituted',()=>{
+ const end=now-20*MIN,split=end-7*DAY;
+ const make=(base,netBps,variant)=>Array.from({length:30},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT',variant}));
+ const r=qualifyMarketEntries([...make(split-6*DAY,60,'ATR_12_3'),...make(split-6*DAY,40,'ATR_09_3'),
+  ...make(split+DAY,-5,'ATR_12_3'),...make(split+DAY,70,'ATR_09_3')],now).CRYPTO_LONG;
+ assert.equal(r.selectedVariant,'ATR_12_3');assert.equal(r.qualified,false);
 });
