@@ -92,7 +92,7 @@ test('research route cannot write, place trades, send notifications, or reveal n
  const signals=readFileSync(new URL('../api/signals.mjs',import.meta.url),'utf8');
  assert.match(signals,/mode==='early-study'/);
  assert.match(route,/NTFY_TOPIC/);
- assert.match(route,/source:'actual ntfy WEEX early alerts/);
+ assert.match(route,/source:'actual recorded WEEX early observations/);
  assert.match(route,/Object\.fromEntries\(Object\.entries\(study\)/);
  assert.doesNotMatch(route,/trade-confirm|placeOrder|@vercel\/blob|publishNtfy|\/capi\/v3\/order/);
  assert.doesNotMatch(core,/fetch\(|placeOrder|@vercel\/blob/);
