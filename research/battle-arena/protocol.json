@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "registeredAt": "2026-12-05T00:53:55+01:00",
+  "sources": [
+    "MEGA BRAIN",
+    "FOLLOWER",
+    "CoinCodeCap",
+    "LuxAlgo",
+    "EMA20/EMA50 + RSI14"
+  ],
+  "rules": {
+    "baseline": "Wilder RSI14, EMA20/50 seeded by SMA, warmup >=250 closed 1m bars; long on EMA20 cross above EMA50 with RSI>=55; short on cross below with RSI<=45; no lookahead",
+    "entry": "next full minute open strictly after first observation plus delay; simulated market execution, no actual fill claim; external limit signals separately require touch after observation, otherwise unfilled",
+    "delaysMinutes": [
+      0,
+      5,
+      10,
+      15
+    ],
+    "horizonsMinutes": [
+      1,
+      5,
+      10,
+      15,
+      30
+    ],
+    "assumedFeeBpsPerSide": 6,
+    "assumedSlippageBpsPerSide": 2,
+    "net": "directional return with adverse entry/exit slippage and fees; funding separately if known",
+    "maeMfe": "extremes of complete post-entry candles; no intrabar sequencing assumptions",
+    "minimumCompletedPerSource": 100,
+    "comparison": "matched universe, prospective only for external ranking; historical separate; report sample sizes and clustered uncertainty; no winner before threshold",
+    "privacy": "public repository: no private signal records, credentials, topics or internal URLs; use private storage for raw records"
+  },
+  "records": [],
+  "status": "initialized; no validated observations"
+}
