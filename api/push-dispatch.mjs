@@ -7,7 +7,7 @@ import {_test as marketSafety} from './signals.mjs';
 import {observeEarlyPush} from '../lib/early-push.mjs';
 import {sharedForecastReader} from '../lib/shared-minute-forecast.mjs';
 import {runForecastNotifications} from '../lib/forecast-ntfy.mjs';
-import {ntfySend} from '../lib/ntfy-alerts.mjs';
+import {ntfySend,publishNtfy} from '../lib/ntfy-alerts.mjs';
 import {linkConfirmedForecasts} from '../lib/two-stage-confirmation.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {filterPhoneCandidates,phoneGate,PHONE_POLICY} from '../lib/directional-notification-policy.mjs';
@@ -112,11 +112,10 @@ export default async function handler(req,res){
   // Snapshot-only telemetry. No order, alert, storage or scan decision changes.
   console.info('WEEX_RADAR_FILTER_DIAGNOSTICS '+
     JSON.stringify(summarizeFilterDiagnostics(result.symbols)));
-  // Early forecasts and historical forecast follow-ups remain
-  // DIAGNOSTICS ONLY. No WAIT, SKIP, forecast or follow-up phone noise.
-  const forecastFollowup={
+  // Scenario status notices run after live delivery, separately from entries.
+  let forecastFollowup={
    enabled:false,checked:0,sent:0,failed:0,pending:0,duplicates:0,
-   reason:'LONG_SHORT_ONLY_PHONE_POLICY'
+   reason:'SCENARIO_FOLLOWUP_NOT_RUN'
   };
   const candidates=result.symbols.filter(s=>s.status==='ok'&&['LONG','SHORT'].includes(s.direction)&&
     s.expiresAt>Date.now()+15000&&s.exchange&&s.candleCloseTime);
@@ -218,6 +217,19 @@ export default async function handler(req,res){
    console.warn('WEEX_RADAR_FORECAST_DISPATCH_FAILED '+
     String(e.message||e).slice(0,95));
    independentForecast.failed=1;
+  }
+  // Owner-approved scenario status notices, after independent forecasts.
+  // Never authorize an entry or replace the existing #108 confirmation.
+  try{
+   const {runScenarioAutofollow,runObservationAutofollow}=await import('../lib/scenario-autofollow.mjs');
+   forecastFollowup=await runScenarioAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
+   console.info('WEEX_RADAR_SCENARIO_AUTOFOLLOW_CYCLE '+JSON.stringify(forecastFollowup));
+   const observationFollowup=await runObservationAutofollow({barsBySymbol:early.forecastBars1m,publish:publishNtfy});
+   forecastFollowup.observations=observationFollowup;
+   console.info('WEEX_RADAR_OBSERVATION_AUTOFOLLOW_CYCLE '+JSON.stringify(observationFollowup));
+  }catch{
+   forecastFollowup={enabled:true,failed:1,sent:0,reason:'HISTORY_OR_FOLLOWUP_UNAVAILABLE',ordersSent:0};
+   console.warn('WEEX_RADAR_SCENARIO_AUTOFOLLOW_UNAVAILABLE');
   }
   // Owner-requested no-cost screenshot inbox. Manual ntfy screenshot posts
   // trigger only existing read-only public WEEX forecast observations.

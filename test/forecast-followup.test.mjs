@@ -141,7 +141,11 @@ test('forecast follow-up cannot write orders, loosen filters, modify journal or 
  const dispatch=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const ntfy=readFileSync(new URL('../lib/ntfy-alerts.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(dispatch,/followupSentForecasts\(/);
- assert.match(dispatch,/reason:'LONG_SHORT_ONLY_PHONE_POLICY'/);
+ assert.match(dispatch,/runScenarioAutofollow\(\{barsBySymbol:early.forecastBars1m,publish:publishNtfy\}\)/);
+ assert.ok(dispatch.indexOf("await Promise.all([earlyPromise,ntfyPromise])") < dispatch.indexOf('await runScenarioAutofollow('));
+ const lifecycle=readFileSync(new URL('../lib/scenario-autofollow.mjs',import.meta.url),'utf8');
+ assert.match(lifecycle,/ordersSent:0/);
+ assert.doesNotMatch(lifecycle,/placeOrder\(|\/trade-confirm|\/trade-prepare/);
  assert.match(dispatch,/forecastFollowup,independentForecast,directionalDiagnostics/);
  assert.match(dispatch,/ntfySend\('confirmed',signals\)/);
  assert.match(dispatch,/const earlyPromise=safeEarlyPush\(confirmedPriority\)/);
