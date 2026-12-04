@@ -209,7 +209,7 @@ export default async function handler(req,res){
    configured:false,delivered:0,failed:0,ordersSent:0};
   try{
    independentForecast=await runForecastNotifications({
-    sharedMinute:true,reader:sharedForecastReader(early.forecastBars1m,result.symbols),
+    internalOnly:true,sharedMinute:true,reader:sharedForecastReader(early.forecastBars1m,result.symbols),
     prioritySymbols:[...signals.map(s=>s.symbol),...(early.acceptedSymbols??[])]
    });
    console.info('WEEX_RADAR_FORECAST_DISPATCH '+JSON.stringify(independentForecast));
