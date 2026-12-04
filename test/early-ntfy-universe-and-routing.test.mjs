@@ -130,7 +130,7 @@ test('missing primary topic cannot leak early messages to Blob/Forecast',async()
   if(old!==undefined)process.env.NTFY_TOPIC=old;
  }
 });
-test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains separate',()=>{
+test('early PRE_BREAK routes internally in production; confirmed 5m remains on owner Radar',()=>{
  const early=readFileSync(new URL('../lib/early-push.mjs',import.meta.url),'utf8');
  const main=readFileSync(new URL('../api/push-dispatch.mjs',import.meta.url),'utf8');
  const topic=readFileSync(new URL('../lib/ntfy-forecast-topic.mjs',import.meta.url),'utf8');
@@ -138,7 +138,7 @@ test('early PRE_BREAK and confirmed 5m both route to Radar, 10m Forecast remains
  assert.match(early,/scanEarlyMarkets\(undefined,undefined,metrics\)/);
  assert.match(early,/deliverableForecasts=forecasts\.filter\(x=>forecastNotificationAllowed\(x\.symbol\)\)/);
  assert.match(early,/ntfySend\('early',coordinated\.slice\(0,2\)\)/);
- assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,directTopic\)/);
+ assert.match(ntfy,/sendEnvironmentNtfy\('early',selected,internalRadarEarlyTopic\(\)\)/);
  assert.doesNotMatch(ntfy,/sendEnvironmentNtfy\('early',selected,dedicated\)/);
  assert.match(ntfy,/signals\.filter\(x=>forecastNotificationAllowed\(x\?\.symbol\)\)/);
  assert.match(main,/ntfySend\('confirmed',signals\)/);
