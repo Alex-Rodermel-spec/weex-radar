@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {minuteImpulseAudit,compactEarlyAudit,classifyPressureV2} from '../lib/v110-minute-impulse.mjs';
+import {minuteImpulseAudit,compactEarlyAudit,classifyPressureV2,classifyPullbackV3} from '../lib/v110-minute-impulse.mjs';
 const MIN=60000,base=Date.UTC(2026,11,2,8);
 function bars(n=70){return Array.from({length:n},(_,i)=>{
  const p=i<48?100+(i%2)*0.4:100+(i%2)*0.01;
@@ -85,5 +85,31 @@ test('same anchor scores challenger before later candles and records adverse-fir
   assert.equal(m.comparison.v2.favorableMinute,3);
   assert.equal(m.comparison.v2.adverseMinute,1);
   assert.equal(m.comparison.v1.status,'NO_CANDIDATE');
+ }
+});
+
+test('V3 observes first early pullback recovery on both sides, before seed is exceeded',()=>{
+ for(const side of ['LONG','SHORT']){
+  const {a,i,s}=pressureFixture(side),p=a[i].close;
+  const set=(k,o,v)=>{a[i+k]={...a[i+k],open:o,close:v,high:Math.max(o,v)+.01,low:Math.min(o,v)-.01,volume:105}};
+  const dip=p*(1-s*.001),recovery=p*(1-s*.0005);
+  set(1,p,dip);set(2,dip,recovery);
+  const frozen=minuteImpulseAudit(a.slice(0,i+3),a[i+2].closeTime+2000);
+  assert.equal(frozen.pullback.side,side);
+  assert.equal(frozen.pullback.seedAgeMinutes,2);
+  assert.equal(frozen.pullback.pullbackBps,10);
+  assert.equal(frozen.pullback.pastSeedBps,-5);
+  const extended=a.slice(0,i+3);
+  const q=p*(1+s*.004);
+  extended[i+2]={...extended[i+2],close:q,high:Math.max(dip,q)+.01,low:Math.min(dip,q)-.01};
+  assert.equal(classifyPullbackV3(extended).side,'NONE');
+  for(let k=3;k<=7;k++){
+   const v=recovery*(1+(k===3?-s*.003:k===5?s*.006:0));set(k,v,v);
+  }
+  const later=minuteImpulseAudit(a.slice(0,i+8),a[i+7].closeTime+2000);
+  assert.equal(later.matured[5].replayV3,side);
+  assert.equal(later.matured[5].riskComparison.v3.status,'STOP_FIRST');
+  assert.equal(later.matured[5].riskComparison.v3.minute,1);
+  assert.equal(later.matured[5].riskComparison.v3.afterCostProxyBps,-52);
  }
 });
