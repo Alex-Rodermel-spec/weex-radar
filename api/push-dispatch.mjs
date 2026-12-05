@@ -258,7 +258,7 @@ export default async function handler(req,res){
   let paperTrading={mode:'PAPER_ONLY',enabled:false,ordersSent:0};
   try{
    const {runPaperTrading}=await import('../lib/paper-trading-store.mjs');
-   const marketSetups=sharedMarketSetups(early.forecastBars1m,result.symbols,Date.now());
+   const marketSetups=sharedMarketSetups(early.forecastBars1m,result.symbols,Date.now(),32);
    paperTrading=await runPaperTrading({confirmed:signals,
     baselineCandidates,marketSetups,marketBars:early.forecastBars1m,
     quoteReader:symbol=>marketSafety.fetchCurrentQuote(symbol,'WEEX')});
