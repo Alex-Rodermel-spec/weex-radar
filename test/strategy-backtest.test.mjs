@@ -88,8 +88,12 @@ test('closed 15m candles must not be borrowed from the future when replaying 5m'
   return candle(start+i*FIVE_MINUTES,open,
    Math.max(open,px)+.035,Math.min(open,px)-.035,px);
  });
- const v=replayHistory(five,fifteen,{feeBps:8,slippageBps:3});
+ const v=replayHistory(five,fifteen,{feeBps:8,slippageBps:3,symbol:'BTCUSDT'});
  assert.equal(v.mode,'RESEARCH_SHADOW');
+ assert.equal(v.phoneGateReplay.symbol,'BTCUSDT');
+ assert.equal(v.phoneGateReplay.accepted.setups+v.phoneGateReplay.rejected.setups,v.filtered.setups);
+ assert.equal(Object.values(v.phoneGateReplay.gateReasons).reduce((a,b)=>a+b,0),v.filtered.setups);
+ assert.equal(v.phoneGateReplay.spreadProxyBps,4);
  assert.ok(v.evaluatedCandles>0);
  assert.ok(v.baseline.setups>=v.filtered.setups);
  assert.equal(typeof v.baseline.tpNetLoss,'number');

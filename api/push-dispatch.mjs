@@ -175,6 +175,7 @@ export default async function handler(req,res){
    ...review.diagnostics,rawCandidates:candidates.length,
    recheckRejected:candidates.length-withFreshQuote.length,
    recheckReasons,
+   advisorBlocked:withFreshQuote.filter(s=>phoneGate(s,abObservedAt)==='NOT_REVIEW_APPROVED').map(s=>({symbol:s.symbol,direction:s.direction,status:s.advisor?.status??null,reason:s.advisor?.reason??null,costStatus:s.costReview?.status??null,netRR:s.costReview?.netRR??null})),
    submittedToNtfy:signals.length,
    strongAfterOrdinary:twoStage.linked,
    strongDowngradedWithoutEvidence:twoStage.downgraded,
