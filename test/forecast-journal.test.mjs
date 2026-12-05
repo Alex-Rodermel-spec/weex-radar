@@ -551,3 +551,45 @@ test('historical recovery restores a missing timing grid even when legacy horizo
  assert.equal(merged.rows[0].sentAt,sentAt);
  await assert.rejects(recoverArchivedForecasts([old],now,{budget:7}),/INVALID_ARCHIVE/);
 });
+
+
+test('one historical request restores multiple complete same-market grids without relabeling receipts',async()=>{
+ const sentAt=now-6*60*MIN-40000,first=Math.ceil((sentAt+1)/MIN)*MIN;
+ const raw=Array.from({length:94},(_,i)=>[first+(i-62)*MIN,100,100.1,99.8,99.9,500]);
+ const candles=normalizeForecastMinutes(raw,now,90*86400000);
+ const complete=(id,symbol,direction='SHORT')=>evaluatePublishedForecast(
+  {...emitted,id,symbol,direction,sentAt},candles,now);
+ const a=complete('1'.repeat(32),'BTCUSDT'),b=complete('2'.repeat(32),'BTCUSDT','LONG');
+ const missing=x=>{const r={...x};delete r.entryTimingGrid;return r};
+ let calls=0;
+ const mock=async url=>{
+  calls++;const u=new URL(url);
+  const start=Number(u.searchParams.get('startTime')),end=Number(u.searchParams.get('endTime'));
+  return {ok:true,text:async()=>JSON.stringify(raw.filter(c=>c[0]>=start&&c[0]<=end))};
+ };
+ const r=await recoverArchivedForecasts([missing(a),missing(b)],now,{budget:1,fetchImpl:mock});
+ assert.equal(calls,1);assert.equal(r.attempted,1);assert.equal(r.reused,1);
+ assert.equal(r.rows.length,2);
+ const merged=mergeForecastArchive([missing(a),missing(b)],r.rows,now);
+ for(const original of [a,b]){
+  const restored=merged.rows.find(x=>x.id===original.id);
+  assert.deepEqual(restored.entryTimingGrid,original.entryTimingGrid);
+  assert.deepEqual(restored.windows,original.windows);
+  assert.equal(restored.direction,original.direction);
+  assert.equal(restored.sentAt,original.sentAt);
+ }
+ const other=complete('3'.repeat(32),'ETHUSDT');
+ const different=await recoverArchivedForecasts([missing(a),missing(other)],now,{budget:1,fetchImpl:mock});
+ assert.equal(different.reused,0);assert.equal(different.rows.length,1);
+ const incomplete=await recoverArchivedForecasts([missing(a),missing(b)],now,{
+  budget:1,fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(raw.filter(c=>c[0]!==first+7*MIN))})
+ });
+ assert.equal(incomplete.reused,0);
+ assert.ok(incomplete.rows.every(x=>!x.entryTimingGrid));
+ const sorted=[missing(a),missing(b)];
+ const peerIndex=1-(Math.floor(now/(20*MIN))%2);
+ sorted[peerIndex]={...sorted[peerIndex],windows:{...sorted[peerIndex].windows,15:{status:'OBSERVED',moveBps:999}}};
+ const inconsistent=await recoverArchivedForecasts(sorted,now,{budget:1,fetchImpl:mock});
+ assert.equal(inconsistent.reused,0);
+ assert.equal(inconsistent.rows.length,1);
+});
