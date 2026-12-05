@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freezePressureRows,mergePressureJournal,summarizePressureJournal} from '../lib/pressure-forward-journal.mjs';
+import {collectPressureMarkets,PRESSURE_POLICY,freezePressureRows,mergePressureJournal,summarizePressureJournal} from '../lib/pressure-forward-journal.mjs';
 import {pressureTopic,publishPressureObservations,pressureObservation} from '../lib/pressure-phone.mjs';
 import {encryptJournal,decryptJournalArchive} from '../lib/journal-core.mjs';
 const m=60000,at=Date.UTC(2026,11,5,21),now=at+3000,symbol='ETHUSDT';
@@ -40,4 +40,34 @@ test('separate observation only, never primary entry and dedup by receipt',async
  assert.equal(pressureObservation(rows,now+180000),null);
  const dup=await publishPressureObservations({rows,env,setup:true,now,publish,fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify({event:'message',topic:pressureTopic(env),sequence_id:calls[1].msg.sequenceId})})});
  assert.equal(dup.sent,0);
+});
+
+test('all 31 active markets get OI; only 15 additional candle feeds; no CAD',async()=>{
+ const calls=[];let active=0,peak=0;
+ const t=at+3000;
+ const raw=Array.from({length:20},(_,i)=>[at-(20-i)*m,'100','101','99','100','10',at-(19-i)*m-1,'1000',10,'7']);
+ const data=await collectPressureMarkets({now:t,clock:()=>t,fetchImpl:async url=>{
+  active++;peak=Math.max(peak,active);const u=new URL(url),symbol=u.searchParams.get('symbol');calls.push(u);
+  await Promise.resolve();active--;
+  const payload=u.pathname.endsWith('openInterest')?{symbol,time:t-1000,openInterest:'1000'}:raw;
+  return {ok:true,text:async()=>JSON.stringify(payload)};
+ }});
+ assert.equal(PRESSURE_POLICY.expectedMarkets,31);assert.equal(calls.length,46);assert.equal(data.oi.size,31);
+ assert.equal(data.candles.size,15);assert.equal(data.snapshots.size,15);assert.ok(peak<=8);
+ assert.equal(calls.some(u=>u.searchParams.get('symbol')==='CADUSDT'),false);
+ const all=new Map(PRESSURE_POLICY.oiMarkets.map(symbol=>[symbol,snap]));
+ const rows=freezePressureRows(all,data.oi,[],t);
+ assert.equal(rows.length,31);assert.equal(mergePressureJournal([],rows,new Map(),t).rows.length,31);
+ const coverage=summarizePressureJournal(rows,t).marketCoverage;
+ assert.equal(coverage.length,31);assert.equal(coverage.every(x=>x.oiSnapshots===1),true);
+ assert.equal(coverage.find(x=>x.symbol==='CSCOUSDT').observations,1);
+});
+test('failed extra market or OI remains missing and does not erase healthy observations',async()=>{
+ const t=at+3000;
+ const d=await collectPressureMarkets({now:t,clock:()=>t,fetchImpl:async url=>{
+  const u=new URL(url),symbol=u.searchParams.get('symbol');
+  if(symbol==='CSCOUSDT'||!u.pathname.endsWith('openInterest'))return {ok:false};
+  return {ok:true,text:async()=>JSON.stringify({symbol,time:t-1000,openInterest:'100'})};
+ }});
+ assert.equal(d.oi.size,30);assert.equal(d.oi.has('CSCOUSDT'),false);assert.equal(d.snapshots.size,0);
 });
