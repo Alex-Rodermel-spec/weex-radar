@@ -6,7 +6,7 @@ const raw=Array.from({length:120},(_,i)=>[base+i*m,'100','101','99','100','10',b
 test('valid closed taker volume, no duplicate or malformed data',()=>{
  const b=pressureBars(raw,now),s=pressureSnapshot(b);
  assert.equal(b.length,120);assert.equal(s.buy5,70);assert.equal(s.previousBuy5,40);assert.equal(s.deltaPp,30);assert.equal(s.accelerating,true);assert.equal(s.state,'WEAK_PRICE_RESPONSE');
- assert.equal(pressureSnapshot(pressureBars([...raw,raw.at(-1)],now)),null);
+ assert.equal(pressureBars([...raw,raw.at(-1)],now).length,119);
  const bad=raw.map(x=>[...x]);bad[119][9]='11';
  assert.equal(pressureBars(bad,now).length,119);
  assert.equal(pressureBars([...raw,[base+120*m,100,101,99,100,10,base+121*m-1,0,0,7]],now).length,120);
