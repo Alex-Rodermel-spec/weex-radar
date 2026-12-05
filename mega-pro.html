@@ -1,0 +1,31 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>WEEX MEGA BRAIN PRO</title><style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0d141b;color:#e8eef5}*{box-sizing:border-box}body{max-width:560px;margin:auto;padding:16px}a{color:#9ac8ef}h1{font-size:23px;margin:12px 0}p{line-height:1.45}small,.muted{color:#a1b1c2}.panel{background:#17212b;border:1px solid #354453;border-radius:16px;padding:18px;margin:14px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.big{font-size:27px;font-weight:750}.price{font-size:32px;font-weight:750;overflow-wrap:anywhere}.red{color:#ff858b}.green{color:#73d8a4}.neutral{color:#eac37c}.track{height:12px;border-radius:9px;background:#344351;overflow:hidden;margin:12px 0}.fill{height:100%;width:0;background:#91a5b8;border-radius:9px}.frames{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tile{background:#22313e;border-radius:10px;padding:10px;text-align:center}.tile b{display:block;font-size:23px}select,button{padding:10px;border-radius:8px;background:#263a4b;border:1px solid #62788d;color:white;font:inherit}button:disabled{opacity:.5}svg{width:100%;height:auto}.status{border-top:1px solid #40505e;margin-top:16px;padding-top:14px;font-weight:700;color:#eac37c} [hidden]{display:none!important}
+</style></head><body><a href="/forecast.html">← WEEX Forecast</a><h1>WEEX MEGA BRAIN PRO</h1><p class="muted">Рабочий экран наблюдения · закрытые свечи WEEX · не торговый сигнал.</p><div class="row"><select id="coin" aria-label="Монета"></select><button id="refresh">Обновить</button></div><p id="state" class="muted" role="status">Загрузка…</p>
+<section class="panel" id="card" hidden><div class="row"><b id="symbol" class="big"></b><b id="side" class="big"></b></div><p>Экспериментальная сила <b id="score"></b></p><div class="track"><div class="fill" id="bar"></div></div><div class="frames" id="frames"></div><p class="muted">Согласие: <b id="agree"></b> · 10М формируется из 5М</p><p>Динамика за время открытой страницы: <b id="delta">—</b></p><svg id="chart" viewBox="0 0 320 92" role="img" aria-label="История экспериментальной силы"><line x1="5" x2="315" y1="46" y2="46" stroke="#718496" stroke-dasharray="4 4"/><polyline id="trace" points="" fill="none" stroke="#a8d1ff" stroke-width="2.5"/></svg><small id="history">История собирается в этой вкладке.</small><hr style="border:0;border-top:1px solid #40505e;margin:20px 0"><div class="row"><span>Последняя закрытая цена 1М</span><b id="last"></b></div><p class="muted">Расчётный уровень отката (ATR, исследование)</p><div class="price" id="entry">—</div><small>Не доказанная оптимальная цена. Уровень может не быть достигнут; касание не означает исполнение.</small><p>Время входа: <b>не установлено</b></p><div class="status">НЕ ВХОДИТЬ ПО ЭТОЙ КАРТОЧКЕ</div><p class="muted">Шкала отражает техническое направление, а не вероятность выигрыша. Подтверждённые уведомления RADAR остаются отдельно.</p></section>
+<script type="module">
+import {makeProView,appendHistory} from './mega-pro-view.mjs';
+const $=id=>document.getElementById(id);
+const symbols=['BTC','ETH','XRP','ALGO','SOL','BNB','DOGE','HYPE','1000SHIB','ZEC','1000PEPE','ADA','LINK','SUI','AVAX','TRX'].map(x=>x+'USDT');
+for(const s of symbols){const o=document.createElement('option');o.value=s;o.textContent=s;$('coin').append(o)}$('coin').value='ETHUSDT';
+const fmt=x=>new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:10}).format(x), clock=x=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(x);
+const states=new Map();let seq=0,controller=null;
+function hide(message){$('card').hidden=true;$('state').textContent=message}
+async function refresh(){const id=++seq,symbol=$('coin').value;controller?.abort();controller=new AbortController();const ctl=controller;
+ $('refresh').disabled=true;hide('Загрузка '+symbol+'…');
+ try{const r=await fetch('/api/signals?mode=forecast&symbol='+encodeURIComponent(symbol),{cache:'no-store',signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(12000)])});
+ if(!r.ok)throw Error('HTTP');const d=await r.json();if(id!==seq)return;
+ const v=makeProView(d,symbol,Date.now());if(!v)throw Error('STALE');
+ const h=appendHistory(states.get(symbol)||[],v);states.set(symbol,h);
+ $('symbol').textContent=symbol;$('side').textContent=v.side;$('side').className='big '+(v.side==='LONG'?'green':v.side==='SHORT'?'red':'neutral');
+ $('score').textContent=Math.abs(v.score)+' / 100';$('bar').style.width=Math.abs(v.score)+'%';$('bar').style.background=v.score>0?'#2ba976':v.score<0?'#d85c66':'#91a5b8';
+ $('frames').replaceChildren();for(const f of v.frames){const tile=document.createElement('div');tile.className='tile';const label=document.createElement('small');label.textContent=f.minutes+'М';const b=document.createElement('b');b.className=f.score>0?'green':f.score<0?'red':'neutral';b.textContent=(f.score>0?'+':'')+f.score;tile.append(label,b);$('frames').append(tile)}
+ $('agree').textContent=v.agree+'/3';$('last').textContent=fmt(v.price);$('entry').textContent=v.entry===null?'—':fmt(v.entry)+' USDT';
+ $('delta').textContent=h.length>1?h[0].score+' → '+v.score:'Недостаточно данных';
+ $('trace').setAttribute('points',h.map((p,i)=>(5+310*i/Math.max(1,h.length-1))+','+(46-p.score*.4)).join(' '));
+ $('history').textContent=h.length+' наблюдений · '+clock(h[0].at)+' – '+clock(h.at(-1).at)+' (Берлин)';
+ $('state').textContent='Свеча закрыта: '+clock(v.at)+' (Берлин)';$('card').hidden=false;
+ }catch(e){if(id===seq)hide('Свежие данные недоступны. Вход не подтверждён.')}
+ finally{if(id===seq)$('refresh').disabled=false}}
+ $('coin').onchange=refresh;$('refresh').onclick=refresh;refresh();
+ setInterval(()=>{if(!document.hidden&&!$('refresh').disabled)refresh()},60000);
+</script></body></html>
