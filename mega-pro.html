@@ -6,7 +6,7 @@
 <script type="module">
 import {makeProView,appendHistory} from './mega-pro-view.mjs';
 const $=id=>document.getElementById(id);
-const symbols=['BTC','ETH','XRP','ALGO','SOL','BNB','DOGE','HYPE','1000SHIB','ZEC','1000PEPE','ADA','LINK','SUI','AVAX','TRX'].map(x=>x+'USDT');
+const symbols=['BTC','ETH','XRP','ALGO','SOL','BNB','DOGE','HYPE','1000SHIB','ZEC','1000PEPE','ADA','LINK','SUI','AVAX','TRX','XAUT','XAU','XAG','AUD','JPY','GBP','CHF','EUR','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO','KO'].map(x=>x+'USDT');
 for(const s of symbols){const o=document.createElement('option');o.value=s;o.textContent=s;$('coin').append(o)}$('coin').value='ETHUSDT';
 const fmt=x=>new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:10}).format(x), clock=x=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(x);
 const states=new Map(),oiHistory=new Map();let seq=0,controller=null,pressureEnabled=false,pressureSeq=0,pressureCtl=null;
