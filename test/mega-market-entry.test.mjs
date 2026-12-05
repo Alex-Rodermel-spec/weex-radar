@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
-import {qualifyMarketEntries,marketTrialBoundary,stepMarketStudy,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
+import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,rankMarketSetups,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
+import {qualifyMarketEntries,marketTrialBoundary,stepMarketStudy,marketSetupsDue,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
 const MIN=60000,DAY=86400000,now=Date.UTC(2026,11,4,15,0,10);
 test('all four classes are separate and US/FX model sessions respect local time',()=>{
  assert.equal(marketClass('BTCUSDT'),'CRYPTO');assert.equal(marketClass('XAUUSDT'),'METALS');
@@ -84,4 +84,17 @@ test('qualified epoch automatically withdraws when the newer live cohort deterio
  assert.equal(qualifyMarketEntries([...a,...b],now).CRYPTO_LONG.qualified,true);
  assert.equal(qualifyMarketEntries([...a,...b,...monitor],now).CRYPTO_LONG.withdrawn,true);
  assert.equal(qualifyMarketEntries([...a,...b,...monitor],now).CRYPTO_LONG.qualified,false);
+});
+
+test('cooldown filtering precedes the four-candidate cap without raising quote budget',()=>{
+ const candidates=['BTCUSDT','DOGEUSDT','ETHUSDT','SOLUSDT','ZECUSDT'].map(symbol=>({...setup,symbol}));
+ const ranked=rankMarketSetups(candidates,now,32);
+ assert.equal(ranked.length,5);
+ const held=ranked.slice(0,4);
+ const p=planMarketEntry(setup,quote,now);
+ const pending=held.map((x,i)=>({...p,symbol:x.symbol,id:String(i+1).repeat(32),first:Math.ceil((now+1)/MIN)*MIN}));
+ const state={version:'market-entry-forward-v2',pending,history:[]};
+ assert.equal(marketSetupsDue(state,rankMarketSetups(candidates,now),now).length,0);
+ assert.deepEqual(marketSetupsDue(state,ranked,now).map(x=>x.symbol),[ranked[4].symbol]);
+ assert.equal(marketSetupsDue(null,ranked,now).length,4);
 });
