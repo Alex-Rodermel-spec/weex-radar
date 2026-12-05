@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {completedForecastBars} from '../lib/standalone-forecast.mjs';
-import {replayFilterOutcomes,handleForecastFilterReplay,FILTER_REPLAY_POLICY,actualForecastGate,continuationShadow}
+import {replayFilterOutcomes,handleForecastFilterReplay,FILTER_REPLAY_POLICY,actualForecastGate,continuationShadow,replayExtendedFilterAudit,isolatedGateAudit,signedStrength,replayStrengthAudit}
  from '../lib/forecast-filter-replay.mjs';
 const MIN=60_000,FIVE=5*MIN;
 const now=Date.UTC(2026,10,12,16,37,30);
@@ -95,4 +95,75 @@ test('continuation hypothesis recognizes symmetric retreat and recovery, rejects
   assert.equal(continuationShadow(d,bars.filter((_,i)=>i!==2)),'MIXED');
   assert.equal(continuationShadow({...d,timeframes:[{...d.timeframes[0],relativeVolume:0.1},...d.timeframes.slice(1)]},bars),'MIXED');
  }
+});
+
+
+test('extended audit uses fixed 30m anchors, costs and identical baseline admission',async()=>{
+ const raw500=step=>{
+  const end=Math.floor(now/step)*step;
+  return Array.from({length:500},(_,i)=>{
+   const t=end-(500-i)*step,close=100-(500-i-1)*step/MIN*.002;
+   return [t,close-.001,close+.01,close-.011,close,150+i%5];
+  });
+ };
+ const one=completedForecastBars(raw500(MIN),MIN,now),five=completedForecastBars(raw500(FIVE),FIVE,now);
+ const q=replayExtendedFilterAudit(one,five,{symbol:'BTCUSDT',now});
+ assert.equal(q.available,true);
+ assert.ok(q.snapshots>=8&&q.snapshots<=13);
+ assert.equal(Object.values(q.gateReasons).reduce((a,b)=>a+b,0),q.snapshots);
+ assert.equal(q.all.baseline.n,q.gateReasons.PRECISION_CANDIDATE??0);
+ for(const k of ['omitVolume','omitExhaustionRsi','omitWeak5mEvidence']){
+  assert.ok(q.all[k].n>=q.all.baseline.n);
+  assert.ok(q.all[k].n<=q.snapshots);
+ }
+ for(const v of Object.values(q.all)){
+  const h=v.horizons[15];
+  if(v.n)assert.ok(Math.abs(h.meanGrossBps-h.meanNetProxyBps-26)<.02);
+  else assert.equal(h.meanNetProxyBps,null);
+ }
+ assert.equal(q.readyForPromotion,false);
+ assert.equal(q.liveChanges,0);
+ const denied=isolatedGateAudit({symbol:'BTCUSDT'},now);
+ assert.equal(denied.baseline,false);assert.equal(denied.omitVolume,false);
+ assert.equal(denied.omitExhaustionRsi,false);assert.equal(denied.omitWeak5mEvidence,false);
+ const requests=[],response=res();
+ await handleForecastFilterReplay({method:'GET',query:{symbol:'BTCUSDT',audit:'1'}},
+  response,['BTCUSDT'],{now,fetchImpl:async url=>{
+   requests.push(url);
+   return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(raw500(url.includes('interval=1m')?MIN:FIVE))};
+  }});
+ assert.equal(response.code,200);
+ assert.equal(response.body.protocol,'fixed-extended-filter-audit-v1');
+ assert.equal(requests.length,2);
+ assert.ok(requests.every(x=>x.includes('limit=500')));
+});
+
+test('signed strength bounded symmetric and unknown inputs not scored',()=>{
+ const frame={ema20:102,ema50:100,price:104,atr14:1,rsi14:90};
+ const mirror={ema20:98,ema50:100,price:96,atr14:1,rsi14:10};
+ assert.equal(signedStrength({available:true,timeframes:[frame,frame]}),100);
+ assert.equal(signedStrength({available:true,timeframes:[mirror,mirror]}),-100);
+ assert.equal(signedStrength({available:true,timeframes:[frame,{...frame,atr14:0}]}),null);
+ assert.equal(signedStrength({available:false}),null);
+});
+test('strength replay keeps timing alternatives on the same anchors and never promotes',()=>{
+ const raw500=step=>{
+  const end=Math.floor(now/step)*step;
+  return Array.from({length:500},(_,i)=>{
+   const t=end-(500-i)*step,close=100-(500-i-1)*step/MIN*.002;
+   return [t,close-.001,close+.01,close-.011,close,150+i%5];
+  });
+ };
+ const one=completedForecastBars(raw500(MIN),MIN,now),five=completedForecastBars(raw500(FIVE),FIVE,now);
+ const r=replayStrengthAudit(one,five,{symbol:'BTCUSDT',now});
+ assert.equal(r.available,true);assert.ok(r.all.snapshots>0);
+ for(const p of [r.all,r.holdout]){
+  assert.ok(p.risingBeforePrice.n<=p.baseline.n);
+  for(const g of [p.baseline,p.risingBeforePrice]){
+   for(const t of [0,5,10,15])assert.equal(g.delays[t].n,g.n);
+   assert.equal(g.pullback.touched,g.pullback.afterTouch.n);
+   assert.ok(g.pullback.within5<=g.pullback.within10&&g.pullback.within10<=g.pullback.within15);
+  }
+ }
+ assert.equal(r.ordersSent,0);assert.equal(r.readyForPromotion,false);
 });
