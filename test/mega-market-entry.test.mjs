@@ -112,3 +112,13 @@ test('research liquidity sweep requires a single failed break, reclaim, and dire
  assert.equal(evaluateMarketReversal('XAUUSDT',[],[],[],now).reason,'RESEARCH_CRYPTO_ONLY');
  assert.equal(evaluateMarketReversal('BTCUSDT',[],[],[],now).state,'NO_SETUP');
 });
+
+test('historical WEEX replay uses exact bounded pages and fails closed on wrong dates',async()=>{
+ const {historicalPages,candles}=await import('../lib/one-minute-entry-research-route.mjs');
+ const end=Date.UTC(2026,11,2,9),pages=historicalPages('1m',201,end);
+ assert.equal(pages.length,3);assert.deepEqual(pages.map(p=>p.count),[100,100,1]);
+ assert.equal(pages[0].end+60000,pages[1].start);assert.ok(pages.at(-1).end+60000<end);
+ const mock=async input=>{const u=new URL(input);assert.ok(u.pathname.endsWith('/historyKlines'));const start=Number(u.searchParams.get('startTime')),count=Number(u.searchParams.get('limit'));assert.ok(count<=100);return new Response(JSON.stringify(Array.from({length:count},(_,i)=>[start+i*60000,1,1,1,1,1])))};
+ assert.equal((await candles('BTCUSDT','1m',201,mock,end)).length,201);
+ await assert.rejects(()=>candles('BTCUSDT','1m',201,async()=>new Response(JSON.stringify([[end,1,1,1,1,1]])),end),/HISTORICAL_PAGE_INCOMPLETE/);
+});
