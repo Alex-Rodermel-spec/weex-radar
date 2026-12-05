@@ -267,6 +267,10 @@ export default async function handler(req,res){
   const {handleGreeksShadow}=await import('../lib/greeks-shadow.mjs');
   return handleGreeksShadow(req,res);
  }
+ if(req.query?.mode==='pressure'){
+  const {handlePressure}=await import('../lib/pressure-research.mjs');
+  return handlePressure(req,res,SYMBOLS);
+ }
  if(req.query?.mode==='forecast'){
   // Observational 1/5/10m FORECAST is separate from actionable LONG/SHORT.
   const {handleStandaloneForecast}=await import('../lib/standalone-forecast.mjs');
