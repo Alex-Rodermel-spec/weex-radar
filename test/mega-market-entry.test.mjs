@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,rankMarketSetups,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
+import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,liquiditySweepDirection,evaluateMarketReversal,planMarketEntry,evaluateMarketOutcome,rankMarketSetups,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
 import {qualifyMarketEntries,marketTrialBoundary,stepMarketStudy,marketSetupsDue,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
 const MIN=60000,DAY=86400000,now=Date.UTC(2026,11,4,15,0,10);
 test('all four classes are separate and US/FX model sessions respect local time',()=>{
@@ -97,4 +97,18 @@ test('cooldown filtering precedes the four-candidate cap without raising quote b
  assert.equal(marketSetupsDue(state,rankMarketSetups(candidates,now),now).length,0);
  assert.deepEqual(marketSetupsDue(state,ranked,now).map(x=>x.symbol),[ranked[4].symbol]);
  assert.equal(marketSetupsDue(null,ranked,now).length,4);
+});
+
+test('research liquidity sweep requires a single failed break, reclaim, and directional candle',()=>{
+ const old=Array.from({length:12},()=>({open:100,close:100,low:99.5,high:100.5}));
+ const low={open:99.3,close:99.9,low:99.1,high:100};
+ const high={open:100.7,close:100.1,low:100,high:100.9};
+ assert.equal(liquiditySweepDirection([...old,low],1),'LONG');
+ assert.equal(liquiditySweepDirection([...old,high],1),'SHORT');
+ assert.equal(liquiditySweepDirection([...old,{...low,high:100.9}],1),null);
+ assert.equal(liquiditySweepDirection([...old,{...low,close:99.4}],1),null);
+ assert.equal(liquiditySweepDirection([...old,{...low,low:99.5}],1),null);
+ assert.equal(liquiditySweepDirection([...old,low],0),null);
+ assert.equal(evaluateMarketReversal('XAUUSDT',[],[],[],now).reason,'RESEARCH_CRYPTO_ONLY');
+ assert.equal(evaluateMarketReversal('BTCUSDT',[],[],[],now).state,'NO_SETUP');
 });
