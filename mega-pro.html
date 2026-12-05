@@ -2,13 +2,42 @@
 :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0d141b;color:#e8eef5}*{box-sizing:border-box}body{max-width:560px;margin:auto;padding:16px}a{color:#9ac8ef}h1{font-size:23px;margin:12px 0}p{line-height:1.45}small,.muted{color:#a1b1c2}.panel{background:#17212b;border:1px solid #354453;border-radius:16px;padding:18px;margin:14px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.big{font-size:27px;font-weight:750}.price{font-size:32px;font-weight:750;overflow-wrap:anywhere}.red{color:#ff858b}.green{color:#73d8a4}.neutral{color:#eac37c}.track{height:12px;border-radius:9px;background:#344351;overflow:hidden;margin:12px 0}.fill{height:100%;width:0;background:#91a5b8;border-radius:9px}.frames{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tile{background:#22313e;border-radius:10px;padding:10px;text-align:center}.tile b{display:block;font-size:23px}select,button{padding:10px;border-radius:8px;background:#263a4b;border:1px solid #62788d;color:white;font:inherit}button:disabled{opacity:.5}svg{width:100%;height:auto}.status{border-top:1px solid #40505e;margin-top:16px;padding-top:14px;font-weight:700;color:#eac37c} [hidden]{display:none!important}
 </style></head><body><a href="/forecast.html">← WEEX Forecast</a><h1>WEEX MEGA BRAIN PRO</h1><p class="muted">Рабочий экран наблюдения · закрытые свечи WEEX · не торговый сигнал.</p><div class="row"><select id="coin" aria-label="Монета"></select><button id="refresh">Обновить</button></div><p id="state" class="muted" role="status">Загрузка…</p>
 <section class="panel" id="card" hidden><div class="row"><b id="symbol" class="big"></b><b id="side" class="big"></b></div><p>Экспериментальная сила <b id="score"></b></p><div class="track"><div class="fill" id="bar"></div></div><div class="frames" id="frames"></div><p class="muted">Согласие: <b id="agree"></b> · 10М формируется из 5М</p><p>Динамика за время открытой страницы: <b id="delta">—</b></p><svg id="chart" viewBox="0 0 320 92" role="img" aria-label="История экспериментальной силы"><line x1="5" x2="315" y1="46" y2="46" stroke="#718496" stroke-dasharray="4 4"/><polyline id="trace" points="" fill="none" stroke="#a8d1ff" stroke-width="2.5"/></svg><small id="history">История собирается в этой вкладке.</small><hr style="border:0;border-top:1px solid #40505e;margin:20px 0"><div class="row"><span>Последняя закрытая цена 1М</span><b id="last"></b></div><p class="muted">Расчётный уровень отката (ATR, исследование)</p><div class="price" id="entry">—</div><small>Не доказанная оптимальная цена. Уровень может не быть достигнут; касание не означает исполнение.</small><p>Время входа: <b>не установлено</b></p><div class="status">НЕ ВХОДИТЬ ПО ЭТОЙ КАРТОЧКЕ</div><p class="muted">Шкала отражает техническое направление, а не вероятность выигрыша. Подтверждённые уведомления RADAR остаются отдельно.</p></section>
+<section class="panel" id="pressurePanel"><div class="row"><b class="big">WEEX PRESSURE</b><button id="pressureToggle">Включить</button></div><p class="muted" id="pressureStatus">Отдельное наблюдение. Не разрешение на вход.</p><div id="pressureData" hidden><div class="row"><b class="green" id="buyers"></b><b class="red" id="sellers"></b></div><div class="track" style="background:#d85c66"><div class="fill" id="pressureBar" style="background:#2ba976;border-radius:0"></div></div><div class="frames" id="pressureWindows"></div><p>Изменение доли покупок: <b id="pressureDelta"></b></p><p>Реакция цены 5М: <b id="pressureMove"></b></p><p id="pressureReaction"></p><hr style="border:0;border-top:1px solid #40505e"><p>Open Interest: <b id="oiCurrent">—</b></p><p id="oiChanges" class="muted"></p><small>История OI собирается только при открытой вкладке, для выбранной монеты. Доля объёма агрессивных сделок, не число покупателей. Ликвидации: нет подтверждённого источника.</small></div></section>
 <script type="module">
 import {makeProView,appendHistory} from './mega-pro-view.mjs';
 const $=id=>document.getElementById(id);
 const symbols=['BTC','ETH','XRP','ALGO','SOL','BNB','DOGE','HYPE','1000SHIB','ZEC','1000PEPE','ADA','LINK','SUI','AVAX','TRX'].map(x=>x+'USDT');
 for(const s of symbols){const o=document.createElement('option');o.value=s;o.textContent=s;$('coin').append(o)}$('coin').value='ETHUSDT';
 const fmt=x=>new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:10}).format(x), clock=x=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(x);
-const states=new Map();let seq=0,controller=null;
+const states=new Map(),oiHistory=new Map();let seq=0,controller=null,pressureEnabled=false,pressureSeq=0,pressureCtl=null;
+const pct=x=>(x>=0?'+':'')+x.toFixed(2)+'%';
+async function refreshPressure(){
+ const id=++pressureSeq,symbol=$('coin').value;
+ pressureCtl?.abort();$('pressureData').hidden=true;
+ if(!pressureEnabled){$('pressureStatus').textContent='Отдельное наблюдение. Не разрешение на вход.';return;}
+ const ctl=new AbortController();pressureCtl=ctl;$('pressureStatus').textContent='Проверка '+symbol+'…';
+ try{
+  const r=await fetch('/api/signals?mode=pressure&symbol='+encodeURIComponent(symbol),{cache:'no-store',signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(12000)])});
+  if(!r.ok)throw Error('HTTP');const d=await r.json();if(id!==pressureSeq)return;
+  const s=d.snapshot;
+  if(!d.available||d.symbol!==symbol||d.notTrade!==true||!s||!Number.isFinite(s.at)||Date.now()-s.at>92000||s.at>Date.now()+1000||![s.buy1,s.buy3,s.buy5,s.previousBuy5].every(x=>Number.isFinite(x)&&x>=0&&x<=100)||![s.deltaPp,s.priceMove5Bps].every(Number.isFinite))throw Error('STALE');
+  $('buyers').textContent='Покупки '+s.buy5.toFixed(1)+'%';$('sellers').textContent='Продажи '+(100-s.buy5).toFixed(1)+'%';$('pressureBar').style.width=s.buy5+'%';
+  $('pressureWindows').replaceChildren();for(const [n,b] of [[1,s.buy1],[3,s.buy3],[5,s.buy5]]){const t=document.createElement('div');t.className='tile';const label=document.createElement('small');label.textContent=n+'М покупки';const v=document.createElement('b');v.textContent=b.toFixed(1)+'%';v.className=b>=50?'green':'red';t.append(label,v);$('pressureWindows').append(t)}
+  $('pressureDelta').textContent=(s.deltaPp>=0?'+':'')+s.deltaPp.toFixed(1)+' п.п.';
+  $('pressureMove').textContent=pct(s.priceMove5Bps/100);
+  $('pressureReaction').textContent=({BALANCED:'Поток сбалансирован',PRICE_RESPONDS:'Цена движется в сторону давления',PRICE_OPPOSES:'Цена движется против давления',WEAK_PRICE_RESPONSE:'Цена слабо реагирует — возможное поглощение'})[s.state]||'Реакция неизвестна';
+  $('pressureReaction').textContent+=(s.accelerating?' · давление ускоряется':'');
+  $('oiCurrent').textContent='Нет свежих данных';$('oiChanges').textContent='Изменение OI: неизвестно';
+  const oi=d.openInterest;
+  if(oi&&Number.isFinite(oi.contracts)&&oi.contracts>0&&Number.isSafeInteger(oi.at)&&Date.now()-oi.at<=120000&&oi.at<=Date.now()+2000){
+   const h=(oiHistory.get(symbol)||[]).filter(p=>p.at<oi.at&&p.at>=oi.at-20*60000);h.push(oi);oiHistory.set(symbol,h.slice(-40));
+   $('oiCurrent').textContent=fmt(oi.contracts)+' контрактов';
+   $('oiChanges').textContent=[5,10,15].map(m=>{const target=oi.at-m*60000;const p=h.filter(x=>x.at<oi.at&&Math.abs(x.at-target)<=45000).sort((a,b)=>Math.abs(a.at-target)-Math.abs(b.at-target))[0];return m+'М: '+(p?pct(100*(oi.contracts/p.contracts-1)):'нет истории')}).join(' · ');
+  }
+  $('pressureStatus').textContent=symbol+' · закрытая свеча '+clock(s.at)+' (Берлин)';$('pressureData').hidden=false;
+ }catch{if(id===pressureSeq)$('pressureStatus').textContent='Свежие данные давления недоступны.';}
+}
+$('pressureToggle').onclick=()=>{pressureEnabled=!pressureEnabled;$('pressureToggle').textContent=pressureEnabled?'Выключить':'Включить';refreshPressure()};
 function hide(message){$('card').hidden=true;$('state').textContent=message}
 async function refresh(){const id=++seq,symbol=$('coin').value;controller?.abort();controller=new AbortController();const ctl=controller;
  $('refresh').disabled=true;hide('Загрузка '+symbol+'…');
@@ -26,6 +55,6 @@ async function refresh(){const id=++seq,symbol=$('coin').value;controller?.abort
  $('state').textContent='Свеча закрыта: '+clock(v.at)+' (Берлин)';$('card').hidden=false;
  }catch(e){if(id===seq)hide('Свежие данные недоступны. Вход не подтверждён.')}
  finally{if(id===seq)$('refresh').disabled=false}}
- $('coin').onchange=refresh;$('refresh').onclick=refresh;refresh();
- setInterval(()=>{if(!document.hidden&&!$('refresh').disabled)refresh()},60000);
+ $('coin').onchange=()=>{refresh();refreshPressure()};$('refresh').onclick=()=>{refresh();if(pressureEnabled)refreshPressure()};refresh();
+ setInterval(()=>{if(!document.hidden&&!$('refresh').disabled){refresh();if(pressureEnabled)refreshPressure()}},60000);
 </script></body></html>
