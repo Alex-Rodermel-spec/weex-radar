@@ -1,3 +1,4 @@
+import {normalizeBook} from '../desktop-book-study.mjs';
 import {restLiveBar} from '../desktop-live.mjs';
 import {addDesktopEma,chartStructure,adaptiveMarketStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
@@ -36,6 +37,16 @@ export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  const {symbol,interval}=req.query??{},extended=req.query?.overlays==='1',liveOnly=req.query?.live==='1';
  if(typeof symbol!=='string'||!MARKETS.has(symbol)||typeof interval!=='string'||!Object.hasOwn(INTERVALS,interval))return res.status(400).json({error:'Unsupported market or interval'});
+ if(req.query?.book==='1'){
+  try{
+   const started=Date.now(),r=await fetchImpl('https://api-contract.weex.com/capi/v3/market/depth?symbol='+encodeURIComponent(symbol)+'&limit=200',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500),headers:{Accept:'application/json'}});
+   if(!r.ok||Number(r.headers?.get?.('content-length')||0)>100000)throw Error('FEED');
+   const body=await r.text();if(body.length>100000)throw Error('SIZE');
+   const raw=JSON.parse(body),at=Date.now(),book=normalizeBook(raw?.data??raw,at,at-started);
+   if(!book)throw Error('BOOK');
+   return res.status(200).json({symbol,exchange:'WEEX',available:true,book,notTrade:true,ordersSent:0});
+  }catch{return res.status(503).json({symbol,exchange:'WEEX',available:false,notTrade:true,ordersSent:0,error:'Book unavailable'})}
+ }
  try{
   const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit='+(liveOnly?2:extended?500:125);
   const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
