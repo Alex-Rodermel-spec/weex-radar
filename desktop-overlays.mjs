@@ -75,7 +75,8 @@ export function causalMarketStructure(rows,duration){
 
 // Fixed exploratory noise filter, not an optimized trading model.
 // Wilder ATR14 is computed causally. Threshold freezes when pivot is confirmed.
-export function adaptiveMarketStructure(rows,duration){
+export function adaptiveMarketStructure(rows,duration,right=2){
+ if(![1,2].includes(right))throw Error('PIVOT_RIGHT');
  const pivots=[],points=[],breaks=[],levels={HIGH:null,LOW:null},broken={HIGH:null,LOW:null};
  let atr=0,count=0,bias='NEUTRAL',last=null;
  for(let i=0;i<rows.length;i++){
@@ -95,8 +96,8 @@ export function adaptiveMarketStructure(rows,duration){
   }
   const tr=i?Math.max(b.high-b.low,Math.abs(b.high-rows[i-1].close),Math.abs(b.low-rows[i-1].close)):b.high-b.low;
   count++;atr=count<=14?atr+tr/14:(atr*13+tr)/14;
-  if(i<4||count<14||!(atr>0))continue;
-  const j=i-2,p=rows[j],others=rows.slice(j-2,j+3).filter((_,k)=>k!==2);
+  if(i<2+right||count<14||!(atr>0))continue;
+  const j=i-right,p=rows[j],others=rows.slice(j-2,j+right+1).filter((_,k)=>k!==2);
   const low=others.every(x=>p.low<x.low),high=others.every(x=>p.high>x.high);
   if(low===high)continue;
   const kind=low?'LOW':'HIGH',price=low?p.low:p.high;

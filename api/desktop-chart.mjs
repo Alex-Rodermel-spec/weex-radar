@@ -1,5 +1,7 @@
 import {normalizeBook} from '../desktop-book-study.mjs';
 import {restLiveBar} from '../desktop-live.mjs';
+import {chartFib} from '../lib/fib-context.mjs';
+import {patternSnapshot} from '../lib/pattern-confluence.mjs';
 import {wedgeSnapshot} from '../lib/wedge-memory.mjs';
 import {addDesktopEma,chartStructure,adaptiveMarketStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
@@ -53,6 +55,9 @@ export function desktopCandles(raw,interval,now,extended=false){
   const a=adaptiveMarketStructure(rows,duration),start=chart[0].time;
   structure.adaptive={...a,pivots:a.pivots.filter(p=>p.time>=start),points:a.points.filter(p=>p.time>=start),breaks:a.breaks.filter(p=>p.time>=start)};
   structure.wedge=wedgeSnapshot(rows,duration);
+  structure.earlyWedge=patternSnapshot(rows,duration,{right:1});
+  structure.triangleStudy=patternSnapshot(rows,duration,{kind:'triangle'});
+  structure.fibonacci=chartFib(rows,duration/M);
   structure.flowSource='WEEX_EXECUTED_TAKER_VOLUME';
  }
  return {interval,candleCloseTime:rows.at(-1).time+duration,chart,...(extended?{historyBars:rows.length,structure}:{})};
