@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HORIZONS,scoreMatchedHorizons,matchedPressureReplay} from '../lib/matched-horizon-study.mjs';
+import {HORIZONS,scoreMatchedHorizons,matchedPressureReplay,priorHourDirection} from '../lib/matched-horizon-study.mjs';
 const m=60000,at=Date.UTC(2026,11,6),end=at+241*m;
 const rows=Array.from({length:241},(_,i)=>({t:at+i*m,o:100,h:102,l:99,c:101}));
 test('same delayed fill and complete cohort for all horizons, both directions',()=>{
@@ -78,4 +78,29 @@ test('fixed stop aggregate shares the complete cohort and reports stopped outcom
   assert.equal(v.positive,0);
  }
  assert.equal(r.fixedStopBps,50);
+});
+
+test('prior-hour context uses only 61 contiguous completed candles',()=>{
+ const bars=Array.from({length:61},(_,i)=>({t:at-(61-i)*m,o:100,h:102,l:98,c:100+i/100}));
+ assert.equal(priorHourDirection(bars,at),1);
+ assert.equal(priorHourDirection(bars.map((b,i)=>({...b,c:100-i/100})),at),-1);
+ assert.equal(priorHourDirection(bars.map(b=>({...b,c:100})),at),0);
+ assert.equal(priorHourDirection(bars.slice(1),at),null);
+ assert.equal(priorHourDirection(bars,at+m),null);
+ assert.equal(priorHourDirection(bars.map((b,i)=>i===30?{...b,t:b.t+m}:b),at),null);
+});
+test('trend context partitions known flow without dropping unknown or choosing a winner',()=>{
+ const bars=Array.from({length:1000},(_,i)=>({t:at+i*m,o:100,h:102,l:98,c:100+i/1000}));
+ const r=matchedPressureReplay(bars,prior=>({candidates:{flow:Math.floor(prior.at(-1).t/(20*m))%2?1:-1}}));
+ for(const key of ['all','training','holdout']){
+  const a=r.trendContext[key];
+  assert.equal(a.baseline.n,a.aligned.n+a.opposed.n+a.neutral.n);
+  assert.equal(a.baseline.n+a.unknown.n,r[key].flow.LONG.n+r[key].flow.SHORT.n);
+  assert.equal(a.aligned.short,0);assert.equal(a.opposed.long,0);
+  assert.equal(a.neutral.n,0);
+ }
+ assert.ok(r.trendContext.all.aligned.n>0);
+ assert.ok(r.trendContext.all.opposed.n>0);
+ assert.ok(r.trendContext.all.unknown.n>0);
+ assert.equal(r.readyForPromotion,false);
 });
