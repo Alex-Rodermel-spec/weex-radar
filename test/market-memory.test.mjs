@@ -18,6 +18,6 @@ test('private immutable batch and disabled default; never writes orders',async()
  const fetchImpl=async url=>{calls++;return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(url.includes('klines')?candles:book)}};
  const write=async(path,body,options)=>{writes++;assert.match(path,/^market-memory\/v1\//);assert.equal(options.access,'private');assert.equal(options.allowOverwrite,false);const d=JSON.parse(body);assert.equal(d.rows.length,16);assert.equal(d.ordersSent,0)};
  const off=await collectMarketMemory({env:{},clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(off.state,'DISABLED');assert.equal(calls,0);
- const on=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(on.state,'SAVED');assert.equal(on.recorded,MEMORY_SYMBOLS.length);assert.equal(calls,32);assert.equal(writes,1);
+ const on=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(on.state,'SAVED');assert.equal(on.recorded,MEMORY_SYMBOLS.length);assert.equal(calls,48);assert.equal(writes,1);
  const conflict=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write:async()=>{throw Error('already exists')}});assert.equal(conflict.state,'DUPLICATE_SLOT');
 });
