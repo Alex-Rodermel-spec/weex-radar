@@ -3,9 +3,32 @@ import {restLiveBar} from '../desktop-live.mjs';
 import {addDesktopEma,chartStructure,adaptiveMarketStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
 const M=60000;
-export const INTERVALS=Object.freeze({'1m':M,'5m':5*M,'15m':15*M,'30m':30*M,'1h':60*M,'4h':240*M});
+export const INTERVALS=Object.freeze({'1m':M,'3m':3*M,'5m':5*M,'15m':15*M,'30m':30*M,'1h':60*M,'4h':240*M});
 const MARKETS=new Set('BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT XAU XAG AUD JPY GBP CHF EUR GOOGL MRNA NVDA AMD MSFT CSCO KO'.split(' ').map(s=>s+'USDT'));
 const pos=x=>Number.isFinite(x)&&x>0;
+// UTC-aligned 3m from exactly three valid, completed native 1m bars.
+export function aggregateDesktop3m(raw,now){
+ if(!Array.isArray(raw)||raw.length>1000)return null;
+ const map=new Map(),seen=new Set();
+ for(const r of raw){
+  if(!Array.isArray(r)||r.length<7)continue;
+  const [t,o,h,l,c,v,e]=r.slice(0,7).map(Number);
+  if(!Number.isSafeInteger(t)||t<=0||t%M||t+M>now-1000)continue;
+  if(seen.has(t)){map.delete(t);continue;}seen.add(t);
+  if(![t+M,t+M-1].includes(e)||![o,h,l,c].every(pos)||h<Math.max(o,l,c)||l>Math.min(o,c)||!Number.isFinite(v)||v<0)continue;
+  const b=typeof r[9]==='number'||typeof r[9]==='string'&&r[9].trim()!==''?Number(r[9]):NaN;
+  map.set(t,{o,h,l,c,v,b:Number.isFinite(b)&&b>=0&&b<=v?b:null});
+ }
+ const out=[];
+ for(const t of [...map.keys()].sort((a,b)=>a-b)){
+  if(t%(3*M)||t+3*M>now-1000)continue;
+  const a=[map.get(t),map.get(t+M),map.get(t+2*M)];
+  if(a.some(x=>!x))continue;
+  const v=a.reduce((n,x)=>n+x.v,0),b=a.every(x=>x.b!==null)?a.reduce((n,x)=>n+x.b,0):null;
+  out.push([t,a[0].o,Math.max(...a.map(x=>x.h)),Math.min(...a.map(x=>x.l)),a[2].c,v,t+3*M-1,null,null,b]);
+ }
+ return out;
+}
 export function desktopCandles(raw,interval,now,extended=false){
  if(!Object.hasOwn(INTERVALS,interval)||!Number.isSafeInteger(now)||!Array.isArray(raw)||raw.length>(extended?550:150))return null;
  const duration=INTERVALS[interval],map=new Map(),seen=new Set();
@@ -48,11 +71,13 @@ export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={
   }catch{return res.status(503).json({symbol,exchange:'WEEX',available:false,notTrade:true,ordersSent:0,error:'Book unavailable'})}
  }
  try{
-  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit='+(liveOnly?2:extended?500:125);
+  if(interval==='3m'&&liveOnly)return res.status(503).json({symbol,interval,available:false,notTrade:true,ordersSent:0,error:'3m closed candles only'});
+  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+(interval==='3m'?'1m':interval)+'&limit='+(interval==='3m'?(extended?900:375):liveOnly?2:extended?500:125);
+  const maxBytes=interval==='3m'?450000:220000;
   const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
-  if(!r.ok||Number(r.headers?.get?.('content-length')||0)>220000)throw Error('FEED');
-  const body=await r.text();if(body.length>220000)throw Error('SIZE');
-  const data=JSON.parse(body),raw=Array.isArray(data)?data:data?.data,receivedAt=Date.now(),live=restLiveBar(raw,interval,receivedAt);
+  if(!r.ok||Number(r.headers?.get?.('content-length')||0)>maxBytes)throw Error('FEED');
+  const body=await r.text();if(body.length>maxBytes)throw Error('SIZE');
+  const data=JSON.parse(body),source=Array.isArray(data)?data:data?.data,raw=interval==='3m'?aggregateDesktop3m(source,now):source,receivedAt=Date.now(),live=interval==='3m'?null:restLiveBar(raw,interval,receivedAt);
   if(liveOnly)return res.status(live?200:503).json({symbol,interval,exchange:'WEEX',available:!!live,live,notTrade:true,ordersSent:0});
   const chart=desktopCandles(raw,interval,now,extended);
   if(!chart)throw Error('STALE');
