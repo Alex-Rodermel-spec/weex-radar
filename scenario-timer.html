@@ -11,7 +11,7 @@
 <p class="muted">До следующей проверки</p><div class="time" id="next" style="color:#f0cc86">--:--</div><p class="muted" id="nextClock"></p><progress id="progress" max="1" value="0"></progress>
 <div class="stats"><div><span class="muted">До конца сценария</span><b id="remaining">--:--</b></div><div><span class="muted">После отправки прогноза</span><b id="elapsed">--:--</b></div>
 <div><span class="muted">Цена прогноза</span><b id="reference">—</b></div><div id="triggerRow"><span class="muted">Граница подтверждения</span><b id="trigger">—</b></div><div id="invalidationRow"><span class="muted">Граница отмены</span><b id="invalidation">—</b></div><div><span class="muted">Конец наблюдения (Берлин)</span><b id="deadline">—</b></div></div>
-<div class="stats" id="forecastChecks" hidden><div><span class="muted"><span id="check5Label">5 минут · прогноз</span></span><b id="check5">—</b></div><div><span class="muted">10 минут · наблюдение</span><b id="check10">—</b></div><div><span class="muted">15 минут · наблюдение</span><b id="check15">—</b></div></div><div class="stats"><div><span class="muted">Последняя проверенная цена 1М</span><b id="marketPrice">—</b></div><div><span class="muted">Рынок</span><b id="marketState">—</b></div></div><p id="detail" class="muted"></p><button id="refresh" type="button">Проверить статус</button><p class="muted" id="updated"></p></section>
+<div class="stats" id="forecastChecks" hidden><div><span class="muted">3 минуты · наблюдение</span><b id="check3">—</b></div><div><span class="muted"><span id="check5Label">5 минут · прогноз</span></span><b id="check5">—</b></div><div><span class="muted">10 минут · наблюдение</span><b id="check10">—</b></div><div><span class="muted">15 минут · наблюдение</span><b id="check15">—</b></div></div><div class="stats"><div><span class="muted">Последняя проверенная цена 1М</span><b id="marketPrice">—</b></div><div><span class="muted">Рынок</span><b id="marketState">—</b></div></div><p id="detail" class="muted"></p><button id="refresh" type="button">Проверить статус</button><p class="muted" id="updated"></p></section>
 <p class="muted" id="earlyNote">Откат и восстановление — исследовательские наблюдения, не сигнал входа. Учитываются только полностью закрытые минуты после уведомления до конца сценария; первая неполная минута не проверяется. Отмена учитывает минимум/максимум свечи. Независимые сигналы №108 не изменены.</p>
 <p class="muted" id="forecastNote" hidden>FORECAST имеет горизонт 5М. Проверки 10М и 15М — наблюдение за результатом. Отсчёт начинается с первой полной минуты после уведомления. Плюс — движение по прогнозу, минус — против. Это не доходность сделки и не подтверждение входа.</p>
 <script>
@@ -42,7 +42,7 @@ function tick(){
  $('marketPrice').textContent=!stale&&Number.isFinite(m?.lastPrice)?num(m.lastPrice):'—';
  $('marketState').textContent=stale?'Данные не обновлены':data.kind==='FOLLOWER'&&data.state==='FORECAST_COMPLETE'?'Наблюдение завершено':marketLabels[m?.status]||'Нет данных';
  if(isForecast){
-  for(const h of [5,10,15]){
+  for(const h of [3,5,10,15]){
    const c=data.checkpoints?.[h];
    $('check'+h).textContent=stale?'—':c?.status==='OBSERVED'&&Number.isFinite(c.moveBps)?
     (c.moveBps>0?'+':'')+(c.moveBps/100).toFixed(2)+'%':c?.status==='NO_DATA'?'Нет данных':'Ожидание';
