@@ -23,3 +23,15 @@ export function rankWatches(entries,now,limit=5){
  // Include all ties at the cutoff. No invented predictive priority.
  return ranked.filter(x=>x.rank>=boundary);
 }
+
+// Align automatic full-market scans to closed 5m candle boundaries.
+// The delay allows exchange publication; freshness remains independent.
+export const SCAN_PERIOD_MS=300000, SCAN_SETTLE_MS=15000, SCAN_MIN_GAP_MS=60000;
+export function overviewDue(now,lastAttempt){
+ if(!Number.isSafeInteger(now)||!Number.isSafeInteger(lastAttempt)||lastAttempt<0||lastAttempt>now)return false;
+ const boundary=Math.floor((now-SCAN_SETTLE_MS)/SCAN_PERIOD_MS)*SCAN_PERIOD_MS+SCAN_SETTLE_MS;
+ return now-lastAttempt>=SCAN_MIN_GAP_MS&&lastAttempt<boundary;
+}
+export function freshWeexRow(x,now){
+ return x?.status==='ok'&&x.exchange==='WEEX'&&Number.isSafeInteger(now)&&Number.isSafeInteger(x.candleCloseTime)&&x.candleCloseTime<=now&&now-x.candleCloseTime<=360000;
+}
