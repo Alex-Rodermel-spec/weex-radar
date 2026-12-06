@@ -1,5 +1,5 @@
 // Display-only live WEEX candles. Never feed into closed-bar signals or EMA.
-export const LIVE_INTERVALS=Object.freeze({'1m':60000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000});
+export const LIVE_INTERVALS=Object.freeze({'1m':60000,'3m':180000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000});
 export const LIVE_WS='wss://ws-contract.weex.com/v3/ws/public';
 const num=v=>typeof v==='number'||typeof v==='string'&&v.trim()!==''?Number(v):NaN;
 const pos=x=>Number.isFinite(x)&&x>0;
