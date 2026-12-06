@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {collectMarketMemory,normalizeMemoryPair,memoryEnabled,MEMORY_SYMBOLS} from '../lib/market-memory.mjs';
+const M=60000,t=1800000000000,now=t+10000,env={WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:new Date(now+M).toISOString()};
+const candles=Array.from({length:12},(_,i)=>{const a=t+(i-11)*M;return [a,100,101,99,100,10,a+M-1,0,0,6]});
+const book={lastUpdateId:17,bids:[[99.99,10],[99.89,1]],asks:[[100.01,1],[100.11,1]]};
+const k={raw:candles,receivedAt:now,requestMs:100},b={raw:book,receivedAt:now,requestMs:100};
+test('explicit expiry and synchronized same-minute pressure and book',()=>{
+ assert.equal(memoryEnabled(env,now),true);
+ assert.equal(memoryEnabled(env,now+M),false);
+ assert.equal(memoryEnabled({...env,WEEX_MEMORY_UNTIL:new Date(now+8*86400000).toISOString()},now),false);
+ assert.equal(normalizeMemoryPair('ALGOUSDT',k,b,now).closedPressure.at,t);
+ assert.equal(normalizeMemoryPair('ALGOUSDT',k,{...b,receivedAt:now-3100},now),null);
+ assert.equal(normalizeMemoryPair('ALGOUSDT',{...k,raw:candles.slice(0,-1)},b,now),null);
+});
+test('private immutable batch and disabled default; never writes orders',async()=>{
+ let calls=0,writes=0;
+ const fetchImpl=async url=>{calls++;return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(url.includes('klines')?candles:book)}};
+ const write=async(path,body,options)=>{writes++;assert.match(path,/^market-memory\/v1\//);assert.equal(options.access,'private');assert.equal(options.allowOverwrite,false);const d=JSON.parse(body);assert.equal(d.rows.length,16);assert.equal(d.ordersSent,0)};
+ const off=await collectMarketMemory({env:{},clock:()=>now,fetchImpl,write});assert.equal(off.state,'DISABLED');assert.equal(calls,0);
+ const on=await collectMarketMemory({env,clock:()=>now,fetchImpl,write});assert.equal(on.state,'SAVED');assert.equal(on.recorded,MEMORY_SYMBOLS.length);assert.equal(calls,32);assert.equal(writes,1);
+ const conflict=await collectMarketMemory({env,clock:()=>now,fetchImpl,write:async()=>{throw Error('already exists')}});assert.equal(conflict.state,'DUPLICATE_SLOT');
+});
