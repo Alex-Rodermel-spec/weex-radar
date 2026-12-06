@@ -1,10 +1,11 @@
+import {addDesktopEma,chartStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
 const M=60000;
 export const INTERVALS=Object.freeze({'1m':M,'5m':5*M,'15m':15*M,'30m':30*M,'1h':60*M,'4h':240*M});
 const MARKETS=new Set('BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT XAU XAG AUD JPY GBP CHF EUR GOOGL MRNA NVDA AMD MSFT CSCO KO'.split(' ').map(s=>s+'USDT'));
 const pos=x=>Number.isFinite(x)&&x>0;
-export function desktopCandles(raw,interval,now){
- if(!Object.hasOwn(INTERVALS,interval)||!Number.isSafeInteger(now)||!Array.isArray(raw)||raw.length>150)return null;
+export function desktopCandles(raw,interval,now,extended=false){
+ if(!Object.hasOwn(INTERVALS,interval)||!Number.isSafeInteger(now)||!Array.isArray(raw)||raw.length>(extended?550:150))return null;
  const duration=INTERVALS[interval],map=new Map(),seen=new Set();
  for(const r of raw){
   if(!Array.isArray(r)||r.length<7)continue;
@@ -16,29 +17,21 @@ export function desktopCandles(raw,interval,now){
  }
  const rows=[...map.values()].sort((a,b)=>a.time-b.time);
  if(rows.length<60||rows.some((r,i)=>i&&r.time!==rows[i-1].time+duration)||now-(rows.at(-1).time+duration)>duration+M)return null;
- let e20=0,e50=0;
- for(let i=0;i<rows.length;i++){
-  const r=rows[i];
-  for(const period of [20,50]){
-   let v=period===20?e20:e50;
-   if(i<period)v+=r.close/period;else v+=2/(period+1)*(r.close-v);
-   if(period===20)e20=v;else e50=v;
-   r['ema'+period]=i>=period-1?v:null;
-  }
- }
- return {interval,candleCloseTime:rows.at(-1).time+duration,chart:rows.slice(-75)};
+ addDesktopEma(rows,extended?[9,20,50,200]:[20,50]);
+ const chart=rows.slice(-75);
+ return {interval,candleCloseTime:rows.at(-1).time+duration,chart,...(extended?{historyBars:rows.length,structure:chartStructure(chart,duration)}:{})};
 }
 export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={}){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
- const {symbol,interval}=req.query??{};
+ const {symbol,interval}=req.query??{},extended=req.query?.overlays==='1';
  if(typeof symbol!=='string'||!MARKETS.has(symbol)||typeof interval!=='string'||!Object.hasOwn(INTERVALS,interval))return res.status(400).json({error:'Unsupported market or interval'});
  try{
-  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit=125';
+  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit='+(extended?500:125);
   const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
   if(!r.ok||Number(r.headers?.get?.('content-length')||0)>220000)throw Error('FEED');
   const body=await r.text();if(body.length>220000)throw Error('SIZE');
-  const data=JSON.parse(body),chart=desktopCandles(Array.isArray(data)?data:data?.data,interval,now);
+  const data=JSON.parse(body),chart=desktopCandles(Array.isArray(data)?data:data?.data,interval,now,extended);
   if(!chart)throw Error('STALE');
   return res.status(200).json({symbol,exchange:'WEEX',available:true,notTrade:true,ordersSent:0,...chart});
  }catch{return res.status(503).json({symbol,interval,available:false,notTrade:true,ordersSent:0,error:'Closed candles unavailable'});}
