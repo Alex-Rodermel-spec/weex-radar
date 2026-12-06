@@ -12,10 +12,11 @@ test('desktop module parses and all literal DOM IDs exist',()=>{
  assert.equal(new Set(ids).size,ids.length);
  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),m[1]);
 });
-test('top watches above chart, auto scan opt-in aligned to closed candles and rate floor',()=>{
+test('top watches above chart, auto scan opt-in every minute with freshness and concurrency guards',()=>{
  assert.ok(html.indexOf('id="topWatches"')<html.indexOf('id="chart"'));
  assert.match(html,/<input type="checkbox" id="autoMarket">/);
  assert.match(html,/OVERVIEW_MANUAL_MS=60000/);
+ assert.match(html,/Автообзор · 60 сек/);
  assert.match(html,/overviewDue\(n,overviewLast\)/);
  assert.match(html,/freshWeexRow\(x,now\)/);
  assert.match(html,/automatic===true&&\(document.hidden\|\|busy\|\|!\$\('autoMarket'\).checked\)/);
