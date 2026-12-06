@@ -17,9 +17,9 @@ test('native 15m parsing and all higher frames use only fully closed buckets',()
  const h=higherContext(bars,t);assert.ok(h);assert.equal(h.frames[240].end,Math.floor(t/(240*M))*240*M);
  assert.equal(freshHigher(h,t+14*M),true);assert.equal(freshHigher(h,t+15*M),false);
 });
-test('compare nine arms, context is not mandatory across all frames, missing source fails closed',()=>{
+test('compare twelve arms, context is not mandatory across all frames, missing source fails closed',()=>{
  const higher=higherContext(fifteen,t),row={live:{time:t,open:110,close:111,volume:100,takerBuyVolume:70}};
- const q=mtfFilter(row,one,higher);assert.equal(Object.keys(q.frames).length,7);assert.equal(Object.keys(q.arms).length,9);assert.equal(q.arms.trigger3,1);assert.equal(q.arms.contextLive3,1);assert.equal(q.tradeReady,false);
+ const q=mtfFilter(row,one,higher);assert.equal(Object.keys(q.frames).length,7);assert.equal(Object.keys(q.arms).length,12);assert.equal(q.arms.trigger3,1);assert.equal(q.arms.contextLive3,1);assert.equal(q.arms.hierarchy3,1);assert.equal(q.tradeReady,false);
  const opposing={...higher,frames:{...higher.frames,15:{...higher.frames[15],dir:-1}}};
  assert.equal(mtfFilter(row,one,opposing).regime,'PULLBACK_CANDIDATE');
  assert.equal(mtfFilter(row,one,opposing).arms.contextLive3,1);
