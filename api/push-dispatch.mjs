@@ -66,6 +66,15 @@ export default async function handler(req,res){
  if(req.method!=='POST'&&req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  const source=await authorized(req);
  if(!source)return res.status(401).json({error:'Unauthorized'});
+ // Dedicated, explicitly requested MEMORY capture never runs trading dispatch.
+ if(req.query?.memory==='collect'){
+  if(req.method!=='POST'||source!=='cron')return res.status(405).json({error:'Explicit authenticated cron POST required'});
+  try{
+   const {collectMarketMemory}=await import('../lib/market-memory.mjs');
+   const result=await collectMarketMemory();
+   return res.status(['STORAGE_UNAVAILABLE','NO_VALID_SAMPLES'].includes(result.state)?503:200).json(result);
+  }catch{return res.status(503).json({mode:'PUBLIC_MEMORY_SHADOW',state:'UNAVAILABLE',ordersSent:0,changesLiveSignals:false})}
+ }
  // No Blob/VAPID/Telegram dependency; secret ntfy topic stays server-side.
  if(!process.env.PUSH_CRON_KEY)return res.status(503).json({error:'Cron not configured'});
  // The minute-by-minute cron is the PRIMARY source of notifications.
