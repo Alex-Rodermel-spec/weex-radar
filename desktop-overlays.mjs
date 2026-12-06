@@ -38,5 +38,37 @@ export function chartStructure(rows,duration){
   if(w>0&&w<=.5*(p.high-p.low)&&avg(recent)<=.75*avg(prior))
    range={start:recent[0].time,end:recent.at(-1).time,...r};
  }
- return {points,triangle,range,notTrade:true,pivotRightBars:2};
+ return {points,triangle,range,market:causalMarketStructure(rows,duration),notTrade:true,pivotRightBars:2};
+}
+
+// Fixed descriptive rules. Every event uses only candles closed by its decision time.
+// Unlike the cosmetic ZigZag, the confirmation ledger is never rewritten.
+export function causalMarketStructure(rows,duration){
+ const pivots=[],breaks=[],levels={HIGH:null,LOW:null};
+ let bias='NEUTRAL',broken={HIGH:null,LOW:null};
+ for(let i=0;i<rows.length;i++){
+  const b=rows[i],at=b.time+duration;
+  // Only previously known levels may be broken by this candle.
+  if(i>0){
+   const prev=rows[i-1].close;
+   for(const kind of ['HIGH','LOW']){
+    const p=levels[kind];if(!p||broken[kind]===p.time)continue;
+    const up=kind==='HIGH';
+    if(up?prev<=p.price&&b.close>p.price:prev>=p.price&&b.close<p.price){
+     const direction=up?'LONG':'SHORT',type=bias==='NEUTRAL'?'BREAK':bias===direction?'BOS':'CHoCH';
+     breaks.push({type,direction,time:b.time,confirmedAt:at,price:b.close,level:p.price,levelConfirmedAt:p.confirmedAt});
+     broken[kind]=p.time;bias=direction;
+    }
+   }
+  }
+  if(i<4)continue;
+  const j=i-2,p=rows[j],others=rows.slice(j-2,j+3).filter((_,k)=>k!==2);
+  const low=others.every(x=>p.low<x.low),high=others.every(x=>p.high>x.high);
+  if(low===high)continue;
+  const kind=low?'LOW':'HIGH',price=low?p.low:p.high,old=levels[kind];
+  const label=!old?kind:price===old.price?(low?'EL':'EH'):low?(price>old.price?'HL':'LL'):(price>old.price?'HH':'LH');
+  const v={kind,label,time:p.time,price,confirmedAt:at};pivots.push(v);levels[kind]=v;
+ }
+ const current=kind=>levels[kind]&&broken[kind]!==levels[kind].time?levels[kind]:null;
+ return {pivots,breaks,bias,support:current('LOW'),resistance:current('HIGH'),notTrade:true};
 }
