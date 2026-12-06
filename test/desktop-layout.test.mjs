@@ -12,10 +12,13 @@ test('desktop module parses and all literal DOM IDs exist',()=>{
  assert.equal(new Set(ids).size,ids.length);
  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),m[1]);
 });
-test('top watches above chart, auto scan opt-in with a 3 minute minimum',()=>{
+test('top watches above chart, auto scan opt-in aligned to closed candles and rate floor',()=>{
  assert.ok(html.indexOf('id="topWatches"')<html.indexOf('id="chart"'));
  assert.match(html,/<input type="checkbox" id="autoMarket">/);
- assert.match(html,/OVERVIEW_AUTO_MS=180000,OVERVIEW_MANUAL_MS=60000/);
+ assert.match(html,/OVERVIEW_MANUAL_MS=60000/);
+ assert.match(html,/overviewDue\(n,overviewLast\)/);
+ assert.match(html,/freshWeexRow\(x,now\)/);
  assert.match(html,/automatic===true&&\(document.hidden\|\|busy\|\|!\$\('autoMarket'\).checked\)/);
- assert.match(html,/if\(overviewBusy\|\|Date.now\(\)-overviewLast</);
+ assert.match(html,/if\(overviewBusy\|\|\(automatic===true\?!overviewDue\(Date.now\(\),overviewLast\):Date.now\(\)-overviewLast<OVERVIEW_MANUAL_MS\)/);
+ assert.doesNotMatch(html,/overviewAt=0;overviewData.clear\(\)/);
 });
