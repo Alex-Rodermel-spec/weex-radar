@@ -26,15 +26,13 @@ test('ranking excludes active RADAR, neutral and stale, preserves observed vote 
  assert.equal(rankWatches(rows,now,1).length,2);
 });
 
-test('auto scan follows 5m close plus settling delay, not arbitrary 3m cycle',()=>{
- const t=Date.UTC(2026,11,6,13,45);
- const last=t-38000;
- assert.equal(overviewDue(t+14999,last),false);
- assert.equal(overviewDue(t+15000,last),false); // 60s manual/auto rate floor
- assert.equal(overviewDue(t+22000,last),true);
- assert.equal(overviewDue(t+299999,t+22000),false);
- assert.equal(overviewDue(t+315000,t+22000),true);
- assert.equal(overviewDue(t+15000,t-180000),true);
+test('auto scan is due every minute, including between 5m closes',()=>{
+ const t=Date.UTC(2026,11,6,13,45,15);
+ assert.equal(overviewDue(t,0),true);
+ assert.equal(overviewDue(t+59999,t),false);
+ for(let i=1;i<=5;i++)assert.equal(overviewDue(t+i*60000,t+(i-1)*60000),true);
+ assert.equal(overviewDue(t,t+1),false);
+ assert.equal(overviewDue(t,NaN),false);
 });
 test('successful HTTP scan is not evidence that its candles are fresh',()=>{
  assert.equal(freshWeexRow(row,now),true);
