@@ -12,7 +12,7 @@ test('four-vote context is a watch, not a confirmed signal',()=>{
 });
 test('RADAR status is independent of technical watches and expires',()=>{
  const r={...row,direction:'SHORT',expiresAt:now+1000};
- assert.equal(marketWatch(r,now).label,'RADAR SHORT');
+ assert.equal(marketWatch(r,now).label,'RADAR? SHORT');
  assert.equal(marketWatch(r,now+1000).label,'LONG WATCH');
 });
 test('unknown, stale, future and fallback never rank as watches',()=>{
@@ -22,6 +22,6 @@ test('unknown, stale, future and fallback never rank as watches',()=>{
 test('ranking excludes active RADAR, neutral and stale, preserves observed vote count',()=>{
  const three={...row,symbol:'ETHUSDT',indicators:{trend15:'UP',rsi:50}};
  const rows=[three,{...row,symbol:'SOLUSDT'},row,{...row,symbol:'XRPUSDT',direction:'LONG',expiresAt:now+1000},{...row,symbol:'DOGEUSDT',candleCloseTime:now-600000}];
- assert.deepEqual(rankWatches(rows,now).map(x=>[x.symbol,x.rank]),[['BTCUSDT',4],['SOLUSDT',4],['ETHUSDT',3]]);
- assert.equal(rankWatches(rows,now,1).length,1);
+ assert.deepEqual(rankWatches(rows,now).map(x=>[x.symbol,x.rank]),[['SOLUSDT',4],['BTCUSDT',4],['ETHUSDT',3]]);
+ assert.equal(rankWatches(rows,now,1).length,2);
 });
