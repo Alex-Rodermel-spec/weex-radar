@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,planMarketEntry,evaluateMarketOutcome,rankMarketSetups,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
+import {marketClass,marketHoldMinutes,sessionForMarket,evaluateMarketEntry,liquiditySweepDirection,evaluateMarketReversal,planMarketEntry,evaluateMarketOutcome,rankMarketSetups,MARKET_ENTRY_POLICY} from '../lib/mega-market-entry.mjs';
 import {qualifyMarketEntries,marketTrialBoundary,stepMarketStudy,marketSetupsDue,publishQualifiedMarketEntries,parseMarketEntryTitle} from '../lib/mega-market-study.mjs';
 const MIN=60000,DAY=86400000,now=Date.UTC(2026,11,4,15,0,10);
 test('all four classes are separate and US/FX model sessions respect local time',()=>{
@@ -97,4 +97,28 @@ test('cooldown filtering precedes the four-candidate cap without raising quote b
  assert.equal(marketSetupsDue(state,rankMarketSetups(candidates,now),now).length,0);
  assert.deepEqual(marketSetupsDue(state,ranked,now).map(x=>x.symbol),[ranked[4].symbol]);
  assert.equal(marketSetupsDue(null,ranked,now).length,4);
+});
+
+test('research liquidity sweep requires a single failed break, reclaim, and directional candle',()=>{
+ const old=Array.from({length:12},()=>({open:100,close:100,low:99.5,high:100.5}));
+ const low={open:99.3,close:99.9,low:99.1,high:100};
+ const high={open:100.7,close:100.1,low:100,high:100.9};
+ assert.equal(liquiditySweepDirection([...old,low],1),'LONG');
+ assert.equal(liquiditySweepDirection([...old,high],1),'SHORT');
+ assert.equal(liquiditySweepDirection([...old,{...low,high:100.9}],1),null);
+ assert.equal(liquiditySweepDirection([...old,{...low,close:99.4}],1),null);
+ assert.equal(liquiditySweepDirection([...old,{...low,low:99.5}],1),null);
+ assert.equal(liquiditySweepDirection([...old,low],0),null);
+ assert.equal(evaluateMarketReversal('XAUUSDT',[],[],[],now).reason,'RESEARCH_CRYPTO_ONLY');
+ assert.equal(evaluateMarketReversal('BTCUSDT',[],[],[],now).state,'NO_SETUP');
+});
+
+test('historical WEEX replay uses exact bounded pages and fails closed on wrong dates',async()=>{
+ const {historicalPages,candles}=await import('../lib/one-minute-entry-research-route.mjs');
+ const end=Date.UTC(2026,11,2,9),pages=historicalPages('1m',201,end);
+ assert.equal(pages.length,3);assert.deepEqual(pages.map(p=>p.count),[100,100,1]);
+ assert.equal(pages[0].end+60000,pages[1].start);assert.ok(pages.at(-1).end+60000<end);
+ const mock=async input=>{const u=new URL(input);assert.ok(u.pathname.endsWith('/historyKlines'));const start=Number(u.searchParams.get('startTime')),count=Number(u.searchParams.get('limit'));assert.ok(count<=100);return new Response(JSON.stringify(Array.from({length:count},(_,i)=>[start+i*60000,1,1,1,1,1])))};
+ assert.equal((await candles('BTCUSDT','1m',201,mock,end)).length,201);
+ await assert.rejects(()=>candles('BTCUSDT','1m',201,async()=>new Response(JSON.stringify([[end,1,1,1,1,1]])),end),/HISTORICAL_PAGE_INCOMPLETE/);
 });
