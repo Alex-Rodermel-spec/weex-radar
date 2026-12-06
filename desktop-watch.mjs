@@ -6,7 +6,7 @@ export function marketWatch(x,now){
  if(x.exchange!=='WEEX')return empty('РЕЗЕРВ');
  if(!Number.isSafeInteger(now)||!Number.isSafeInteger(x.candleCloseTime)||x.candleCloseTime>now||now-x.candleCloseTime>360000)return empty('УСТАРЕЛ');
  if(['LONG','SHORT'].includes(x.direction)&&Number.isFinite(x.expiresAt)&&x.expiresAt>now)
-  return {label:'RADAR '+x.direction,side:x.direction,rank:0,kind:'RADAR'};
+  return {label:'RADAR? '+x.direction,side:x.direction,rank:0,kind:'RADAR'};
  const a=x.indicators,b=x.shadowIndicators;
  if(!a||!b?.available||!['UP','DOWN'].includes(a.trend15)||!Number.isFinite(a.rsi)||a.rsi<0||a.rsi>100||![b.plusDI14,b.minusDI14,b.priceVsVwapPct].every(Number.isFinite))return empty('NO CONTEXT');
  const votes=[a.trend15==='UP'?1:-1,a.rsi>=55?1:a.rsi<=45?-1:0,Math.sign(b.plusDI14-b.minusDI14),Math.sign(b.priceVsVwapPct)];
@@ -16,6 +16,10 @@ export function marketWatch(x,now){
  return {label:side+' WATCH',side,rank,kind:'WATCH'};
 }
 export function rankWatches(entries,now,limit=5){
- return entries.map(x=>({symbol:x.symbol,...marketWatch(x,now)})).filter(x=>x.kind==='WATCH')
-  .sort((a,b)=>b.rank-a.rank||a.symbol.localeCompare(b.symbol)).slice(0,limit);
+ const ranked=entries.map(x=>({symbol:x.symbol,...marketWatch(x,now)})).filter(x=>x.kind==='WATCH')
+  .sort((a,b)=>b.rank-a.rank);
+ if(!Number.isInteger(limit)||limit<=0)return [];
+ const boundary=ranked[Math.min(limit,ranked.length)-1]?.rank;
+ // Include all ties at the cutoff. No invented predictive priority.
+ return ranked.filter(x=>x.rank>=boundary);
 }
