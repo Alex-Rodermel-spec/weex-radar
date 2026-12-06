@@ -240,6 +240,10 @@ async function scanAll(includeSharedFive=false){
 }
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ if(req.query?.mode==='next-snapshot'||req.query?.mode==='next-outcome'){
+  const {handleNext}=await import('../lib/mega-pro-next-route.mjs');
+  return handleNext(req,res,SYMBOLS,scanSymbol);
+ }
  if(req.query?.mode==='scenario-timer'){
   const {handleScenarioTimer}=await import('../lib/scenario-timer.mjs');
   return handleScenarioTimer(req,res);
