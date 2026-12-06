@@ -15,6 +15,15 @@
     },
     "api/push-dispatch.mjs": {
       "maxDuration": 60
+    },
+    "api/market-memory-cron.mjs": {
+      "maxDuration": 40
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/market-memory-cron",
+      "schedule": "* * * * *"
+    }
+  ]
 }
