@@ -24,3 +24,21 @@ test('gaps fail closed and SHORT symmetry',()=>{
  assert.equal(minuteStructureStudy({...input,bars:b.filter((_,i)=>i!==3)}).models.RECOVERY.state,'MISSING');
  assert.equal(summarizeMinuteStructure([]).readyForPromotion,false);
 });
+
+test('minute recovery compares same-side and opposing executed flow with missing data fail closed',()=>{
+ const b=bars([100,99.98,99.95,99.90,99.88,99.94]);
+ const before=Array.from({length:10},(_,i)=>({time:first-(10-i)*m,closeTime:first-(9-i)*m,open:100,close:100,high:100,low:100}));
+ const withFlow=buy=>[...before,...b].map(x=>({...x,volume:10,takerBuyVolume:buy}));
+ const now=first+6*m+1000;
+ const a=minuteStructureStudy({receipt:r,bars:withFlow(7),now});
+ assert.equal(a.models.FLOW_RECOVERY.minute,6);
+ assert.equal(a.models.FLOW_RECOVERY.pressure.buy5,70);
+ assert.equal(a.models.OPPOSED_FLOW_RECOVERY.state,'WATCH');
+ const other=minuteStructureStudy({receipt:r,bars:withFlow(3),now});
+ assert.equal(other.models.OPPOSED_FLOW_RECOVERY.minute,6);
+ assert.equal(other.models.FLOW_RECOVERY.state,'WATCH');
+ const missing=minuteStructureStudy({receipt:r,bars:b,now});
+ assert.equal(missing.models.RECOVERY.minute,6);
+ assert.equal(missing.models.FLOW_RECOVERY.state,'MISSING');
+ assert.equal(missing.models.OPPOSED_FLOW_RECOVERY.state,'MISSING');
+});
