@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketWatch,rankWatches} from '../desktop-watch.mjs';
+import {marketWatch,rankWatches,overviewDue,freshWeexRow} from '../desktop-watch.mjs';
 const now=1796554800000;
 const row={symbol:'BTCUSDT',status:'ok',exchange:'WEEX',candleCloseTime:now-60000,direction:null,indicators:{trend15:'UP',rsi:60},shadowIndicators:{available:true,plusDI14:24,minusDI14:10,priceVsVwapPct:.4}};
 test('four-vote context is a watch, not a confirmed signal',()=>{
@@ -24,4 +24,21 @@ test('ranking excludes active RADAR, neutral and stale, preserves observed vote 
  const rows=[three,{...row,symbol:'SOLUSDT'},row,{...row,symbol:'XRPUSDT',direction:'LONG',expiresAt:now+1000},{...row,symbol:'DOGEUSDT',candleCloseTime:now-600000}];
  assert.deepEqual(rankWatches(rows,now).map(x=>[x.symbol,x.rank]),[['SOLUSDT',4],['BTCUSDT',4],['ETHUSDT',3]]);
  assert.equal(rankWatches(rows,now,1).length,2);
+});
+
+test('auto scan follows 5m close plus settling delay, not arbitrary 3m cycle',()=>{
+ const t=Date.UTC(2026,11,6,13,45);
+ const last=t-38000;
+ assert.equal(overviewDue(t+14999,last),false);
+ assert.equal(overviewDue(t+15000,last),false); // 60s manual/auto rate floor
+ assert.equal(overviewDue(t+22000,last),true);
+ assert.equal(overviewDue(t+299999,t+22000),false);
+ assert.equal(overviewDue(t+315000,t+22000),true);
+ assert.equal(overviewDue(t+15000,t-180000),true);
+});
+test('successful HTTP scan is not evidence that its candles are fresh',()=>{
+ assert.equal(freshWeexRow(row,now),true);
+ assert.equal(freshWeexRow({...row,candleCloseTime:now-360001},now),false);
+ assert.equal(freshWeexRow({...row,candleCloseTime:now+1},now),false);
+ assert.equal(freshWeexRow({...row,exchange:'Bybit'},now),false);
 });
