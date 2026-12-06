@@ -60,7 +60,7 @@ function atr(c,p=14){
  return v;
 }
 // Heuristic anti-chase filters: only suppress poor entries; no guarantee of profit.
-function breakoutQuality(direction,last,upper,lower,ema20,atrValue){
+function breakoutQuality(direction,last,upper,lower,ema20,atrValue,omit=null){
  if(!['LONG','SHORT'].includes(direction)||!Number.isFinite(atrValue)||atrValue<=0)
   return {ok:false,reason:'Нет данных для проверки качества пробоя'};
  const range=last.high-last.low;
@@ -69,8 +69,8 @@ function breakoutQuality(direction,last,upper,lower,ema20,atrValue){
  // or a price far from the 5-minute EMA. Symmetric for SHORT and LONG.
  const rejectionWick=direction==='LONG'?(last.high-last.close)/range:(last.close-last.low)/range;
  const extension=direction==='LONG'?last.close-upper:lower-last.close;
- if(rejectionWick>0.35||range>2.6*atrValue||extension>0.85*atrValue||
-    Math.abs(last.close-ema20)>2.6*atrValue)
+ if((omit!=='WICK'&&rejectionWick>0.35)||(omit!=='RANGE'&&range>2.6*atrValue)||
+    (omit!=='EXTENSION'&&extension>0.85*atrValue)||(omit!=='EMA_DISTANCE'&&Math.abs(last.close-ema20)>2.6*atrValue))
   return {ok:false,reason:'Резкий пробой или откат от вершины — сигнал пропущен'};
  return {ok:true,reason:null};
 }
@@ -95,7 +95,8 @@ export function closedFiveMinuteMoveBps(direction,open,close){
  return bps===0?0:bps;
 }
 
-function getAnalysis(five,fifteen,livePrice=null,referenceNow=Date.now()){
+// The fifth argument is used ONLY by the offline research replay; live callers never supply it.
+function getAnalysis(five,fifteen,livePrice=null,referenceNow=Date.now(),researchOmit=null){
  const last=five.at(-1),c5=five.map(c=>c.close),c15=fifteen.map(c=>c.close);
  // ADX and rolling VWAP are observations only; never alter selection/score/entry.
  const contextOnly=shadowIndicators(five);
@@ -123,7 +124,7 @@ function getAnalysis(five,fifteen,livePrice=null,referenceNow=Date.now()){
  // Conservative flat-market suppression applies only to weak, low-volume 5m
  // breakouts. The rest of the shadow warnings do NOT block notifications.
  const sidewaysGate=candidate?checkSidewaysEntry(shadowFilter):null;
- const quality=candidate?breakoutQuality(candidate,last,upper,lower,e20,volatility):null;
+ const quality=candidate?breakoutQuality(candidate,last,upper,lower,e20,volatility,researchOmit):null;
  const priceQuality=candidate&&quality.ok?currentPriceQuality(candidate,last.close,volatility,livePrice):null;
  // Confirmed entries must still offer >=1.5R at the fresh quote and >=1R
  // room before an older same-exchange swing high/low. 1m watches are unchanged.

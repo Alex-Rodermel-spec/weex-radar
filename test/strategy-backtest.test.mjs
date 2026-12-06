@@ -94,6 +94,16 @@ test('closed 15m candles must not be borrowed from the future when replaying 5m'
  assert.equal(v.phoneGateReplay.accepted.setups+v.phoneGateReplay.rejected.setups,v.filtered.setups);
  assert.equal(Object.values(v.phoneGateReplay.gateReasons).reduce((a,b)=>a+b,0),v.filtered.setups);
  assert.equal(v.phoneGateReplay.spreadProxyBps,4);
+ const audit=v.candleQualityAudit;
+ assert.equal(audit.baseline.all.setups,v.phoneGateReplay.accepted.setups);
+ assert.equal(audit.readyForPromotion,false);
+ assert.equal(audit.ordersSent,0);
+ for(const a of Object.values(audit.variants)){
+  assert.equal(Object.values(a.downstream).reduce((n,x)=>n+x,0),a.qualityPassed);
+  assert.equal(a.newlyAdmitted.all.setups,a.downstream.PHONE_LONG_SHORT??0);
+  assert.equal(a.combined.all.setups,audit.baseline.all.setups+a.newlyAdmitted.all.setups);
+  assert.ok(a.newlyAdmitted.training.setups+a.newlyAdmitted.holdout.setups<=a.newlyAdmitted.all.setups);
+ }
  assert.ok(v.evaluatedCandles>0);
  assert.ok(v.baseline.setups>=v.filtered.setups);
  assert.equal(typeof v.baseline.tpNetLoss,'number');
@@ -153,3 +163,16 @@ test('page and route never enable order execution, auto-training, or alters push
  assert.match(site,/Историческая/); // informative research copy
  assert.doesNotThrow(()=>new Script(site.match(/<script>([\s\S]*?)<\/script>/)[1]));
 });
+
+ test('candle omission is isolated: multiple failing rules still reject, invalid data never bypassed',()=>{
+ const q=radar.breakoutQuality;
+ const last={high:101,low:100,close:100.6};
+ assert.equal(q('LONG',last,100.5,99,100.4,1).ok,false);
+ assert.equal(q('LONG',last,100.5,99,100.4,1,'WICK').ok,true);
+ for(const other of ['RANGE','EXTENSION','EMA_DISTANCE','unknown'])assert.equal(q('LONG',last,100.5,99,100.4,1,other).ok,false);
+ assert.equal(q('LONG',last,99,98,100.4,1,'WICK').ok,false);
+ assert.equal(q('LONG',last,100.5,99,100.4,0,'WICK').ok,false);
+ const short={high:101,low:100,close:100.4};
+ assert.equal(q('SHORT',short,102,100.5,100.6,1).ok,false);
+ assert.equal(q('SHORT',short,102,100.5,100.6,1,'WICK').ok,true);
+ });
