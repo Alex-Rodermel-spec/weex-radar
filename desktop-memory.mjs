@@ -18,7 +18,7 @@ export function memoryRecord({symbol,interval,live,closed,book,structure,previou
   changes[k]=!comparable?'UNKNOWN':!p&&!q?'NONE':!p?'APPEARED':!q?'NO_LONGER_LARGEST':p.price!==q.price?'LARGEST_LEVEL_CHANGED':p.size!==q.size?'SIZE_CHANGED':'UNCHANGED';
  }
  // Delta is recorded only when caller supplies matched same-feed snapshots.
- const delta=previous?.rawLive&&live.raw?pressureDelta(previous.rawLive,live.raw,interval,now):null;
+ const delta=comparable&&previous?.rawLive&&live.raw?pressureDelta(previous.rawLive,live.raw,interval,now):null;
  return {id:symbol+':'+interval+':'+b.at,at:b.at,symbol,interval,live:{start:live.start,end:live.end,buy:live.buy,move:live.move,state:live.state},closed:{start:closed.start,end:closed.end,buy:closed.buy,move:closed.move,state:closed.state},book:b,structure:{at:structure.at,bias:structure.bias},context,changes,delta,rawLive:live.raw??null,notTrade:true};
 }
 export function openMemory(indexedDBImpl=globalThis.indexedDB){
