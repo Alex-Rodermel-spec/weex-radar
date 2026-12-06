@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recoverySeed,recoveryAt,recoveryOutcome,smartRecoveryReplay} from '../lib/smart-recovery-study.mjs';
+import {recoverySeed,recoveryAt,recoveryOutcome,smartRecoveryReplay,replayObservedRecovery} from '../lib/smart-recovery-study.mjs';
 const M=60000,at=105*M;
 const bar=(t,c=100,v=100)=>({t,o:c,h:c+.01,l:c-.01,c,v,b:v/2});
 const seedBars=Array.from({length:105},(_,i)=>bar(i*M,100+i*.01));
@@ -32,4 +32,16 @@ test('skipped recovery contributes zero per seed, not a fictional winning trade'
  const bars=[...seedBars,...Array.from({length:30},(_,i)=>bar(at+i*M,101.04))];
  const s=smartRecoveryReplay(bars,()=>null);
  assert.equal(s.complete,1);assert.equal(s.all.all.models.recovery.entered,0);assert.equal(s.all.all.models.recovery.meanNetPerSeedBps,0);assert.equal(s.all.all.models.recovery.meanNetPerTradeBps,null);assert.equal(s.readyForPromotion,false);
+});
+
+test('observed rejection replay cannot fill before log timestamp; checks closed reference and complete path',()=>{
+ const bars=[...seedBars,...Array.from({length:31},(_,i)=>bar(at+i*M,101.04))];
+ const receipt={at,observedAt:at+30000,price:101.04,direction:'LONG'};
+ const v=replayObservedRecovery(bars,receipt,()=>null);
+ assert.equal(v.state,'OBSERVED');assert.equal(v.start,at+M);assert.equal(v.decisions.immediate,at+M);
+ assert.equal(v.arms.immediate.netBps,-26);assert.equal(v.readyForPromotion,false);
+ assert.equal(replayObservedRecovery(bars,{...receipt,price:100},()=>null).state,'REFERENCE_MISMATCH');
+ assert.equal(replayObservedRecovery(bars,{...receipt,observedAt:at-1},()=>null).state,'INVALID');
+ assert.equal(replayObservedRecovery(bars.slice(0,-1),receipt,()=>null).state,'PENDING');
+ assert.equal(replayObservedRecovery(bars.filter(b=>b.t!==at+3*M),receipt,()=>null).state,'MISSING');
 });
