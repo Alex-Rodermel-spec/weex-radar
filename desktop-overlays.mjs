@@ -72,3 +72,43 @@ export function causalMarketStructure(rows,duration){
  const current=kind=>levels[kind]&&broken[kind]!==levels[kind].time?levels[kind]:null;
  return {pivots,breaks,bias,support:current('LOW'),resistance:current('HIGH'),notTrade:true};
 }
+
+// Fixed exploratory noise filter, not an optimized trading model.
+// Wilder ATR14 is computed causally. Threshold freezes when pivot is confirmed.
+export function adaptiveMarketStructure(rows,duration){
+ const pivots=[],points=[],breaks=[],levels={HIGH:null,LOW:null},broken={HIGH:null,LOW:null};
+ let atr=0,count=0,bias='NEUTRAL',last=null;
+ for(let i=0;i<rows.length;i++){
+  const b=rows[i],at=b.time+duration;
+  const previousAtr=count>=14?atr:null;
+  if(i&&previousAtr>0){
+   const prev=rows[i-1].close;
+   for(const kind of ['HIGH','LOW']){
+    const p=levels[kind];if(!p||broken[kind]===p.time)continue;
+    const sign=kind==='HIGH'?1:-1,threshold=p.price+sign*p.breakBuffer;
+    if(sign*(prev-threshold)<=0&&sign*(b.close-threshold)>0){
+     const direction=sign===1?'LONG':'SHORT',type=bias==='NEUTRAL'?'BREAK':bias===direction?'BOS':'CHoCH';
+     breaks.push({type,direction,time:b.time,confirmedAt:at,price:b.close,level:p.price,threshold,levelConfirmedAt:p.confirmedAt});
+     broken[kind]=p.time;bias=direction;
+    }
+   }
+  }
+  const tr=i?Math.max(b.high-b.low,Math.abs(b.high-rows[i-1].close),Math.abs(b.low-rows[i-1].close)):b.high-b.low;
+  count++;atr=count<=14?atr+tr/14:(atr*13+tr)/14;
+  if(i<4||count<14||!(atr>0))continue;
+  const j=i-2,p=rows[j],others=rows.slice(j-2,j+3).filter((_,k)=>k!==2);
+  const low=others.every(x=>p.low<x.low),high=others.every(x=>p.high>x.high);
+  if(low===high)continue;
+  const kind=low?'LOW':'HIGH',price=low?p.low:p.high;
+  if(last){
+   if(last.kind===kind){if(!(low?price<last.price:price>last.price))continue;}
+   else if((low?last.price-price:price-last.price)<1.5*atr)continue;
+  }
+  const old=levels[kind],label=!old?kind:price===old.price?(low?'EL':'EH'):low?(price>old.price?'HL':'LL'):(price>old.price?'HH':'LH');
+  const v={kind,label,time:p.time,price,confirmedAt:at,atr,breakBuffer:.25*atr};pivots.push(v);levels[kind]=v;
+  if(last?.kind===kind)points[points.length-1]=v;else points.push(v);
+  last=v;
+ }
+ const current=kind=>levels[kind]&&broken[kind]!==levels[kind].time?levels[kind]:null;
+ return {pivots,points,breaks,bias,support:current('LOW'),resistance:current('HIGH'),notTrade:true,policy:'ATR14_1.5_SWING_0.25_BREAK',atr:count>=14?atr:null};
+}
