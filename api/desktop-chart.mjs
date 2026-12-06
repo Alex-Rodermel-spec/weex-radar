@@ -1,4 +1,4 @@
-import {addDesktopEma,chartStructure} from '../desktop-overlays.mjs';
+import {addDesktopEma,chartStructure,adaptiveMarketStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
 const M=60000;
 export const INTERVALS=Object.freeze({'1m':M,'5m':5*M,'15m':15*M,'30m':30*M,'1h':60*M,'4h':240*M});
@@ -13,13 +13,22 @@ export function desktopCandles(raw,interval,now,extended=false){
   if(!Number.isSafeInteger(time)||time<=0||time%duration||time+duration>now-1000)continue;
   if(seen.has(time)){map.delete(time);continue;}seen.add(time);
   if(![time+duration,time+duration-1].includes(end)||![open,high,low,close].every(pos)||high<Math.max(open,low,close)||low>Math.min(open,close)||!Number.isFinite(volume)||volume<0)continue;
-  map.set(time,{time,open,high,low,close,volume});
+  const buy=typeof r[9]==='number'||typeof r[9]==='string'&&r[9].trim()!==''?Number(r[9]):NaN;
+  const takerBuyVolume=Number.isFinite(buy)&&buy>=0&&buy<=volume?buy:null;
+  map.set(time,{time,open,high,low,close,volume,takerBuyVolume,takerSellVolume:takerBuyVolume===null?null:volume-takerBuyVolume});
  }
  const rows=[...map.values()].sort((a,b)=>a.time-b.time);
  if(rows.length<60||rows.some((r,i)=>i&&r.time!==rows[i-1].time+duration)||now-(rows.at(-1).time+duration)>duration+M)return null;
  addDesktopEma(rows,extended?[9,20,50,200]:[20,50]);
  const chart=rows.slice(-75);
- return {interval,candleCloseTime:rows.at(-1).time+duration,chart,...(extended?{historyBars:rows.length,structure:chartStructure(chart,duration)}:{})};
+ let structure;
+ if(extended){
+  structure=chartStructure(chart,duration);
+  const a=adaptiveMarketStructure(rows,duration),start=chart[0].time;
+  structure.adaptive={...a,pivots:a.pivots.filter(p=>p.time>=start),points:a.points.filter(p=>p.time>=start),breaks:a.breaks.filter(p=>p.time>=start)};
+  structure.flowSource='WEEX_EXECUTED_TAKER_VOLUME';
+ }
+ return {interval,candleCloseTime:rows.at(-1).time+duration,chart,...(extended?{historyBars:rows.length,structure}:{})};
 }
 export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={}){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
