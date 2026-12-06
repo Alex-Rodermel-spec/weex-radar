@@ -1,12 +1,17 @@
 {
-  "version": 1,
+  "version": 2,
   "registeredAt": "2026-12-05T00:53:55+01:00",
   "sources": [
     "MEGA BRAIN",
     "FOLLOWER",
     "CoinCodeCap",
     "LuxAlgo",
-    "EMA20/EMA50 + RSI14"
+    "EMA20/EMA50 + RSI14",
+    "Gorilla Crypto",
+    "ShayanFX",
+    "Bitcoin Bullets",
+    "Algo Trading",
+    "Cornix Scalping"
   ],
   "rules": {
     "baseline": "Wilder RSI14, EMA20/50 seeded by SMA, warmup >=250 closed 1m bars; long on EMA20 cross above EMA50 with RSI>=55; short on cross below with RSI<=45; no lookahead",
@@ -22,7 +27,10 @@
       5,
       10,
       15,
-      30
+      30,
+      60,
+      120,
+      240
     ],
     "assumedFeeBpsPerSide": 6,
     "assumedSlippageBpsPerSide": 2,
@@ -30,8 +38,12 @@
     "maeMfe": "extremes of complete post-entry candles; no intrabar sequencing assumptions",
     "minimumCompletedPerSource": 100,
     "comparison": "matched universe, prospective only for external ranking; historical separate; report sample sizes and clustered uncertainty; no winner before threshold",
-    "privacy": "public repository: no private signal records, credentials, topics or internal URLs; use private storage for raw records"
+    "privacy": "public repository: no private signal records, credentials, topics or internal URLs; use private storage for raw records",
+    "longHorizonCohort": "Same entry and same fully observed 240m cohort per delay, no survivor selection; report missing bars separately; compare fixed horizon and separately source-defined stop exits, no invented stop for sources without one. Stop gaps use adverse open, ambiguous intrabar ordering conservative or unknown. Funding at actual settlement timestamps using historical rates and direction; missing funding is unknown, not zero. No leverage in normalized returns.",
+    "sourceAdmission": "Original public source, pre-outcome first observation, matching active universe, deduplicate, exclude edited or retrospective reports and aggregators; inaccessible originals BLOCKED.",
+    "uncertainty": "Report clustered confidence intervals by UTC day when enough clusters, otherwise insufficient; chronological equal-notional noncompounded drawdown, disclose overlapping trades."
   },
   "records": [],
-  "status": "initialized; no validated observations"
+  "status": "initialized; no validated observations",
+  "amendmentRegisteredAt": "2026-12-06T14:38:00+01:00"
 }
