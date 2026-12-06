@@ -1,3 +1,4 @@
+import {restLiveBar} from '../desktop-live.mjs';
 import {addDesktopEma,chartStructure,adaptiveMarketStructure} from '../desktop-overlays.mjs';
 // Desktop-only public WEEX candles. No accounts, writes, orders, or cron.
 const M=60000;
@@ -33,15 +34,17 @@ export function desktopCandles(raw,interval,now,extended=false){
 export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={}){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
- const {symbol,interval}=req.query??{},extended=req.query?.overlays==='1';
+ const {symbol,interval}=req.query??{},extended=req.query?.overlays==='1',liveOnly=req.query?.live==='1';
  if(typeof symbol!=='string'||!MARKETS.has(symbol)||typeof interval!=='string'||!Object.hasOwn(INTERVALS,interval))return res.status(400).json({error:'Unsupported market or interval'});
  try{
-  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit='+(extended?500:125);
+  const url='https://api-contract.weex.com/capi/v3/market/klines?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit='+(liveOnly?2:extended?500:125);
   const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
   if(!r.ok||Number(r.headers?.get?.('content-length')||0)>220000)throw Error('FEED');
   const body=await r.text();if(body.length>220000)throw Error('SIZE');
-  const data=JSON.parse(body),chart=desktopCandles(Array.isArray(data)?data:data?.data,interval,now,extended);
+  const data=JSON.parse(body),raw=Array.isArray(data)?data:data?.data,receivedAt=Date.now(),live=restLiveBar(raw,interval,receivedAt);
+  if(liveOnly)return res.status(live?200:503).json({symbol,interval,exchange:'WEEX',available:!!live,live,notTrade:true,ordersSent:0});
+  const chart=desktopCandles(raw,interval,now,extended);
   if(!chart)throw Error('STALE');
-  return res.status(200).json({symbol,exchange:'WEEX',available:true,notTrade:true,ordersSent:0,...chart});
+  return res.status(200).json({symbol,exchange:'WEEX',available:true,notTrade:true,ordersSent:0,...chart,live});
  }catch{return res.status(503).json({symbol,interval,available:false,notTrade:true,ordersSent:0,error:'Closed candles unavailable'});}
 }
