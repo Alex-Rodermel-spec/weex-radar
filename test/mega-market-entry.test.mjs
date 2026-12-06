@@ -98,3 +98,21 @@ test('cooldown filtering precedes the four-candidate cap without raising quote b
  assert.deepEqual(marketSetupsDue(state,ranked,now).map(x=>x.symbol),[ranked[4].symbol]);
  assert.equal(marketSetupsDue(null,ranked,now).length,4);
 });
+
+test('NEXT is a separate forward-qualified challenger and never bypasses existing entry gates',()=>{
+ const next='NEXT_ZIGZAG_FLOW';
+ assert.equal(planMarketEntry(setup,quote,now,next).reason,'NEXT_STRUCTURE_OR_FLOW_UNCONFIRMED');
+ const p=planMarketEntry({...setup,nextConfirmation:true},quote,now,next);
+ assert.equal(p.ok,true);assert.equal(p.variant,next);
+ assert.equal(planMarketEntry({...setup,nextConfirmation:true},{...quote,time:now-31000},now,next).ok,false);
+ const end=marketTrialBoundary(now),split=end-7*DAY;
+ const make=(base,netBps,variant)=>Array.from({length:30},(_,i)=>({group:'CRYPTO',direction:'LONG',symbol:i%2?'BTCUSDT':'ETHUSDT',entryAt:base+Math.floor(i/10)*DAY+i*MIN,netBps,status:'TIMEOUT',variant}));
+ const old=[...make(split-6*DAY,35,'STRUCTURE'),...make(split+DAY,40,'STRUCTURE')];
+ const training=make(split-6*DAY,60,next);
+ const bad=qualifyMarketEntries([...old,...training,...make(split+DAY,-5,next)],now).CRYPTO_LONG;
+ assert.equal(bad.selectedVariant,'STRUCTURE');assert.equal(bad.qualified,true);assert.equal(bad.nextQualified,false);
+ const good=qualifyMarketEntries([...old,...training,...make(split+DAY,50,next)],now).CRYPTO_LONG;
+ assert.equal(good.selectedVariant,next);assert.equal(good.qualified,true);assert.equal(good.nextQualified,true);
+ const recorded=stepMarketStudy(null,[{...setup,nextConfirmation:true}],{BTCUSDT:quote},new Map(),now);
+ assert.ok(recorded.state.pending.some(x=>x.variant===next));assert.equal(recorded.notices.length,0);
+});
