@@ -42,3 +42,17 @@ test('minute recovery compares same-side and opposing executed flow with missing
  assert.equal(missing.models.FLOW_RECOVERY.state,'MISSING');
  assert.equal(missing.models.OPPOSED_FLOW_RECOVERY.state,'MISSING');
 });
+
+test('stable bounded events retain decision timing and matched immediate control',()=>{
+ const b=bars([100,99.98,99.95,99.90,99.88,99.94,...Array(25).fill(100.3)]);
+ const receipt={...r,id:'a'.repeat(32),symbol:'DOGEUSDT'};
+ const input={source:'FORECAST',receipt};
+ const at=first+6*m+1000,study=minuteStructureStudy({receipt,bars:b,now:at});
+ const a=summarizeMinuteStructure([{...input,minuteStructure:study}],at);
+ assert.equal(a.events.filter(e=>e.phase==='CANDIDATE'&&e.model==='RECOVERY').length,1);
+ const later=first+22*m+1000,done=minuteStructureStudy({receipt,bars:b,now:later});
+ const e=summarizeMinuteStructure([{...input,minuteStructure:done}],later).events.find(e=>e.model==='RECOVERY'&&e.phase==='OUTCOME');
+ assert.equal(e.key,receipt.id+'|RECOVERY|outcome');assert.equal(e.netBps,-26);
+ assert.ok(Number.isFinite(e.immediateNetBps));assert.equal(e.decisionAt,first+6*m);
+ assert.equal(summarizeMinuteStructure([{...input,minuteStructure:done}],later+2*m).events.length,0);
+});
