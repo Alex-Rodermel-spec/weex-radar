@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {dynamicEntryPlan} from '../lib/dynamic-entry-plan.mjs';
+const M=60000,at=1800000000000;
+const bars=Array.from({length:20},(_,i)=>({t:at-(20-i)*M,o:100,h:101,l:99,c:100,v:10,b:6}));
+const row={at:at+1000,live:{time:at},closedBars:bars,mtf:{frames:{5:{end:at,dir:1,buyShare:60},15:{end:at,dir:1},60:{end:at,dir:1}}}};
+test('frozen plan uses only closed 5m bars, and is never an entry permission',()=>{const p=dynamicEntryPlan(row,at+2000);assert.equal(p.state,'WAIT_TRIGGER');assert.equal(p.entry,101);assert.equal(p.stop,98.8);assert.ok(p.take2>p.take1);assert.equal(p.tradeReady,false);assert.equal(p.nextCheckAt,at+M);const q=dynamicEntryPlan({...row,at:at+M+1000,live:{time:at+M},closedBars:[...bars,{t:at,o:100.5,h:101.6,l:100,c:101.5,v:10,b:6}]},at+M+2000);assert.equal(q.state,'TRIGGER_OBSERVED');assert.equal(q.entry,p.entry);assert.equal(q.stop,p.stop);});
+test('stop touch, stale data and missing minutes fail closed',()=>{const q=dynamicEntryPlan({...row,at:at+M+1000,live:{time:at+M},closedBars:[...bars,{t:at,o:100,h:102,l:98,c:101.5,v:10,b:6}]},at+M+2000);assert.equal(q.state,'INVALIDATED');assert.equal(dynamicEntryPlan(row,at+4*M).state,'UNAVAILABLE');assert.equal(dynamicEntryPlan({...row,closedBars:bars.slice(1)},at+2000).state,'UNAVAILABLE');});
