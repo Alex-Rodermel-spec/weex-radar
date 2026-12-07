@@ -1,5 +1,6 @@
 // Shared manual read-only scenario status; no extra polling or notification.
 import {MEMORY_GROUPS} from './memory-universe.mjs';
+import {renderDynamicPlan} from './shared-dynamic-plan.mjs';
 export function mountScenarioStatus(root,selected){
  if(!root)return;
  const el=(tag,txt)=>{const a=document.createElement(tag);a.textContent=txt;return a};
@@ -17,6 +18,7 @@ export function mountScenarioStatus(root,selected){
   const wedge=[3,5,15].map(n=>{const w=d.wedge?.[n];return n+'M: '+(w?.state==='BREAK_OBSERVED'?'пробой '+(w.kind==='RISING_WEDGE'?'↓':'↑'):w?.state==='FORMING'?(w.kind==='RISING_WEDGE'?'восходящий':'нисходящий'):w?.state==='NO_PATTERN'?'нет клина':w?.state==='LATE_OR_OUTSIDE'?'поздно / вне фигуры':'нет данных')}).join(' · ');
   const fib=[30,60,240].map(n=>{const z=d.fib?.[n];return (n<60?n+'M':n/60+'H')+': '+(z?.bounds?z.bounds.map(x=>Number(x.toPrecision(7))).join('–')+' · '+({TOUCHED:'касание',WAIT_PULLBACK:'ожидание',INVALIDATED:'отменён',EXPIRED:'истёк'}[z.state]??z.state):'нет данных')}).join(' | ');
   body.append(el('small','Рынок: '+(d.group??'—')+' · '+(d.sessionPreference==='OUTSIDE_MODEL_SESSION'?'вне модельной сессии':d.sessionPreference==='IN_MODEL_SESSION'?'модельная сессия':'сессия неизвестна')+' · горизонт базовой модели: '+(d.modelHoldMinutes??'—')+' мин. Исследовательские сравнения остаются отдельными.'));
+  const planRoot=el('section','');renderDynamicPlan(planRoot,d.dynamicPlan);body.append(planRoot);
   const m=d.master;
   if(m){const labels={MASTER_WATCH:'единый кандидат (наблюдение)',CANDIDATE_WATCH:'кандидат (наблюдение)',DIRECTION_CONFLICT:'конфликт направлений'};body.append(el('p','MASTER BRAIN · '+(labels[m.latest?.state]??'нет свежего кандидата')+' · '+(m.latest?.direction===1?'LONG':m.latest?.direction===-1?'SHORT':'—')),el('small','Единый журнал: '+m.pending+' в оценке · '+m.measured+' завершено · '+m.missing+' пропусков. Группа: '+(m.groupQualification?.state??'нет данных')+' · '+(m.groupQualification?.baselineAnchors??0)+' наблюдений. Не торговый сигнал.'));if(m.latest)body.append(el('small','Источники: '+(m.latest.sources??[]).join(', ')+' · NEWS: '+(m.latest.news??'UNKNOWN')+' · '+Object.entries(m.latest.receipts??{}).map(([k,v])=>k+': '+v).join(' · ')))}
   const q=d.quality;
