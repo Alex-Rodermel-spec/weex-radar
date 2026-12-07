@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {marketWatch,rankWatches,overviewDue,freshWeexRow} from '../desktop-watch.mjs';
+import {marketWatch,rankWatches,overviewDue,freshWeexRow,radarCandidates} from '../desktop-watch.mjs';
 const now=1796554800000;
 const row={symbol:'BTCUSDT',status:'ok',exchange:'WEEX',candleCloseTime:now-60000,direction:null,indicators:{trend15:'UP',rsi:60},shadowIndicators:{available:true,plusDI14:24,minusDI14:10,priceVsVwapPct:.4}};
 test('four-vote context is a watch, not a confirmed signal',()=>{
@@ -40,3 +40,5 @@ test('successful HTTP scan is not evidence that its candles are fresh',()=>{
  assert.equal(freshWeexRow({...row,candleCloseTime:now+1},now),false);
  assert.equal(freshWeexRow({...row,exchange:'Bybit'},now),false);
 });
+
+test('RADAR strip excludes WATCH, fallback, stale and expired candidates',()=>{const r={...row,symbol:'ETHUSDT',direction:'SHORT',expiresAt:now+1000};assert.deepEqual(radarCandidates([row,r,{...r,symbol:'XRPUSDT',expiresAt:now},{...r,symbol:'SOLUSDT',exchange:'Bybit'},{...r,symbol:'ALGOUSDT',candleCloseTime:now-360001}],now).map(x=>x.symbol),['ETHUSDT']);assert.equal(radarCandidates([r],now+1000).length,0);});
