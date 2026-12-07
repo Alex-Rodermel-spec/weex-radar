@@ -16,7 +16,7 @@ export function renderDynamicPlan(root,p,now=Date.now(),{compact=false}={}){
   const active=['WAIT_TRIGGER','WAIT_ENTRY','ACTIVE'].includes(p.state);
   root.append(node('small',(active?'Зафиксированный план':'История сценария · не вход')+' · '+clock(s.createdAt)));
   for(const [k,v] of [['ENTRY · условный уровень',s.entry],['ENTRY · модельная цена',s.paperEntry],['TP1 · отметка'+(s.tp1Reached?' достигнута':''),s.take1],['TP2 · цель',s.take2],['SL',s.stop],['EXIT · модельный выход',s.exit]])root.append(node('p',k+' : '+number(v)));
-  root.append(node('small','R/R после модельных затрат: '+number(s.netRR1)+' / '+number(s.netRR2)+(s.costWarning?' · высокий порог затрат':'')),node('small','Статус: '+s.reason));
+  root.append(node('small','R/R после модельных затрат: '+number(s.netRR1)+' / '+number(s.netRR2)+(s.costWarning?' · высокий порог затрат':'')),node('small','Статус: '+(s.reason??'—')));
   if(s.state==='WAIT_ENTRY')root.append(node('p','Проверка модельного входа: '+clock(s.first)+' · не торговая команда'));
   if(s.state==='ACTIVE')root.append(node('p','Текущая модельная оценка: '+number(s.markNetBps/100)+'%'));
   if(Number.isFinite(s.netBps))root.append(node('p','Результат модели: '+number(s.netBps/100)+'%'));
@@ -57,7 +57,7 @@ function renderCompactPlan(root,p,now){
  if(Number.isFinite(s?.netBps))root.append(node('p','Модельный результат: '+number(s.netBps/100)+'%',s.netBps>=0?'green':'red'));
  const details=node('details','','brain-detail');details.open=wasOpen;
  details.append(node('summary','Сценарий · причины / статистика'));
- if(s)details.append(node('small','R/R после затрат: '+number(s.netRR1)+' / '+number(s.netRR2)+(s.costWarning?' · высокий порог затрат':'')),node('small','Статус: '+s.reason));
+ if(s)details.append(node('small','R/R после затрат: '+number(s.netRR1)+' / '+number(s.netRR2)+(s.costWarning?' · высокий порог затрат':'')),node('small','Статус: '+(s.reason??'—')));
  const stats=p.stats??{};details.append(node('small','MEMORY · планов '+(stats.seeded??0)+' · входов '+(stats.entered??0)+' · завершённых сравнений '+(stats.measured??0)+' · отмен '+(stats.cancelled??0)+' · пропусков '+(stats.missing??0)));
  if(p.lastOutcome)details.append(node('small','Последний завершённый: '+p.lastOutcome.direction+' · '+p.lastOutcome.reason+' · '+number(p.lastOutcome.netBps/100)+'%'));
  for(const [k,label] of [['0_BRACKET','Фиксированный'],['0_REVERSAL','Разворот'],['0_PROTECT_1R','Защита 1R']]){const a=stats.arms?.[k];if(a?.entered)details.append(node('small',label+': '+number(a.meanNetBps/100)+'% · n='+a.entered))}
