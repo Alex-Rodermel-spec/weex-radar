@@ -24,6 +24,6 @@ test('RADAR candidates above chart, auto scan opt-in every minute with freshness
  assert.doesNotMatch(html,/overviewAt=0;overviewData.clear\(\)/);
 });
 
-test('observation is first and open above persistent scenario',()=>{assert.match(html,/<aside class="stack right"><details open class="panel decision-panel"/);assert.ok(html.indexOf('id="decisionTitle"')<html.indexOf('id="dynamicPlanPanel"'));});
+test('one compact decision card, observation first, research plan before diagnostics',()=>{assert.match(html,/<aside class="stack right"><section class="panel decision-panel compact-brain"/);assert.ok(html.indexOf('id="decisionTitle"')<html.indexOf('id="dynamicPlanPanel"'));assert.ok(html.indexOf('id="dynamicPlanPanel"')<html.indexOf('id="decisionEntry"'));assert.match(html,/renderDynamicPlan\(root,planData,Date.now\(\),\{compact:true\}\)/);assert.doesNotMatch(html,/id="radarFeed"/);assert.match(html,/<details class="panel"><summary>FORECAST/);assert.match(html,/<details class="panel"><summary>PRESSURE/);});
 
 test('top strip uses actual RADAR candidate list without WATCH rank',()=>{assert.match(html,/RADAR · КАНДИДАТЫ/);assert.match(html,/const active=radarCandidates\(rows,now\)/);assert.match(html,/addPick\(top,x.symbol,x.label,x.side\)/);assert.doesNotMatch(html,/rankWatches\(rows,now\)/);});
