@@ -33,3 +33,6 @@ export function overviewDue(now,lastAttempt){
 export function freshWeexRow(x,now){
  return x?.status==='ok'&&x.exchange==='WEEX'&&Number.isSafeInteger(now)&&Number.isSafeInteger(x.candleCloseTime)&&x.candleCloseTime<=now&&now-x.candleCloseTime<=360000;
 }
+
+// Candidate strip mirrors only current RADAR candidates, not technical WATCH votes.
+export function radarCandidates(rows,now){return rows.map(x=>({symbol:x.symbol,...marketWatch(x,now)})).filter(x=>x.kind==='RADAR');}

@@ -12,7 +12,7 @@ test('desktop module parses and all literal DOM IDs exist',()=>{
  assert.equal(new Set(ids).size,ids.length);
  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),m[1]);
 });
-test('top watches above chart, auto scan opt-in every minute with freshness and concurrency guards',()=>{
+test('RADAR candidates above chart, auto scan opt-in every minute with freshness and concurrency guards',()=>{
  assert.ok(html.indexOf('id="topWatches"')<html.indexOf('id="chart"'));
  assert.match(html,/<input type="checkbox" id="autoMarket">/);
  assert.match(html,/OVERVIEW_MANUAL_MS=60000/);
@@ -23,3 +23,7 @@ test('top watches above chart, auto scan opt-in every minute with freshness and 
  assert.match(html,/if\(overviewBusy\|\|\(automatic===true\?!overviewDue\(Date.now\(\),overviewLast\):Date.now\(\)-overviewLast<OVERVIEW_MANUAL_MS\)/);
  assert.doesNotMatch(html,/overviewAt=0;overviewData.clear\(\)/);
 });
+
+test('observation is first and open above persistent scenario',()=>{assert.match(html,/<aside class="stack right"><details open class="panel decision-panel"/);assert.ok(html.indexOf('id="decisionTitle"')<html.indexOf('id="dynamicPlanPanel"'));});
+
+test('top strip uses actual RADAR candidate list without WATCH rank',()=>{assert.match(html,/RADAR · КАНДИДАТЫ/);assert.match(html,/const active=radarCandidates\(rows,now\)/);assert.match(html,/addPick\(top,x.symbol,x.label,x.side\)/);assert.doesNotMatch(html,/rankWatches\(rows,now\)/);});
