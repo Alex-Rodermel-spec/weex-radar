@@ -240,6 +240,10 @@ async function scanAll(includeSharedFive=false){
 }
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ if(req.query?.mode==='master-scoreboard'){
+  const {handleMasterScoreboard}=await import('../lib/master-scoreboard.mjs');
+  return handleMasterScoreboard(req,res);
+ }
  if(req.query?.mode==='scenario-status'){
   const {handleScenarioStatus}=await import('../lib/scenario-status.mjs');
   return handleScenarioStatus(req,res);

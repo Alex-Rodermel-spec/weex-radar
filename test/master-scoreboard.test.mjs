@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {masterScoreboard} from '../lib/master-scoreboard.mjs';
+test('includes partial current UTC day and preserves zero entries as unknown trade return',()=>{
+ const t=1800000000000,k=new Date(t).toISOString().slice(0,10),b={slot:t,completedAt:t+1000,rows:[],missing:[],masterQuality:{policy:'master-quality-v1',slot:t,epoch:t,daily:{[k]:{CRYPTO:{anchors:4,missing:1,arms:{BASELINE:{entered:4,positive:1,sum:-40,stress:-80,paired:0,symbols:['BTCUSDT']},RETEST:{entered:1,positive:1,sum:20,stress:10,paired:60,symbols:['BTCUSDT']}}}}},pending:[]}};
+ const s=masterScoreboard(b,t+2000);assert.equal(s.all.BASELINE.anchors,4);assert.equal(s.all.BASELINE.meanNetBps,-10);assert.equal(s.all.BASELINE.coverage,.8);assert.equal(s.all.RETEST.meanNetBps,20);assert.equal(s.all.RETEST.netPerAnchorBps,5);assert.equal(s.all.RETEST.meanPairedBps,15);assert.equal(s.all.MASTER.meanNetBps,null);assert.equal(s.readyForLivePromotion,false);assert.equal(masterScoreboard(b,t+240000),null);
+});
