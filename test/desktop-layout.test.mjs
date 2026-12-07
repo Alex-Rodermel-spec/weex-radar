@@ -23,3 +23,5 @@ test('top watches above chart, auto scan opt-in every minute with freshness and 
  assert.match(html,/if\(overviewBusy\|\|\(automatic===true\?!overviewDue\(Date.now\(\),overviewLast\):Date.now\(\)-overviewLast<OVERVIEW_MANUAL_MS\)/);
  assert.doesNotMatch(html,/overviewAt=0;overviewData.clear\(\)/);
 });
+
+test('observation is first and open above persistent scenario',()=>{assert.match(html,/<aside class="stack right"><details open class="panel decision-panel"/);assert.ok(html.indexOf('id="decisionTitle"')<html.indexOf('id="dynamicPlanPanel"'));});
