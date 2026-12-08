@@ -9,7 +9,7 @@ import {isolatedE2E,TEST_RUN} from '../lib/bingx-e2e-preview.mjs';
 import {assessNetCosts} from '../lib/net-costs.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {phoneGate} from '../lib/directional-notification-policy.mjs';
-import {cycle,cycleDecision,cycleStatus} from '../lib/bingx-cycle-preview.mjs';
+import {cycle,cycleDecision,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -22,13 +22,16 @@ async function get(path,params={},fetchImpl=fetch){
  const url=new URL('/openApi/swap/'+path,HOST);
  for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
  for(let attempt=0;attempt<2;attempt++){
-  const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
-  if(r.status===429&&attempt===0){await sleep(700);continue;}
-  if(!r.ok)throw Error('HTTP_'+r.status);
-  const v=await r.json();
-  if(v?.code===100410&&attempt===0){await sleep(700);continue;}
-  if(v?.code!==0||v.data==null)throw Error('BINGX_'+String(v?.code??'BAD_RESPONSE'));
-  return v.data;
+  let reason;
+  try{
+   const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
+   if(!r.ok)reason='HTTP_'+r.status;
+   else{const v=await r.json();if(v?.code===0&&v.data!=null)return v.data;reason='BINGX_'+String(v?.code??'BAD_RESPONSE');}
+  }catch(e){reason=e?.name==='TimeoutError'||e?.name==='AbortError'?'BINGX_TIMEOUT':'BINGX_NETWORK_OR_PARSE';}
+  const retry=/^(BINGX_100410|BINGX_TIMEOUT|BINGX_NETWORK_OR_PARSE|HTTP_429|HTTP_5\\d\\d)$/.test(reason);
+  console.warn('BINGX_FETCH '+JSON.stringify({path,symbol:params.symbol??null,interval:params.interval??null,reason,attempt:attempt+1,retry:retry&&attempt===0}));
+  if(!retry||attempt===1)throw Error(reason);
+  await sleep(900);
  }
  throw Error('BINGX_RETRY_EXHAUSTED');
 }
@@ -157,12 +160,12 @@ export function bingxTimer(data,at,now){
 }
 const UNIVERSE=MEMORY_SYMBOLS.filter(s=>memoryGroup(s)==='CRYPTO'||s==='XAUTUSDT');
 const SHARD_SIZE=3;
-async function scanShard(shard){
+async function scanShard(shard,{journalRead=true}={}){
  if(!Number.isInteger(shard)||shard<0||shard>=Math.ceil(UNIVERSE.length/SHARD_SIZE))throw Error('INVALID_SHARD');
  const startedAt=Date.now(),rows=[];
  for(const symbol of UNIVERSE.slice(shard*SHARD_SIZE,(shard+1)*SHARD_SIZE)){
   if(Date.now()-startedAt>22000){rows.push({symbol,status:'UNAVAILABLE',error:'SHARD_BUDGET'});continue;}
-  try{const b=await brain(toBingX(symbol),symbol,Date.now()-1000);const preview=cycleDecision(b,symbol);const journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);rows.push({symbol,status:'OK',...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});}
+  try{const b=await brainRetry(toBingX(symbol),symbol);const preview=cycleDecision(b,symbol);const journal=journalRead?await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null):null;rows.push({symbol,status:'OK',...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});}
   catch(e){rows.push({symbol,status:'UNAVAILABLE',error:String(e.message).slice(0,100)});}
  }
  return {startedAt,finishedAt:Date.now(),shard,shards:Math.ceil(UNIVERSE.length/SHARD_SIZE),maxConcurrentSymbols:1,rows,covered:rows.filter(x=>x.status==='OK').length,notTrade:true,readyForPromotion:false};
@@ -211,7 +214,7 @@ async function brain(s,symbol,at){
  const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at);
  const book=await get('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
  const now=Date.now(),one=toModel(tailAt(data['1m'].bars,1,at),1),five=toModel(tailAt(data['5m'].bars,5,at),5),fifteen=toModel(tailAt(data['15m'].bars,15,at),15);
- if(one.length<65||five.length<101||fifteen.length<60||now-one.at(-1).closeTime>90000||Math.floor((now-1000)/M)*M!==one.at(-1).closeTime)throw Error('INCOMPLETE_OR_STALE_CLOSED_CONTEXT');
+ if(one.length<65||five.length<101||fifteen.length<60||now-one.at(-1).closeTime>90000||Math.floor(at/M)*M!==one.at(-1).closeTime)throw Error('INCOMPLETE_OR_STALE_CLOSED_CONTEXT');
  for(const a of [five,fifteen]){
   const close=one.find(x=>x.closeTime===a.at(-1).closeTime);
   if(!close||Math.abs(close.close-a.at(-1).close)>Math.max(1e-10,close.close*1e-7))throw Error('TIMEFRAME_MISMATCH');
@@ -229,6 +232,12 @@ async function brain(s,symbol,at){
  timer:bingxTimer(data,at,now),flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
 }
 
+async function brainRetry(s,symbol){
+ for(let attempt=0;attempt<2;attempt++){
+  try{return await brain(s,symbol,Date.now()-1000);}
+  catch(e){const reason=String(e.message).slice(0,100);console.warn('BINGX_BRAIN '+JSON.stringify({symbol,reason,attempt:attempt+1}));if(attempt||!['INCOMPLETE_OR_STALE_CLOSED_CONTEXT','TIMEFRAME_MISMATCH'].includes(reason))throw e;await sleep(1200);}
+ }
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
@@ -236,17 +245,21 @@ export default async function handler(req,res){
   if(req.method!=='POST')return res.status(405).json({error:'POST only'});
   const shard=Number(req.query?.shard??'0');
   if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
-  const result=await cycle({authorization:req.headers?.authorization,calculate:async()=>(await scanShard(shard)).rows});
-  return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:200).json(result);
+  const scheduledAt=req.query?.slot===undefined?null:Number(req.query.slot);
+  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,calculate:async()=>(await scanShard(shard,{journalRead:false})).rows});
+  console.info('BINGX_CYCLE '+JSON.stringify({state:result.state,scheduledAt,shard,source:result.source,manifestVerified:result.manifestVerified,covered:result.results?.filter(x=>x.journalVerified).length}));
+  return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:result.state==='INVALID_SCHEDULE_SLOT'?400:result.state==='MANIFEST_FAILED'?503:200).json(result);
+  }catch(e){console.warn('BINGX_CYCLE_ERROR '+String(e.message).slice(0,80));return res.status(503).json({state:'CYCLE_ERROR'});}
  }
  if(mode==='e2e-phone'){
   if(req.method!=='POST')return res.status(405).json({error:'POST only'});
-  const x=await isolatedE2E({kind:'phone',authorization:req.headers?.authorization,calculate:()=>brain('BTC-USDT','BTCUSDT',Date.now()-1000)});
+  const x=await isolatedE2E({kind:'phone',authorization:req.headers?.authorization,calculate:()=>brainRetry('BTC-USDT','BTCUSDT')});
   return res.status(x.state==='BLOCKED_AUTH'?401:x.state==='RELAY_ACCEPTED'&&x.receiptVerified?200:503).json(x);
  }
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
+  if(mode==='journal-latest')return res.status(200).json({...base,...await cycleLatest()});
   if(mode==='inventory'){
    const raw=await get('v2/quote/contracts');if(!Array.isArray(raw)||!raw.length)throw Error('EMPTY_CONTRACTS');
    const map=new Map(raw.map(x=>[x.symbol,x]));
@@ -258,7 +271,7 @@ export default async function handler(req,res){
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
   if(mode==='brain'){
-   const b=await brain(s,symbol,Date.now()-1000);
+   const b=await brainRetry(s,symbol);
    const preview=cycleDecision(b,symbol),journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);
    return res.status(200).json({...base,symbol,bingxSymbol:s,...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});
   }
@@ -276,5 +289,5 @@ export default async function handler(req,res){
    return res.status(200).json({...base,symbol,bingxSymbol:s,observedAt:Date.now(),depth,trades});
   }
   return res.status(400).json({...base,error:'Unsupported mode'});
- }catch(e){return res.status(503).json({...base,error:String(e.message).slice(0,100)});}
+ }catch(e){const reason=String(e.message).replace(/https?:\\/\\/\\S+/g,'[redacted]').slice(0,100);console.warn('BINGX_API '+JSON.stringify({mode,symbol:symbol??null,reason}));return res.status(503).json({...base,error:reason});}
 }
