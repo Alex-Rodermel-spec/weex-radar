@@ -246,7 +246,7 @@ export default async function handler(req,res){
   const shard=Number(req.query?.shard??'0');
   if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
   const scheduledAt=req.query?.slot===undefined?null:Number(req.query.slot);
-  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,calculate:async()=>(await scanShard(shard,{journalRead:false})).rows});
+  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,verifyBeforePush:s=>brainRetry(toBingX(s),s),calculate:async()=>(await scanShard(shard,{journalRead:false})).rows});
   console.info('BINGX_CYCLE '+JSON.stringify({state:result.state,scheduledAt,shard,source:result.source,manifestVerified:result.manifestVerified,covered:result.results?.filter(x=>x.journalVerified).length}));
   return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:result.state==='INVALID_SCHEDULE_SLOT'?400:result.state==='MANIFEST_FAILED'?503:200).json(result);
   }catch(e){console.warn('BINGX_CYCLE_ERROR '+String(e.message).slice(0,80));return res.status(503).json({state:'CYCLE_ERROR'});}
