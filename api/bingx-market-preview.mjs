@@ -286,6 +286,18 @@ export default async function handler(req,res){
   if(mode==='journal-latest')return res.status(200).json({...base,...await cycleLatest()});
   if(mode==='tradfi-catalog')return res.status(200).json({...base,...await tradfiCatalog()});
   if(mode==='tradfi-candles')return res.status(200).json({...base,...await tradfiCandles(symbol)});
+  if(mode==='tradfi-scan'){
+   const shard=Number(req.query?.shard);
+   if(!Number.isInteger(shard)||shard<0||shard>=5)return res.status(400).json({...base,error:'Invalid TradFi shard'});
+   const rows=[];
+   for(const [key,ticker] of Object.entries(TRADFI_EXACT).slice(shard*3,shard*3+3)){
+    try{
+     const evidence=await tradfiCandles(ticker);
+     rows.push({key,...evidence,status:evidence.eligibleForReadOnlyPreview?'OBSERVATION':'UNAVAILABLE',direction:null,signalPermission:false});
+    }catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
+   }
+   return res.status(200).json({...base,shard,shards:5,rows,scope:'TRADFI_CLOSED_5M_OBSERVATION_ONLY',marketPush:false,ordersSent:0});
+  }
   if(mode==='inventory'){
    const raw=await get('v2/quote/contracts');if(!Array.isArray(raw)||!raw.length)throw Error('EMPTY_CONTRACTS');
    const map=new Map(raw.map(x=>[x.symbol,x]));
