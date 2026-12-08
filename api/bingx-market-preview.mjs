@@ -239,7 +239,8 @@ async function brainRetry(s,symbol){
  }
 }
 
-const TRADFI_MATCH=Object.freeze({XAU:/(XAU|GOLD)/i,XAG:/(XAG|SILVER)/i,AUD:/AUDUSD/i,JPY:/USDJPY/i,GBP:/GBPUSD/i,CHF:/USDCHF/i,EUR:/EURUSD/i,GOOGL:/GOOGL|ALPHABET/i,MRNA:/MRNA|MODERNA/i,NVDA:/NVDA|NVIDIA/i,AMD:/AMD|ADVANCED MICRO/i,MSFT:/MSFT|MICROSOFT/i,CSCO:/CSCO|CISCO/i,KO:/(?:^|SK|STOCK)KO(?:[0-9]|USD|-|$)|COCA.COLA/i});
+const TRADFI_EXACT=Object.freeze({"XAU":"NCCOGOLD2USD-USDT","XAG":"NCCOXAG2USD-USDT","AUD":"NCFXAUD2USD-USDT","JPY":"NCFXUSD2JPY-USDT","GBP":"NCFXGBP2USD-USDT","CHF":"NCFXUSD2CHF-USDT","EUR":"NCFXEUR2USD-USDT","GOOGL":"NCSKGOOGL2USD-USDT","MRNA":"NCSKMRNA2USD-USDT","NVDA":"NCSKNVDA2USD-USDT","AMD":"NCSKAMD2USD-USDT","MSFT":"NCSKMSFT2USD-USDT","CSCO":"NCSKCISCO2USD-USDT"});
+const TRADFI_MATCH=Object.freeze({XAU:/(XAU|GOLD)/i,XAG:/(XAG|SILVER)/i,AUD:/AUDUSD/i,JPY:/USDJPY/i,GBP:/GBPUSD/i,CHF:/USDCHF/i,EUR:/EURUSD/i,GOOGL:/GOOGL|ALPHABET/i,MRNA:/MRNA|MODERNA/i,NVDA:/NVDA|NVIDIA/i,AMD:/AMD|ADVANCED MICRO/i,MSFT:/MSFT|MICROSOFT/i,CSCO:/CSCO|CISCO/i,KO:/(?:^|SK|STOCK)KO(?:[0-9]|USD|-|$)|COCA.?COLA|COCACOLA|NCSKCOCA|NCSKKO|COKE/i});
 const metadata=x=>[x.symbol,x.displayName,x.name,x.assetName,x.contractType,x.currency,x.underlyingAsset,x.baseAsset].filter(v=>typeof v==='string').join(' ');
 async function tradfiCatalog(){
  const contracts=await get('v2/quote/contracts');
@@ -248,17 +249,17 @@ async function tradfiCatalog(){
  const sm=new Map(schedule.map(x=>[x.symbol,x])),cm=new Map(contracts.map(x=>[x.symbol,x]));
  const union=[...new Set([...sm.keys(),...contracts.filter(x=>/noncrypto|stock|forex|commodity/i.test(metadata(x))).map(x=>x.symbol)])];
  const now=Date.now();
- return {observedAt:now,contractCount:contracts.length,scheduleCount:schedule.length,markets:Object.fromEntries(Object.entries(TRADFI_MATCH).map(([k,rx])=>[k,union.filter(s=>rx.test(metadata(cm.get(s)??{symbol:s}))&&!/XAUT|PAXG/i.test(s)).map(s=>{const c=cm.get(s),q=sm.get(s);return {symbol:s,metadata:c?metadata(c):null,contractType:q?.contractType??c?.contractType??null,status:c?.status??null,marketStatus:q?.marketStatus??null,session:q?.sessions?.find(z=>z.startTime<=now&&now<z.endTime)?.type??null,takerFee:c?.takerFeeRate??null};})]))};
+ return {observedAt:now,contractCount:contracts.length,scheduleCount:schedule.length,markets:Object.fromEntries(Object.entries(TRADFI_MATCH).map(([k,rx])=>[k,union.filter(s=>(rx.test(metadata(cm.get(s)??{symbol:s}))||TRADFI_EXACT[k]===s)&&!/XAUT|PAXG/i.test(s)).map(s=>{const c=cm.get(s),q=sm.get(s);return {symbol:s,metadata:c?metadata(c):null,contractType:q?.contractType??c?.contractType??null,status:c?.status??null,marketStatus:q?.marketStatus??null,session:q?.sessions?.find(z=>z.startTime<=now&&now<z.endTime)?.type??null,takerFee:c?.takerFeeRate??null};})]))};
 }
 async function tradfiCandles(s){
- if(typeof s!=='string'||!/^[A-Z0-9]+-[A-Z]+$/.test(s)||s.length>30||!Object.values(TRADFI_MATCH).some(rx=>rx.test(s))||/XAUT|PAXG/.test(s))throw Error('INVALID_TRADFI_SYMBOL');
+ if(typeof s!=='string'||!/^[A-Z0-9]+-[A-Z]+$/.test(s)||s.length>30||!(Object.values(TRADFI_EXACT).includes(s)||/^(NCSK(?:KO|COCA|COKE)[A-Z0-9]*-USDT)$/.test(s))||/XAUT|PAXG/.test(s))throw Error('INVALID_TRADFI_SYMBOL');
  const schedule=await get('v1/quote/tradingSchedule',{symbol:s});
  const q=Array.isArray(schedule)?schedule.find(x=>x.symbol===s):null;
  if(!q)throw Error('NO_TRADFI_SCHEDULE');
  const raw=await get('v3/quote/klines',{symbol:s,interval:'5m',limit:125});
  const now=Date.now(),a=normalizeCandles(raw,'5m',now),last=a.bars.at(-1),slot=Math.floor(now/300000)*300000;
  const session=q.sessions?.find(x=>x.startTime<=now&&now<x.endTime)?.type??null;
- return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview:a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2,notTrade:true};
+ return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview:a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2&&a.bars.at(-2).t+300000===last.t,notTrade:true};
 }
 
 export default async function handler(req,res){
