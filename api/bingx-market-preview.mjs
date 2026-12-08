@@ -162,7 +162,7 @@ async function scanShard(shard){
  const startedAt=Date.now(),rows=[];
  for(const symbol of UNIVERSE.slice(shard*SHARD_SIZE,(shard+1)*SHARD_SIZE)){
   if(Date.now()-startedAt>22000){rows.push({symbol,status:'UNAVAILABLE',error:'SHARD_BUDGET'});continue;}
-  try{const b=await brain(toBingX(symbol),symbol,Date.now()-1000);rows.push({symbol,status:'OK',...b});}
+  try{const b=await brain(toBingX(symbol),symbol,Date.now()-1000);const preview=cycleDecision(b,symbol);const journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);rows.push({symbol,status:'OK',...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});}
   catch(e){rows.push({symbol,status:'UNAVAILABLE',error:String(e.message).slice(0,100)});}
  }
  return {startedAt,finishedAt:Date.now(),shard,shards:Math.ceil(UNIVERSE.length/SHARD_SIZE),maxConcurrentSymbols:1,rows,covered:rows.filter(x=>x.status==='OK').length,notTrade:true,readyForPromotion:false};
@@ -222,7 +222,7 @@ async function brain(s,symbol,at){
  const e=evaluateMarketEntry(symbol,one,five,fifteen,now);
  return {policy:'bingx-existing-brain-preview-v1',observedAt:now,closedAt:one.at(-1).closeTime,quoteFresh:mid!==null,book,
  evidence:{source:'BingX public swap v3/quote/klines',oneCount:one.length,fiveCount:five.length,fifteenCount:fifteen.length,five:{...five.at(-1),takerBuyVolume:null},sameExchangeTimeframeCloseMatched:true,closedOnly:true},
- confirmation:confirmAnalysis(symbol,a,mid===null?null:book,now),observationDirection:a.direction??(f.combinedDirection==='LONG'||f.combinedDirection==='SHORT'?f.combinedDirection:null),
+ confirmation:confirmAnalysis(symbol,a,mid===null?null:book,now),observationDirection:a.direction??(f.combinedDirection==='LONG_BIAS'?'LONG':f.combinedDirection==='SHORT_BIAS'?'SHORT':null),
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
