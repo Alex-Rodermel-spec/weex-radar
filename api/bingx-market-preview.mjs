@@ -28,7 +28,7 @@ async function get(path,params={},fetchImpl=fetch){
    if(!r.ok)reason='HTTP_'+r.status;
    else{const v=await r.json();if(v?.code===0&&v.data!=null)return v.data;reason='BINGX_'+String(v?.code??'BAD_RESPONSE');}
   }catch(e){reason=e?.name==='TimeoutError'||e?.name==='AbortError'?'BINGX_TIMEOUT':'BINGX_NETWORK_OR_PARSE';}
-  const retry=/^(BINGX_100410|BINGX_TIMEOUT|BINGX_NETWORK_OR_PARSE|HTTP_429|HTTP_5\\d\\d)$/.test(reason);
+  const retry=/^(BINGX_100410|BINGX_TIMEOUT|BINGX_NETWORK_OR_PARSE|HTTP_429|HTTP_5[0-9][0-9])$/.test(reason);
   console.warn('BINGX_FETCH '+JSON.stringify({path,symbol:params.symbol??null,interval:params.interval??null,reason,attempt:attempt+1,retry:retry&&attempt===0}));
   if(!retry||attempt===1)throw Error(reason);
   await sleep(900);
