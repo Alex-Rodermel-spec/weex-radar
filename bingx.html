@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BingX Radar — preview</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#19222d;--text:#e9eef4;--muted:#a9b8c7;--line:#354351;--green:#62d5a5;--red:#ff9292}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}main{max-width:1260px;margin:auto;padding:20px}h1{font-size:clamp(23px,4vw,34px);margin:0}h2{font-size:19px;margin:0 0 12px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:16px 0}.notice{border-left:3px solid #e8b96d;padding-left:12px}.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}button,input{font:inherit;border:1px solid #53697c;background:#202e3d;color:var(--text);border-radius:6px;padding:10px}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}input{max-width:100%}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}td.long{color:var(--green)}td.short{color:var(--red)}td small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}a{color:#8fcbff}#countdown{font-variant-numeric:tabular-nums;font-weight:bold}#coverage{font-weight:bold}details summary{cursor:pointer}
+</style></head>
+<body><main><div class="flex"><div><h1>BINGX RADAR · 5m</h1><div class="muted">Preview #301 · публичные данные BingX · без ордеров</div></div><button id="refresh">Обновить</button></div>
+<p class="notice">Наблюдение не означает вход. «Вход подтверждён 5m» означает прохождение действующих фильтров RADAR и расчётных расходов в preview, но НЕ полную проверку MEGA / FOLLOWER / NEWS. Рыночные пуши пока заблокированы. WEEX не отключён.</p>
+<section class="panel"><div class="flex"><span>Следующая проверка: <span id="countdown">—</span></span><span id="coverage">Нет данных</span><span id="updated" class="muted">—</span></div><p id="state" role="status" class="muted">Загрузка…</p><div class="tablewrap"><table><thead><tr><th>Монета</th><th>Направление</th><th>Статус</th><th>Закрытие 5m (Berlin)</th><th>Цена закрытия</th><th>Фильтр</th><th>ID решения</th><th>Журнал</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel"><h2>Проверка телефона и журнала</h2><p class="muted">Только выделенный тестовый канал. Для защищённого POST нужен BINGX_PHONE_TEST_TOKEN из настроек preview Vercel. Не вводи ключ BingX. Токен не сохраняется в браузере или URL. Рыночные уведомления этот экран не включает.</p><input id="token" type="password" autocomplete="off" placeholder="Токен теста Vercel" aria-label="Токен теста Vercel"> <button id="phone">Отправить TEST ONLY</button> <button id="journal">Проверить и записать 17 рынков</button><pre id="result" aria-live="polite">Не запущено</pre><p class="muted">Сверяй ID тестового запуска с сообщением в ntfy. Доставка рыночного сигнала не проверена.</p></section>
+<section class="panel"><h2>Исследование настроек 5m</h2><p>Базовые настройки не изменены. Кандидат — только без фильтра длинного фитиля. <a href="/api/bingx-market-preview?mode=settings-ab&amp;symbol=BTCUSDT">Последний расчёт BTC (JSON)</a>. Вход и расходы модельные.</p></section>
+<p class="muted">Страница проверяет рынок, пока открыта. Это не круглосуточный серверный cron. При отсутствии свежих данных никакой старый сигнал не отображается как новый.</p></main>
+<script type="module">
+const api='/api/bingx-market-preview', el=id=>document.getElementById(id);
+const symbols='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
+const latest=new Map();let busy=false,next=Date.now(),lastUpdated=0;
+const time=t=>Number.isFinite(t)?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(t):'—';
+const txt=(tr,v,cls)=>{let td=document.createElement('td');td.textContent=v??'—';if(cls)td.className=cls;tr.append(td);return td;};
+function render(){
+ const body=el('rows');body.replaceChildren();let ok=0;
+ for(const s of symbols){
+  const r=latest.get(s),d=r?.display,tr=document.createElement('tr');txt(tr,s);
+  const fresh=r?.status==='OK'&&d&&Date.now()-r.observedAt<120000&&Date.now()-d.candleCloseTime<302000;
+  if(fresh)ok++;
+  const active=fresh&&d.status==='CONFIRMED'&&d.expiresAt>Date.now(),direction=fresh?d.direction:null;
+  txt(tr,direction??'—',direction==='LONG'?'long':direction==='SHORT'?'short':'');
+  txt(tr,fresh?(active?'Вход подтверждён 5m · preview':'Наблюдение'):(r?'Нет свежих данных':'Загрузка'));
+  txt(tr,time(d?.candleCloseTime));txt(tr,fresh?String(d.price):'—');txt(tr,fresh?d.gate:r?.error??'—');
+  txt(tr,fresh?d.id:'—');txt(tr,fresh?(d.journalVerified?'Записан':'Расчёт · не записан'):'—');body.append(tr);
+ }
+ el('coverage').textContent=ok+' / 17 свежих';el('updated').textContent=lastUpdated?'Цикл завершён '+time(lastUpdated):'—';
+}
+async function request(query,options={}){
+ const r=await fetch(api+query,{cache:'no-store',...options});const b=await r.json();if(!r.ok)throw Error(b.state??b.error??'HTTP '+r.status);return b;
+}
+async function refresh(){
+ if(busy)return;busy=true;el('refresh').disabled=true;el('state').textContent='Проверяю BingX, группы последовательно…';
+ let errors=0;
+ for(let i=0;i<6;i++)try{
+  const p=await request('?mode=scan&shard='+i);for(const r of p.rows)latest.set(r.symbol,r);errors+=p.rows.filter(r=>r.status!=='OK').length;render();
+ }catch(e){errors++;for(const s of symbols.slice(i*3,i*3+3))latest.set(s,{status:'UNAVAILABLE',error:String(e.message)});render();}
+ lastUpdated=Date.now();next=Math.floor(lastUpdated/60000)*60000+62000;busy=false;el('refresh').disabled=false;
+ el('state').textContent=errors?'Часть запросов недоступна: '+errors+'; старые значения не считаются свежими.':'Цикл API завершён. Это не обещание входа.';render();
+}
+el('refresh').onclick=refresh;
+setInterval(()=>{const sec=Math.max(0,Math.ceil((next-Date.now())/1000));el('countdown').textContent=busy?'проверяется':Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');if(!busy&&sec===0&&!document.hidden)refresh();render();},1000);
+function auth(){const token=el('token').value;if(token.length<32)throw Error('Нужен токен preview (не ключ BingX)');return {method:'POST',headers:{Authorization:'Bearer '+token}};}
+async function run(kind){
+ const output=el('result');el('phone').disabled=el('journal').disabled=true;
+ try{const options=auth();output.textContent='Запрос выполняется…';
+ if(kind==='phone'){const b=await request('?mode=e2e-phone',options);output.textContent=JSON.stringify({runId:b.runId,state:b.state,ntfyId:b.ntfyId,relayAccepted:b.relayAccepted,journalVerified:b.journalVerified,phoneVerified:false},null,2);}
+ else{const all=[];for(let i=0;i<6;i++){const b=await request('?mode=cycle&shard='+i,options);all.push(...b.results);}output.textContent=JSON.stringify({journaled:all.filter(x=>x.journalVerified).length,marketDelivery:false,rows:all.map(x=>({symbol:x.symbol,status:x.status,id:x.id,journalVerified:x.journalVerified}))},null,2);}
+ }catch(e){output.textContent='Не выполнено: '+String(e.message);}
+ finally{el('token').value='';el('phone').disabled=el('journal').disabled=false;if(kind==='journal')refresh();}
+}
+el('phone').onclick=()=>run('phone');el('journal').onclick=()=>run('journal');
+render();refresh();
+</script></body></html>
