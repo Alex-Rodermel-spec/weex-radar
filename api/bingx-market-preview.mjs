@@ -83,9 +83,9 @@ export function pricePivots(bars,n,at,right=2){
   if(a.every((b,j)=>j===2||b.l>x.l))p.push({kind:'L',t:x.t,price:x.l,confirmedAt:known});
  }return p;
 }
-export function priceContext(bars,n,at){
+export function priceContext(bars,n,at,right=2){
  const h=tailAt(bars,n,at).slice(-100);if(h.length<12)return null;
- const p=pricePivots(h,n,at),high=p.filter(x=>x.kind==='H').slice(-2),low=p.filter(x=>x.kind==='L').slice(-2);
+ const p=pricePivots(h,n,at,right),high=p.filter(x=>x.kind==='H').slice(-2),low=p.filter(x=>x.kind==='L').slice(-2);
  if(high.length!==2||low.length!==2)return null;
  const d=high[1].price>high[0].price&&low[1].price>low[0].price?1:high[1].price<high[0].price&&low[1].price<low[0].price?-1:0;
  if(!d)return null;
@@ -103,7 +103,7 @@ export function priceChoch(bars,n,at,d,right=1){
  if(d*(h[1].price-h[0].price)>=0||d*(l[1].price-l[0].price)>=0)return {reason:'NO_OPPOSITE_STRUCTURE',hit:null};
  const pivot=(d===1?h:l)[1],last=a.at(-1),prev=a.at(-2);
  if(d*(last.c-pivot.price)<=0||d*(prev.c-pivot.price)>0)return {reason:'NO_FRESH_CROSS',hit:null};
- return {reason:'BREAK_OBSERVED',hit:{at,level:pivot.price,pivotKnownAt:pivot.confirmedAt,pressure:null}};
+ return {reason:'BREAK_OBSERVED',hit:{at,level:pivot.price,pivotTime:pivot.t,pivotKnownAt:pivot.confirmedAt,pressure:null}};
 }
 export function pairedFibReplay(data,at){
  const one=data['1m'].bars,five=data['5m'].bars,h=data['1h'].bars,four=data['4h'].bars;
@@ -340,6 +340,7 @@ export default async function handler(req,res){
   if(mode==='scan'){const shard=Number(req.query?.shard??'0');return res.status(200).json({...base,...await scanShard(shard)});}
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
+  if(mode==='quality-seven'){const {runQualitySeven}=await import('../lib/bingx-quality-seven.mjs');return res.status(200).json(await runQualitySeven({symbol,s,get,normalizeCandles,toModel,tailAt,priceContext,priceChoch,stepFibZones,radar,confirmAnalysis}));}
   if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
   if(mode==='brain'){
    const b=await brainRetry(s,symbol);
