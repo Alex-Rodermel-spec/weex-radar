@@ -187,8 +187,13 @@ async function brain(s,symbol,at){
 
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
- if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
+ if(mode==='e2e-phone'){
+  if(req.method!=='POST')return res.status(405).json({error:'POST only'});
+  const x=await isolatedE2E({kind:'phone',authorization:req.headers?.authorization,calculate:()=>brain('BTC-USDT','BTCUSDT',Date.now()-1000)});
+  return res.status(x.state==='BLOCKED_AUTH'?401:x.state==='RELAY_ACCEPTED'&&x.receiptVerified?200:503).json(x);
+ }
+ if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
   if(mode==='inventory'){
