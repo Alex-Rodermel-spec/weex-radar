@@ -45,3 +45,10 @@ test('independent audit detects large moves without a zone, without inventing en
  assert.equal(d.moveAudit.largeMoves,1);assert.equal(d.moveAudit.withoutMatchingObservation,1);
  assert.equal(d.moveAudit.causes.NO_FRESH_FIB_TOUCH,15);
 });
+
+test('valid slow context is reused and failed context has bounded retries',()=>{
+ const cache={BTCUSDT:{checkedAt:T,day:{asOf:T,direction:1},week:{asOf:T,direction:1}}};
+ assert.equal(nextLongContextSymbol(cache,[row(T)],T+60*M),null);
+ assert.equal(nextLongContextSymbol({BTCUSDT:{checkedAt:T,day:null,week:null}},[row(T)],T+59*M),null);
+ assert.equal(nextLongContextSymbol({BTCUSDT:{checkedAt:T,day:null,week:null}},[row(T)],T+60*M),'BTCUSDT');
+});

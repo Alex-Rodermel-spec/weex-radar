@@ -14,11 +14,11 @@ test('explicit expiry and synchronized same-minute pressure and book',()=>{
  assert.equal(normalizeMemoryPair('ALGOUSDT',{...k,raw:candles.slice(0,-1)},b,now),null);
 });
 test('private immutable batch and disabled default; never writes orders',async()=>{
- let calls=0,writes=0;
- const fetchImpl=async url=>{calls++;return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(url.includes('klines')?candles:book)}};
+ let calls=0,writes=0;const slow=[];
+ const fetchImpl=async url=>{calls++;if(/[?&]interval=1[dw]&/.test(url))slow.push(url);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(url.includes('klines')?candles:book)}};
  const write=async(path,body,options)=>{writes++;assert.match(path,/^market-memory\/v1\//);assert.equal(options.access,'private');assert.equal(options.allowOverwrite,false);const d=JSON.parse(body);assert.equal(d.rows.length,31);assert.equal(d.ordersSent,0)};
  const off=await collectMarketMemory({env:{},clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(off.state,'DISABLED');assert.equal(calls,0);
- const on=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(on.state,'SAVED');assert.equal(on.recorded,MEMORY_SYMBOLS.length);assert.equal(on.byGroup.CRYPTO.recorded,16);assert.equal(on.byGroup.METALS.recorded,3);assert.equal(on.byGroup.FX.recorded,5);assert.equal(on.byGroup.EQUITY.recorded,7);assert.equal(calls,124);assert.equal(writes,1);
+ const on=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(on.state,'SAVED');assert.equal(on.recorded,MEMORY_SYMBOLS.length);assert.equal(on.byGroup.CRYPTO.recorded,16);assert.equal(on.byGroup.METALS.recorded,3);assert.equal(on.byGroup.FX.recorded,5);assert.equal(on.byGroup.EQUITY.recorded,7);assert.equal(calls,126);assert.equal(slow.length,2);assert.equal(new Set(slow.map(u=>new URL(u).searchParams.get('symbol'))).size,1);assert.deepEqual(slow.map(u=>new URL(u).searchParams.get('interval')).sort(),['1d','1w']);assert.equal(on.entryDiagnostics.checks,31);assert.equal(writes,1);
  const conflict=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write:async()=>{throw Error('already exists')}});assert.equal(conflict.state,'DUPLICATE_SLOT');
 });
 
