@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cycle,cycleDecision,cycleJournal,cycleStatus} from '../lib/bingx-cycle-preview.mjs';
+import {cycle,cycleDecision,cycleJournal,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
 const at=Date.parse('2026-12-08T18:50:00Z'),now=at+30000,token='t'.repeat(40);
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'research/bingx-market-adapter-20261208',BINGX_PHONE_TEST_TOKEN:token};
 const row=(gate='NOT_DIRECTIONAL',stamp=now)=>({symbol:'BTCUSDT',status:'OK',observedAt:stamp,evidence:{five:{closeTime:at,close:47549}},confirmation:{gate,direction:gate==='PHONE_LONG_SHORT'?'LONG':null},observationDirection:'SHORT'});
@@ -31,4 +31,25 @@ test('Unauthenticated cycle is blocked and authorized shadow cycle cannot publis
 });
 test('Reject open/future candle identity',()=>{
  assert.throws(()=>cycleDecision({...row(),observedAt:at-1},'BTCUSDT'),/CLOSED_CONTEXT/);
+});
+
+test('Scheduled snapshot has the exact closed candle, persisted IDs and is read without a scan',async()=>{
+ const m=memory(),x=row();
+ x.evidence={closedOnly:true,sameExchangeTimeframeCloseMatched:true,five:{time:at-300000,closeTime:at,open:47500,high:47600,low:47400,close:47549,volume:12}};
+ const args={calculate:async()=>[x],env,clock:()=>now,...m,authorization:'Bearer '+token,scheduledAt:at,shard:0};
+ const a=await cycle(args);assert.equal(a.manifestVerified,true);assert.equal(a.source,'SERVER_CRON');assert.equal(a.results[0].candle.close,47549);
+ const b=await cycle({...args,calculate:async()=>{throw Error('must not rescan')}});
+ assert.equal(b.reused,true);assert.equal(b.results[0].id,a.results[0].id);
+ const d=await cycleLatest(now,{read:m.read});assert.equal(d.latest.rows[0].id,a.results[0].id);assert.equal(d.latest.shards,1);assert.equal(d.latest.deliveryEnabled,false);
+ const e=await cycle({...args,scheduledAt:at-300000});assert.equal(e.state,'INVALID_SCHEDULE_SLOT');
+});
+test('Only acknowledged phone receipt and real confirmed live decision can trigger market relay, once',async()=>{
+ const m=memory(),topic='wr-'+'f'.repeat(32),ack='smoke-id';
+ await m.write('bingx/research/e2e/20261208-btc-phone-01/receipt.json',JSON.stringify({relayAccepted:true,configuredPhoneTopicUsed:true,ntfyId:ack}));
+ const x=row('PHONE_LONG_SHORT');x.evidence={closedOnly:true,sameExchangeTimeframeCloseMatched:true,five:{time:at-300000,closeTime:at,open:47500,high:47600,low:47400,close:47549,volume:12}};
+ let sends=0;
+ const fetchImpl=async(url,o)=>{sends++;const b=JSON.parse(o.body);assert.match(b.title,/BTCUSDT LONG/);assert.match(b.message,/MEGA\/FOLLOWER\/NEWS/);return new Response(JSON.stringify({...b,event:'message',id:'market-id',time:Math.floor(now/1000)}));};
+ const args={calculate:async()=>[x],env:{...env,BINGX_NTFY_TEST_TOPIC:topic,BINGX_SHADOW_MARKET_ENABLED:'1',BINGX_PHONE_ACK_ID:ack},clock:()=>now,...m,fetchImpl,authorization:'Bearer '+token,scheduledAt:at,shard:0};
+ const a=await cycle(args);assert.equal(a.results[0].delivery,'RELAY_ACCEPTED');assert.equal(a.results[0].ntfyId,'market-id');assert.equal(a.results[0].marketAlert,true);assert.equal(a.results[0].phoneVerified,false);
+ const b=await cycle(args);assert.equal(b.results[0].id,a.results[0].id);assert.equal(b.results[0].ntfyId,'market-id');assert.equal(sends,1);
 });
