@@ -49,7 +49,7 @@ test('Only acknowledged phone receipt and real confirmed live decision can trigg
  const x=row('PHONE_LONG_SHORT');x.evidence={closedOnly:true,sameExchangeTimeframeCloseMatched:true,five:{time:at-300000,closeTime:at,open:47500,high:47600,low:47400,close:47549,volume:12}};
  let sends=0;
  const fetchImpl=async(url,o)=>{sends++;const b=JSON.parse(o.body);assert.match(b.title,/BTCUSDT LONG/);assert.match(b.message,/MEGA\/FOLLOWER\/NEWS/);return new Response(JSON.stringify({...b,event:'message',id:'market-id',time:Math.floor(now/1000)}));};
- const args={calculate:async()=>[x],env:{...env,BINGX_NTFY_TEST_TOPIC:topic,BINGX_SHADOW_MARKET_ENABLED:'1',BINGX_PHONE_ACK_ID:ack},clock:()=>now,...m,fetchImpl,authorization:'Bearer '+token,scheduledAt:at,shard:0};
+ const args={calculate:async()=>[x],verifyBeforePush:async()=>({...x,quoteFresh:true}),env:{...env,BINGX_NTFY_TEST_TOPIC:topic,BINGX_SHADOW_MARKET_ENABLED:'1',BINGX_PHONE_ACK_ID:ack},clock:()=>now,...m,fetchImpl,authorization:'Bearer '+token,scheduledAt:at,shard:0};
  const a=await cycle(args);assert.equal(a.results[0].delivery,'RELAY_ACCEPTED');assert.equal(a.results[0].ntfyId,'market-id');assert.equal(a.results[0].marketAlert,true);assert.equal(a.results[0].phoneVerified,false);
  const b=await cycle(args);assert.equal(b.results[0].id,a.results[0].id);assert.equal(b.results[0].ntfyId,'market-id');assert.equal(sends,1);
 });
