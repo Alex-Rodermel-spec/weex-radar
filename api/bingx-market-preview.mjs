@@ -10,6 +10,7 @@ import {assessNetCosts} from '../lib/net-costs.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {phoneGate} from '../lib/directional-notification-policy.mjs';
 import {cycle,cycleDecision,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
+import {historicalTest,historyRead,tradfiSave,tradfiRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -263,12 +264,12 @@ async function tradfiCandles(s){
 }
 
 
-async function historicalCandidate(symbol,s,at){
+async function historicalCandidate(symbol,s,at,exact=null){
  if(!UNIVERSE.includes(symbol))throw Error('NOT_CORE_MARKET');
  const data=await loadBars(s,[['5m',1000],['15m',500]],at),five=data['5m'].bars,fifteen=data['15m'].bars;
  let checks=0;const reasons={},matches=[];
  for(const bar of five.slice(-600)){
-  const t=bar.t+5*M;if(t>at-30*M)continue;
+  const t=bar.t+5*M;if(t>at-30*M||(exact!==null&&t!==exact))continue;
   const f=toModel(tailAt(five,5,t).slice(-124),5),h=toModel(tailAt(fifteen,15,t).slice(-124),15);
   if(f.length<124||h.length<124)continue;
   checks++;const price=bar.c,book={bid:price*.9998,ask:price*1.0002},a=radar.getAnalysis(f,h,price,t+1000),q=confirmAnalysis(symbol,a,book,t+1000);
@@ -281,6 +282,19 @@ async function historicalCandidate(symbol,s,at){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
+ if(mode==='history-test'||mode==='tradfi-cycle'){
+  if(req.method!=='POST'||!authorizedResearch(req.headers?.authorization))return res.status(401).json({error:'UNAUTHORIZED'});
+  try{
+   if(mode==='history-test'){const r=await historicalTest({calculate:()=>historicalCandidate('ALGOUSDT','ALGO-USDT',Date.now()-1000,1796740200000)});return res.status(r.state==='RELAY_ACCEPTED'?200:503).json(r);}
+   const shard=Number(req.query?.shard),slot=Number(req.query?.slot);
+   if(!Number.isInteger(shard)||shard<0||shard>=5||!Number.isSafeInteger(slot)||slot%300000||Math.floor(Date.now()/300000)*300000!==slot)return res.status(400).json({error:'INVALID_SLOT'});
+   const r=await tradfiSave({shard,slot,calculate:async()=>{
+     const rows=[];for(const [key,ticker] of Object.entries(TRADFI_EXACT).slice(shard*3,shard*3+3)){
+       try{const e=await tradfiCandles(ticker);rows.push({key,...e,status:e.eligibleForReadOnlyPreview&&e.latestClose===slot?'OBSERVATION':e.marketStatus==='close'?'MARKET_CLOSED':'UNAVAILABLE',direction:null,signalPermission:false});}catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
+     }return rows;
+   }});return res.status(r.journalVerified?200:503).json(r);
+  }catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
+ }
  if(mode==='cycle'){
   if(req.method!=='POST')return res.status(405).json({error:'POST only'});
   const shard=Number(req.query?.shard??'0');
@@ -299,6 +313,8 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
+  if(mode==='history-result')return res.status(200).json(await historyRead());
+  if(mode==='tradfi-journal')return res.status(200).json(await tradfiRead());
   if(mode==='journal-latest')return res.status(200).json({...base,...await cycleLatest()});
   if(mode==='tradfi-catalog')return res.status(200).json({...base,...await tradfiCatalog()});
   if(mode==='tradfi-candles')return res.status(200).json({...base,...await tradfiCandles(symbol)});
