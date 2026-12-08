@@ -7,7 +7,7 @@
 <body><main><div class="flex"><div><h1>BINGX RADAR · 5m</h1><div class="muted">Preview #301 · публичные данные BingX · без ордеров</div></div><button id="refresh">Обновить</button></div>
 <p class="notice">Серверный эксперимент BingX, без ордеров. «Вход подтверждён 5m» означает прохождение строгих фильтров RADAR 5m, а не всей MEGA / FOLLOWER / NEWS. Наблюдение не означает вход. WEEX не отключён.</p>
 <section class="panel"><div class="flex"><span>Следующая проверка: <span id="countdown">—</span></span><span id="coverage">Нет данных</span><span id="updated" class="muted">—</span></div><p id="state" role="status" class="muted">Загрузка…</p><div class="tablewrap"><table><thead><tr><th>Монета</th><th>Направление</th><th>Статус</th><th>Закрытие 5m (Berlin)</th><th>Цена закрытия</th><th>Фильтр</th><th>ID решения</th><th>Журнал</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section class="panel"><h2>Телефон и журнал</h2><p class="muted">Решения здесь читаются из серверного журнала. Тестовое уведомление и рыночное сообщение — разные события. Приём ntfy не доказывает получение телефоном.</p><pre id="result" aria-live="polite">Нет данных</pre></section>
+<section class="panel"><div class="flex"><h2>TradFi · 13 проверенных контрактов</h2><button id="tradRefresh">Проверить TradFi</button></div><p class="muted">Отдельное наблюдение по закрытым свечам 5m. USD/JPY и USD/CHF — реальные направления котировки, не старые JPY/USDT и CHF/USDT. Сигналы, журнал cron и ntfy для TradFi ещё не подключены. XAU не заменяется XAUT; KO исключён.</p><p id="tradState" role="status">Нажми «Проверить TradFi»</p><div class="tablewrap"><table><thead><tr><th>Актив</th><th>Точный API-тикер</th><th>Закрытие 5m (Berlin)</th><th>Цена</th><th>Статус</th></tr></thead><tbody id="tradRows"></tbody></table></div></section><section class="panel"><h2>Телефон и журнал</h2><p class="muted">Решения здесь читаются из серверного журнала. Тестовое уведомление и рыночное сообщение — разные события. Приём ntfy не доказывает получение телефоном.</p><pre id="result" aria-live="polite">Нет данных</pre></section>
 <section class="panel"><h2>Исследование настроек 5m</h2><p>Базовые настройки не изменены. Кандидат — только без фильтра длинного фитиля. <a href="/api/bingx-market-preview?mode=settings-ab&amp;symbol=BTCUSDT">Последний расчёт BTC (JSON)</a>. Вход и расходы модельные.</p></section>
 <p class="muted">Эта страница только читает сохранённые результаты. Серверный цикл запланирован отдельно каждые 5 минут. Если свежий цикл отсутствует, статус явно устаревает; отсчёт не гарантирует запуск или вход.</p></main>
 <script type="module">
@@ -46,5 +46,22 @@ async function refresh(){
 el('refresh').onclick=refresh;
 setInterval(()=>{const sec=Math.max(0,Math.ceil((next-now())/1000));el('countdown').textContent=busy?'читаю журнал':Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');render();},1000);
 setInterval(()=>{if(!document.hidden)refresh();},15000);
-render();refresh();
+const tradNames={XAU:'XAU/USD',XAG:'XAG/USD',AUD:'AUD/USD',JPY:'USD/JPY',GBP:'GBP/USD',CHF:'USD/CHF',EUR:'EUR/USD',GOOGL:'GOOGL',MRNA:'MRNA',NVDA:'NVDA',AMD:'AMD',MSFT:'MSFT',CSCO:'CSCO'};
+let tradBusy=false;const trad=new Map();
+function renderTrad(){const body=el('tradRows');body.replaceChildren();let ok=0;
+ for(const [key,name] of Object.entries(tradNames)){
+  const r=trad.get(key),tr=document.createElement('tr');const fresh=r?.status==='OBSERVATION'&&Date.now()-r.latestClose>=0&&Date.now()-r.latestClose<300000;
+  if(fresh)ok++;
+  txt(tr,name);txt(tr,r?.symbol);txt(tr,time(r?.latestClose));txt(tr,fresh?String(r.last.c):'—');txt(tr,fresh?'Наблюдение · только данные':r?.error??(r?'Нет свежей свечи / рынок закрыт':'Не проверено'));body.append(tr);
+ }
+ return ok;
+}
+async function refreshTrad(){
+ if(tradBusy)return;tradBusy=true;el('tradRefresh').disabled=true;trad.clear();el('tradState').textContent='Проверяю 13 контрактов последовательно…';
+ for(let i=0;i<5;i++){try{const x=await fetch(api+'?mode=tradfi-scan&shard='+i,{cache:'no-store'});const b=await x.json();if(!x.ok)throw Error(b.error??'HTTP '+x.status);for(const r of b.rows)trad.set(r.key,r);}catch(e){for(const k of Object.keys(tradNames).slice(i*3,i*3+3))trad.set(k,{error:String(e.message)});}renderTrad();}
+ el('tradState').textContent=renderTrad()+' / 13 свежих при завершении проверки. Рыночные уведомления отключены.';tradBusy=false;el('tradRefresh').disabled=false;
+}
+el('tradRefresh').onclick=refreshTrad;
+setInterval(renderTrad,5000);
+renderTrad();render();refresh();
 </script></body></html>
