@@ -32,3 +32,16 @@ test('missing data is not a loss or entry; context expires without new native ca
  assert.deepEqual(longContext({BTCUSDT:{day:{asOf:T-1440*M,direction:1},week:{asOf:T,direction:-1}}},'BTCUSDT',T),{day:null,week:-1});
  assert.equal(nextLongContextSymbol({},[row(T)],T),'BTCUSDT');
 });
+
+test('independent audit detects large moves without a zone, without inventing entries',()=>{
+ let s=null;const first=T+2*M,end=first+15*M;
+ const all=Array.from({length:18},(_,i)=>candle(T+i*M,100,i>=16?101:100));
+ for(let slot=T;slot<=end;slot+=M){
+  const r={symbol:'BTCUSDT',at:slot+1000,live:{time:slot},closedBars:slot===T?[candle(T-M)]:all.filter(b=>b.t<slot),fib:{}};
+  s=stepEntryDiagnostics(s,[r],[],slot,slot+2000,{});
+ }
+ const d=entryDiagnosticsSummary(s);
+ assert.equal(d.anchors,0);assert.equal(d.moveAudit.windows,1);
+ assert.equal(d.moveAudit.largeMoves,1);assert.equal(d.moveAudit.withoutMatchingObservation,1);
+ assert.equal(d.moveAudit.causes.NO_FRESH_FIB_TOUCH,15);
+});
