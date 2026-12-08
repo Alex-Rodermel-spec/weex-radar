@@ -1,5 +1,9 @@
 // Preview-only public market adapter. No private API, orders, push, cron or storage.
 import {MEMORY_SYMBOLS,memoryGroup} from '../memory-universe.mjs';
+import {_test as radar} from './signals.mjs';
+import {buildStandaloneForecast} from '../lib/standalone-forecast.mjs';
+import {evaluateMarketEntry} from '../lib/mega-market-entry.mjs';
+import {stepFibZones} from '../lib/fib-context.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -44,6 +48,93 @@ export function summarizeTrades(raw){
  const buy=a.filter(t=>!t.isBuyerMaker).reduce((s,t)=>s+number(t.qty),0),sell=a.filter(t=>t.isBuyerMaker).reduce((s,t)=>s+number(t.qty),0);
  return {received:raw.length,valid:a.length,buyVolume:buy,sellVolume:sell,buyShare:buy+sell?buy/(buy+sell):null,oldest:a.length?Math.min(...a.map(t=>number(t.time??t.ts))):null,newest:a.length?Math.max(...a.map(t=>number(t.time??t.ts))):null,completeHistory:false};
 }
+
+const toModel=(bars,n)=>bars.map(x=>({time:x.t,closeTime:x.t+n*M,open:x.o,high:x.h,low:x.l,close:x.c,volume:x.v,takerBuyVolume:x.b}));
+const tailAt=(a,n,at)=>{const end=Math.floor(at/(n*M))*n*M;let b=a.filter(x=>x.t+n*M<=end);if(!b.length||b.at(-1).t+n*M!==end)return [];let i=b.length-1;while(i>0&&b[i].t-b[i-1].t===n*M)i--;return b.slice(i);};
+async function loadBars(s,frames,at){
+ const out=await Promise.all(frames.map(async ([i,limit])=>[i,normalizeCandles(await get('v3/quote/klines',{symbol:s,interval:i,limit}),i,at)]));
+ return Object.fromEntries(out);
+}
+// Price-only version of #298 structural pivots. Never substitute zero taker volume.
+export function pricePivots(bars,n,at,right=2){
+ const dt=n*M,p=[];
+ for(let i=2;i+right<bars.length;i++){
+  const a=bars.slice(i-2,i+right+1),x=a[2],known=x.t+(right+1)*dt;
+  if(known>at||a.some((b,j)=>b.t!==x.t+(j-2)*dt))continue;
+  if(a.every((b,j)=>j===2||b.h<x.h))p.push({kind:'H',t:x.t,price:x.h,confirmedAt:known});
+  if(a.every((b,j)=>j===2||b.l>x.l))p.push({kind:'L',t:x.t,price:x.l,confirmedAt:known});
+ }return p;
+}
+export function priceContext(bars,n,at){
+ const h=tailAt(bars,n,at).slice(-100);if(h.length<12)return null;
+ const p=pricePivots(h,n,at),high=p.filter(x=>x.kind==='H').slice(-2),low=p.filter(x=>x.kind==='L').slice(-2);
+ if(high.length!==2||low.length!==2)return null;
+ const d=high[1].price>high[0].price&&low[1].price>low[0].price?1:high[1].price<high[0].price&&low[1].price<low[0].price?-1:0;
+ if(!d)return null;
+ const top=d===1?high[1]:low[1],origin=p.filter(x=>x.kind===(d===1?'L':'H')&&x.t<top.t).at(-1);
+ if(!origin)return null;const span=d*(top.price-origin.price);if(!pos(span))return null;
+ const a=top.price-d*.618*span,b=top.price-d*.382*span;
+ return {at,d,origin:origin.price,extreme:top.price,fib:[Math.min(a,b),Math.max(a,b)],confirmedAt:Math.max(...high.map(x=>x.confirmedAt),...low.map(x=>x.confirmedAt),origin.confirmedAt)};
+}
+export function priceChoch(bars,n,at,d,right=1){
+ const dt=n*M,a=tailAt(bars,n,at).slice(-60);
+ if(at%dt)return {reason:'WAIT_CANDLE_CLOSE',hit:null};
+ if(a.length<12)return {reason:'HISTORY_MISSING',hit:null};
+ const p=pricePivots(a,n,at-dt,right),h=p.filter(x=>x.kind==='H').slice(-2),l=p.filter(x=>x.kind==='L').slice(-2);
+ if(h.length!==2||l.length!==2)return {reason:'PIVOTS_MISSING',hit:null};
+ if(d*(h[1].price-h[0].price)>=0||d*(l[1].price-l[0].price)>=0)return {reason:'NO_OPPOSITE_STRUCTURE',hit:null};
+ const pivot=(d===1?h:l)[1],last=a.at(-1),prev=a.at(-2);
+ if(d*(last.c-pivot.price)<=0||d*(prev.c-pivot.price)>0)return {reason:'NO_FRESH_CROSS',hit:null};
+ return {reason:'BREAK_OBSERVED',hit:{at,level:pivot.price,pivotKnownAt:pivot.confirmedAt,pressure:null}};
+}
+export function pairedFibReplay(data,at){
+ const one=data['1m'].bars,five=data['5m'].bars,h=data['1h'].bars,four=data['4h'].bars;
+ const end=one.at(-1)?.t+M;if(!Number.isFinite(end)||at-end>2*M)throw Error('STALE_MINUTE');
+ const first=Math.max(end-720*M,one[0].t+220*M),map=new Map(one.map(b=>[b.t,b]));
+ let prior=null,lastEnd=0,previous=null,checks=0,covered=0,pending=0;const reasons={},events=[];
+ const count=k=>reasons[k]=(reasons[k]??0)+1;
+ for(const b of one){
+  const t=b.t+M;if(previous!==null&&t!==previous+M)prior=null;previous=t;
+  const c={60:priceContext(h,60,t),240:priceContext(four,240,t)};
+  prior=stepFibZones(prior,c,{live:{time:t},closedBars:[b]});
+  if(t<first||t%(5*M))continue;checks++;
+  const zones=[60,240].map(n=>prior[n]).filter(z=>z.slot===t&&[1,-1].includes(z.d)&&['WAIT_PULLBACK','TOUCHED','EXPIRED'].includes(z.state));
+  const dirs=[...new Set(zones.map(z=>z.d))];
+  if(!dirs.length){count('NO_VALID_CONTEXT');continue;}if(dirs.length!==1){count('DIRECTION_CONFLICT');continue;}
+  const d=dirs[0],q=priceChoch(five,5,t,d);
+  if(['HISTORY_MISSING','PIVOTS_MISSING'].includes(q.reason)){count(q.reason);continue;}
+  covered++;count(q.reason);if(!q.hit)continue;
+  const entry=t+2*M,exit=entry+60*M;
+  if(entry<lastEnd){count('COMMON_OVERLAP');continue;}lastEnd=exit;
+  const touch=zones.some(z=>z.state==='TOUCHED'&&Number.isSafeInteger(z.touchAt)&&z.touchAt<t&&t-z.touchAt<=15*M);
+  if(exit>end){pending++;continue;}
+  const path=Array.from({length:60},(_,j)=>map.get(entry+j*M));
+  if(!path.every(Boolean)){count('MISSING_OUTCOME');continue;}
+  const e=path[0].o,gross=10000*d*(path.at(-1).c/e-1);
+  events.push({t,d,touch,entry,exit,grossBps:gross,netBps:gross-26,stressBps:gross-36});
+ }
+ const stats=a=>({entered:a.length,positive:a.filter(x=>x.netBps>0).length,nonPositive:a.filter(x=>x.netBps<=0).length,meanNetBps:a.length?a.reduce((s,x)=>s+x.netBps,0)/a.length:null,sumNetBps:a.reduce((s,x)=>s+x.netBps,0)});
+ return {policy:'bingx-price-only-fib-ab-v1',first,end,checks,covered,pending,reasons,A:stats(events.filter(x=>x.touch)),B:stats(events),added:stats(events.filter(x=>!x.touch)),events,flowUsed:false,costBps:26,stressBps:36,readyForPromotion:false};
+}
+async function brain(s,symbol,at){
+ const [data,book]=await Promise.all([loadBars(s,[['1m',125],['5m',125],['15m',125]],at),get('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null)]);
+ const now=Date.now(),one=toModel(tailAt(data['1m'].bars,1,at),1),five=toModel(tailAt(data['5m'].bars,5,at),5),fifteen=toModel(tailAt(data['15m'].bars,15,at),15);
+ if(one.length<65||five.length<101||fifteen.length<60||now-one.at(-1).closeTime>90000||Math.floor((now-1000)/M)*M!==one.at(-1).closeTime)throw Error('INCOMPLETE_OR_STALE_CLOSED_CONTEXT');
+ for(const a of [five,fifteen]){
+  const close=one.find(x=>x.closeTime===a.at(-1).closeTime);
+  if(!close||Math.abs(close.close-a.at(-1).close)>Math.max(1e-10,close.close*1e-7))throw Error('TIMEFRAME_MISMATCH');
+ }
+ const mid=book&&book.exchangeTime!==null&&now-book.exchangeTime>=0&&now-book.exchangeTime<10000?(book.bid+book.ask)/2:null;
+ const a=radar.getAnalysis(five,fifteen,mid,now);
+ const f=buildStandaloneForecast(one,five,now,symbol);
+ const e=evaluateMarketEntry(symbol,one,five,fifteen,now);
+ return {policy:'bingx-existing-brain-preview-v1',observedAt:now,closedAt:one.at(-1).closeTime,quoteFresh:mid!==null,book,
+ radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
+ forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
+ early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
+ flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
+}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
@@ -58,6 +149,8 @@ export default async function handler(req,res){
   }
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
+  if(mode==='brain')return res.status(200).json({...base,symbol,bingxSymbol:s,...await brain(s,symbol,Date.now()-1000)});
+  if(mode==='fib-ab'){const at=Date.now()-1000;const data=await loadBars(s,[['1m',1000],['5m',250],['1h',100],['4h',80]],at);return res.status(200).json({...base,symbol,bingxSymbol:s,...pairedFibReplay(data,at)});}
   if(mode==='candles'){
    const interval=req.query?.interval??'5m';if(!intervals[interval])return res.status(400).json({...base,error:'Unsupported interval'});
    const raw=await get('v3/quote/klines',{symbol:s,interval,limit:125});
