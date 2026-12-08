@@ -289,5 +289,5 @@ export default async function handler(req,res){
    return res.status(200).json({...base,symbol,bingxSymbol:s,observedAt:Date.now(),depth,trades});
   }
   return res.status(400).json({...base,error:'Unsupported mode'});
- }catch(e){const reason=String(e.message).replace(/https?:\\/\\/\\S+/g,'[redacted]').slice(0,100);console.warn('BINGX_API '+JSON.stringify({mode,symbol:symbol??null,reason}));return res.status(503).json({...base,error:reason});}
+ }catch(e){const reason=String(e.message).split('http')[0].slice(0,100);console.warn('BINGX_API '+JSON.stringify({mode,symbol:symbol??null,reason}));return res.status(503).json({...base,error:reason});}
 }
