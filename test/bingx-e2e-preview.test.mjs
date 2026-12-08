@@ -20,3 +20,13 @@ test('production and journal failure fail closed',async()=>{
  const m=mock();const x=await isolatedE2E({calculate,env:{...env,VERCEL_ENV:'production'},clock:()=>at,...m});assert.equal(x.state,'BLOCKED_PREVIEW_GUARD');
  const y=await isolatedE2E({calculate,env,clock:()=>at,...m,read:async()=>null});assert.equal(y.state,'DATA_OR_JOURNAL_FAILED');assert.equal(m.sends,0);
 });
+
+test('phone test requires dedicated credentials and never writes or sends while blocked',async()=>{
+ const m=mock(),token='t'.repeat(40),topic='p'.repeat(40),args={calculate,env:{...env,BINGX_PHONE_TEST_TOKEN:token},clock:()=>at,...m,kind:'phone'};
+ const a=await isolatedE2E(args);assert.equal(a.state,'BLOCKED_AUTH');
+ const b=await isolatedE2E({...args,authorization:'Bearer '+token});assert.equal(b.state,'BLOCKED_TEST_TOPIC');
+ assert.equal(m.sends,0);
+ const ready={...args,authorization:'Bearer '+token,env:{...args.env,BINGX_NTFY_TEST_TOPIC:topic}};
+ const x=await isolatedE2E(ready);assert.equal(x.state,'RELAY_ACCEPTED');assert.equal(x.configuredPhoneTopicUsed,true);assert.equal(x.phoneVerified,false);assert.equal(m.sends,1);assert.equal(JSON.stringify(x).includes(topic),false);assert.equal(JSON.stringify(x).includes(token),false);
+ const y=await isolatedE2E(ready);assert.equal(y.reused,true);assert.equal(m.sends,1);
+});
