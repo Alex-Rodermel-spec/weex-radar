@@ -6,6 +6,10 @@ import {evaluateMarketEntry} from '../lib/mega-market-entry.mjs';
 import {stepFibZones} from '../lib/fib-context.mjs';
 import {dynamicEntryPlan} from '../lib/dynamic-entry-plan.mjs';
 import {isolatedE2E,TEST_RUN} from '../lib/bingx-e2e-preview.mjs';
+import {assessNetCosts} from '../lib/net-costs.mjs';
+import {adviseSymbol} from '../lib/advisor.mjs';
+import {phoneGate} from '../lib/directional-notification-policy.mjs';
+import {cycle,cycleDecision,cycleStatus} from '../lib/bingx-cycle-preview.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -164,6 +168,45 @@ async function scanShard(shard){
  return {startedAt,finishedAt:Date.now(),shard,shards:Math.ceil(UNIVERSE.length/SHARD_SIZE),maxConcurrentSymbols:1,rows,covered:rows.filter(x=>x.status==='OK').length,notTrade:true,readyForPromotion:false};
 }
 
+
+function confirmAnalysis(symbol,a,book,now){
+ const s={...a,symbol,exchange:'BingX',status:'ok'};
+ s.costReview=a.direction&&book&&Number.isFinite(a.livePrice)?assessNetCosts({exchange:'BingX',allowBingX:true,feeBpsEachSide:5,direction:a.direction,entryMid:a.livePrice,stop:a.stop,take:a.take,bid:book.bid,ask:book.ask}):null;
+ s.advisor=adviseSymbol(s,now,'BingX');
+ return {direction:a.direction,gate:phoneGate(s,now,'BingX'),candleCloseTime:a.candleCloseTime,costReview:s.costReview,advisor:s.advisor.status};
+}
+// Same closed bars and identical price proxy for both arms; never use future candles for selection.
+// Candidate omits only WICK filter, fixed before running; no live settings change.
+function pairedSettings(data,symbol,at){
+ const first=Date.parse('2026-12-08T18:35:00Z'),one=data['1m'].bars,five=data['5m'].bars,fifteen=data['15m'].bars,map=new Map(one.map(b=>[b.t,b]));
+ const end=Math.min(at,one.at(-1)?.t+M),events=[],reasons={A:{},B:{}},arms={A:{checks:0,entered:0,positive:0,nonPositive:0,late:0,missed:0,pending:0,sumNetBps:0},B:{checks:0,entered:0,positive:0,nonPositive:0,late:0,missed:0,pending:0,sumNetBps:0}};
+ let unknown=0;const moves=[];
+ for(const bar of five){
+  const t=bar.t+5*M;if(t<=first||t>end)continue;
+  const f=toModel(tailAt(five,5,t).slice(-124),5),h=toModel(tailAt(fifteen,15,t).slice(-124),15);
+  if(f.length<60||h.length<60||map.get(t-M)?.c!==bar.c){unknown++;continue;}
+  const entry=t+M,exit=entry+15*M,path=Array.from({length:15},(_,j)=>map.get(entry+j*M));
+  const measured=exit<=end&&path.every(Boolean),price=bar.c,book={bid:price*(1-.0002),ask:price*(1+.0002)};
+  const gross=measured?10000*(path.at(-1).c/path[0].o-1):null;
+  const priorMove=f.length>=3?10000*(bar.c/f.at(-3).open-1):0;
+  const decisions={};
+  for(const [key,omit] of [['A',null],['B','WICK']]){
+   const k=arms[key];k.checks++;
+   const a=radar.getAnalysis(f,h,price,t+1000,omit),q=confirmAnalysis(symbol,a,book,t+1000);
+   decisions[key]=q.gate==='PHONE_LONG_SHORT'?q.direction:null;
+   const why=q.gate==='NOT_DIRECTIONAL'?a.filterDiagnostic?.stage??q.gate:q.gate;reasons[key][why]=(reasons[key][why]??0)+1;
+   if(!decisions[key])continue;
+   if(!measured){if(exit>end)k.pending++;else unknown++;continue;}
+   const d=q.direction==='LONG'?1:-1,net=d*gross-20;k.entered++;k.sumNetBps+=net;if(net>0)k.positive++;else k.nonPositive++;
+   const late=d*priorMove>=50;if(late)k.late++;
+   events.push({arm:key,t,direction:q.direction,entry,exit,netBps:net,late,priorMoveBps:priorMove*d});
+  }
+  if(measured&&Math.abs(gross)-20>=50){const direction=gross>0?'LONG':'SHORT';moves.push({t,direction,grossBps:Math.abs(gross),A:decisions.A,B:decisions.B});for(const key of ['A','B'])if(decisions[key]!==direction)arms[key].missed++;}
+ }
+ for(const k of Object.values(arms))k.meanNetBps=k.entered?k.sumNetBps/k.entered:null;
+ return {protocol:'bingx-5m-wick-ab-v1',firstExclusive:first,end,quoteProxy:'signal candle close; assumed 4bps spread',entryModel:'next minute open after 1 minute delay; 15m fixed exit',costBps:20,feeBps:10,slippageBps:6,spreadBps:4,lateDefinition:'preceding 15m directional move >=50bps',missedDefinition:'forward 15m net move >=50bps without same-direction qualification at anchor; overlapping windows',unknown,arms,reasons,events,moves,settingsChanged:false,readyForPromotion:false};
+}
+
 async function brain(s,symbol,at){
  const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at);
  const book=await get('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
@@ -179,6 +222,7 @@ async function brain(s,symbol,at){
  const e=evaluateMarketEntry(symbol,one,five,fifteen,now);
  return {policy:'bingx-existing-brain-preview-v1',observedAt:now,closedAt:one.at(-1).closeTime,quoteFresh:mid!==null,book,
  evidence:{source:'BingX public swap v3/quote/klines',oneCount:one.length,fiveCount:five.length,fifteenCount:fifteen.length,five:{...five.at(-1),takerBuyVolume:null},sameExchangeTimeframeCloseMatched:true,closedOnly:true},
+ confirmation:confirmAnalysis(symbol,a,mid===null?null:book,now),observationDirection:a.direction??(f.combinedDirection==='LONG'||f.combinedDirection==='SHORT'?f.combinedDirection:null),
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
@@ -188,6 +232,13 @@ async function brain(s,symbol,at){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
+ if(mode==='cycle'){
+  if(req.method!=='POST')return res.status(405).json({error:'POST only'});
+  const shard=Number(req.query?.shard??'0');
+  if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
+  const result=await cycle({authorization:req.headers?.authorization,calculate:async()=>(await scanShard(shard)).rows});
+  return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:200).json(result);
+ }
  if(mode==='e2e-phone'){
   if(req.method!=='POST')return res.status(405).json({error:'POST only'});
   const x=await isolatedE2E({kind:'phone',authorization:req.headers?.authorization,calculate:()=>brain('BTC-USDT','BTCUSDT',Date.now()-1000)});
@@ -206,7 +257,12 @@ export default async function handler(req,res){
   if(mode==='scan'){const shard=Number(req.query?.shard??'0');return res.status(200).json({...base,...await scanShard(shard)});}
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
-  if(mode==='brain')return res.status(200).json({...base,symbol,bingxSymbol:s,...await brain(s,symbol,Date.now()-1000)});
+  if(mode==='brain'){
+   const b=await brain(s,symbol,Date.now()-1000);
+   const preview=cycleDecision(b,symbol),journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);
+   return res.status(200).json({...base,symbol,bingxSymbol:s,...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});
+  }
+  if(mode==='settings-ab'){const at=Date.now()-1000;const data=await loadBars(s,[['1m',1000],['5m',250],['15m',125]],at);return res.status(200).json({...base,symbol,bingxSymbol:s,...pairedSettings(data,symbol,at)});}
   if(mode==='fib-ab'){const at=Date.now()-1000;const data=await loadBars(s,[['1m',1000],['5m',250],['1h',100],['4h',80]],at);return res.status(200).json({...base,symbol,bingxSymbol:s,...pairedFibReplay(data,at)});}
   if(mode==='candles'){
    const interval=req.query?.interval??'5m';if(!intervals[interval])return res.status(400).json({...base,error:'Unsupported interval'});
