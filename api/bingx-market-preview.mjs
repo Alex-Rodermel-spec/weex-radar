@@ -5,6 +5,7 @@ import {buildStandaloneForecast} from '../lib/standalone-forecast.mjs';
 import {evaluateMarketEntry} from '../lib/mega-market-entry.mjs';
 import {stepFibZones} from '../lib/fib-context.mjs';
 import {dynamicEntryPlan} from '../lib/dynamic-entry-plan.mjs';
+import {isolatedE2E,TEST_RUN} from '../lib/bingx-e2e-preview.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -177,6 +178,7 @@ async function brain(s,symbol,at){
  const f=buildStandaloneForecast(one,five,now,symbol);
  const e=evaluateMarketEntry(symbol,one,five,fifteen,now);
  return {policy:'bingx-existing-brain-preview-v1',observedAt:now,closedAt:one.at(-1).closeTime,quoteFresh:mid!==null,book,
+ evidence:{source:'BingX public swap v3/quote/klines',oneCount:one.length,fiveCount:five.length,fifteenCount:fifteen.length,five:{...five.at(-1),takerBuyVolume:null},sameExchangeTimeframeCloseMatched:true,closedOnly:true},
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
@@ -195,6 +197,7 @@ export default async function handler(req,res){
    const markets=MEMORY_SYMBOLS.map(s=>{const c=map.get(toBingX(s));return {symbol:s,group:memoryGroup(s),bingxSymbol:toBingX(s),listed:!!c,active:c?number(c.status)===1:null,makerFee:finite(number(c?.makerFeeRate)),takerFee:finite(number(c?.takerFeeRate)),apiOpen:c?.apiStateOpen??null};});
    return res.status(200).json({...base,observedAt:Date.now(),totalContracts:raw.length,markets,listed:markets.filter(x=>x.listed).length,active:markets.filter(x=>x.active).length});
   }
+  if(mode==='e2e-isolated'){if(req.query?.run!==TEST_RUN)return res.status(400).json({...base,error:'Invalid test run'});const x=await isolatedE2E({calculate:()=>brain('BTC-USDT','BTCUSDT',Date.now()-1000)});return res.status(x.state==='RELAY_ACCEPTED'&&x.receiptVerified?200:503).json(x);}
   if(mode==='scan'){const shard=Number(req.query?.shard??'0');return res.status(200).json({...base,...await scanShard(shard)});}
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
