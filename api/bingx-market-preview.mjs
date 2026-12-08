@@ -262,6 +262,22 @@ async function tradfiCandles(s){
  return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview:a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2&&a.bars.at(-2).t+300000===last.t,notTrade:true};
 }
 
+
+async function historicalCandidate(symbol,s,at){
+ if(!UNIVERSE.includes(symbol))throw Error('NOT_CORE_MARKET');
+ const data=await loadBars(s,[['5m',1000],['15m',500]],at),five=data['5m'].bars,fifteen=data['15m'].bars;
+ let checks=0;const reasons={},matches=[];
+ for(const bar of five.slice(-600)){
+  const t=bar.t+5*M;if(t>at-30*M)continue;
+  const f=toModel(tailAt(five,5,t).slice(-124),5),h=toModel(tailAt(fifteen,15,t).slice(-124),15);
+  if(f.length<124||h.length<124)continue;
+  checks++;const price=bar.c,book={bid:price*.9998,ask:price*1.0002},a=radar.getAnalysis(f,h,price,t+1000),q=confirmAnalysis(symbol,a,book,t+1000);
+  const k=q.gate==='NOT_DIRECTIONAL'?a.filterDiagnostic?.stage??q.gate:q.gate;reasons[k]=(reasons[k]??0)+1;
+  if(q.gate==='PHONE_LONG_SHORT')matches.push({symbol,direction:q.direction,candleCloseTime:t,simulatedAt:t+1000,gate:q.gate,price,book,quoteModel:'HISTORICAL_CLOSE_AND_ASSUMED_4BPS_SPREAD',actualHistoricalBookVerified:false,candle:f.at(-1),indicators:a.indicators,shadowIndicators:a.shadowIndicators,entryQuality:a.entryQuality,costReview:q.costReview,advisor:q.advisor,closedFiveMinuteMoveBps:a.closedFiveMinuteMoveBps,counts:{five:f.length,fifteen:h.length}});
+ }
+ return {symbol,checks,reasons,matchCount:matches.length,candidate:matches.at(-1)??null,quoteModel:'Historical close, assumed 4bps spread, no actual historic bid/ask',actualHistoricalBookVerified:false,marketAlert:false,settingsChanged:false};
+}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
@@ -308,6 +324,7 @@ export default async function handler(req,res){
   if(mode==='scan'){const shard=Number(req.query?.shard??'0');return res.status(200).json({...base,...await scanShard(shard)});}
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
+  if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
   if(mode==='brain'){
    const b=await brainRetry(s,symbol);
    const preview=cycleDecision(b,symbol),journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);
