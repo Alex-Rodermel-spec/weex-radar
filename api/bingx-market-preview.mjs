@@ -282,6 +282,10 @@ async function historicalCandidate(symbol,s,at,exact=null){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
+ if(mode==='retest-cycle'){
+  if(req.method!=='POST'||!authorizedResearch(req.headers?.authorization))return res.status(401).json({error:'UNAUTHORIZED'});
+  try{const {retestCycle}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestCycle({slot:Number(req.query.slot),fetchPublic:get,normalizeCandles}));}catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
+ }
  if(mode==='micro-collect'){
   if(req.method!=='POST')return res.status(405).json({error:'POST only'});
   try{const {collectMicro}=await import('../lib/bingx-micro-snapshots.mjs');const x=await collectMicro({authorization:req.headers?.authorization,slot:Number(req.query.slot),shard:Number(req.query.shard),fetchPublic:get});return res.status(x.state==='UNAUTHORIZED'?401:x.journalVerified?200:400).json({state:x.state??'SNAPSHOT_SAVED',anchor:x.anchor,shard:x.shard,journalVerified:x.journalVerified===true,bookCount:x.rows?.filter(r=>r.book).length??0,tradeSampleCount:x.rows?.filter(r=>r.trades).length??0,reused:x.reused===true});}catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
@@ -317,6 +321,8 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
+  if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)}));}
+  if(mode==='retest-journal'){const {retestJournal}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestJournal({start:Number(req.query.start),count:Number(req.query.count??1)}));}
   if(mode==='micro-journal'){const {microRead}=await import('../lib/bingx-micro-snapshots.mjs');return res.status(200).json(await microRead());}
   if(mode==='history-result')return res.status(200).json(await historyRead());
   if(mode==='tradfi-journal')return res.status(200).json(await tradfiRead());
