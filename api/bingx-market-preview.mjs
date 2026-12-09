@@ -267,7 +267,7 @@ async function brain(s,symbol,at,fetchPublic=get,{desktop=false}={}){
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt,...(a.direction&&mid!==null?{entrySnapshot:{direction:a.direction,candleCloseTime:a.candleCloseTime,entry:a.livePrice,stop:a.stop,target:a.take,bid:book.bid,ask:book.ask,quoteAt:book.exchangeTime}}:{})},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
- ...(desktop?{displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY'}:{}),
+ ...(desktop?{displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY',minuteReference:{symbol,bars:one.slice(-18).map(b=>({at:b.closeTime,close:b.close}))}}:{}),
  timer:bingxTimer(data,at,now),flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
 }
 
@@ -322,7 +322,7 @@ export async function tradfiObservation(symbol,contract,{fetchPublic=get,clock=D
  const plan=aligned&&one.length>=20?bingxTimer(data,at,now):null;
  const forecast=aligned?buildStandaloneForecast(one,five,now,symbol):null;
  const early=aligned&&one.length>=65&&five.length>=101&&fifteen.length>=60?evaluateMarketEntry(symbol,one,five,fifteen,now):null;
- return {available:one.length>0&&now-one.at(-1).closeTime<=90000,observedAt:now,closedAt:one.at(-1)?.closeTime??null,frames,watch:dir===1?'LONG':dir===-1?'SHORT':null,watchRule:'PRICE_ONLY_5M_15M_ALIGNMENT',aligned,plan,forecast:forecast?{available:forecast.available,reason:forecast.reason??null,direction:forecast.combinedDirection??null,alignment:forecast.alignment??null,timeframes:forecast.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[]}:null,early:early?{state:early.state,reason:early.reason,direction:early.direction}:null,notTrade:true,signalPermission:false};
+ return {available:one.length>0&&now-one.at(-1).closeTime<=90000,observedAt:now,closedAt:one.at(-1)?.closeTime??null,minuteReference:{symbol,bars:one.slice(-18).map(b=>({at:b.closeTime,close:b.close}))},frames,watch:dir===1?'LONG':dir===-1?'SHORT':null,watchRule:'PRICE_ONLY_5M_15M_ALIGNMENT',aligned,plan,forecast:forecast?{available:forecast.available,reason:forecast.reason??null,direction:forecast.combinedDirection??null,alignment:forecast.alignment??null,timeframes:forecast.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[]}:null,early:early?{state:early.state,reason:early.reason,direction:early.direction}:null,notTrade:true,signalPermission:false};
 }
 // Read-only desktop route; no writes, trade or push. Independent of pinned collector.
 export async function desktopTradfi(symbol,interval,{fetchPublic=get,chartRead=desktopBingxChart,journalRead=tradfiDesktopRead,clock=Date.now,observationRead=null}={}){
