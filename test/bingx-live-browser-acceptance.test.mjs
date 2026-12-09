@@ -40,13 +40,17 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   const ev=async expression=>{const a=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(a.exceptionDetails)throw Error(a.exceptionDetails.text);return a.result.value};
   const snap=()=>ev("(()=>({symbol:document.querySelector('#symbol')?.textContent,status:document.querySelector('#liveStatus')?.textContent,readout:document.querySelector('#liveReadout')?.textContent,big:document.querySelector('#price')?.textContent,color:document.querySelector('#price')?.className,computedColor:getComputedStyle(document.querySelector('#price')).color,priceTime:document.querySelector('#priceTime')?.textContent,diagnostic:document.querySelector('#wsDiagnostic')?.textContent,closed:document.querySelector('#closedPrice')?.textContent,hidden:document.querySelector('#chart')?.hidden}))()");
   const until=async(fn,label,ms=35000)=>{const end=Date.now()+ms;while(Date.now()<end){try{const x=await fn();if(x)return x}catch{}await sleep(400)}throw Error(label+' '+JSON.stringify(await snap())+' frames='+frames.length+' errors='+JSON.stringify(errors.slice(-5)))};
-  const ready=async(path)=>{await cdp('Page.navigate',{url:origin+path});await until(async()=>{const s=await snap();return s?.symbol==='BTCUSDT'&&s.hidden===false},'closed chart');await ev("(()=>{const e=document.querySelector('#liveEnabled');if(!e.checked)e.click()})()")};
+  const ready=async(path)=>{await cdp('Page.navigate',{url:path.startsWith('https://')?path:origin+path});await until(async()=>{const s=await snap();return s?.symbol==='BTCUSDT'&&s.hidden===false},'closed chart');await ev("(()=>{const e=document.querySelector('#liveEnabled');if(!e.checked)e.click()})()")};
   const permanent='https://weex-radar-git-research-bingx-market-ada-d81b62-stilvoll-bullet.vercel.app/bingx-desktop.html';
   await cdp('Page.navigate',{url:permanent});await sleep(3500);
   const deployed=await ev("({url:location.origin,title:document.title,terminal:!!document.querySelector('#liveEnabled'),text:document.body?.innerText?.slice(0,160)})");
   console.log('BROWSER_PERMANENT_ACCESS',JSON.stringify(deployed));
   await ready('/legacy/bingx-desktop.html');await sleep(5000);const legacy=await snap();console.log('BROWSER_LEGACY',JSON.stringify({...legacy,receivedFrames:frames.length,errors:errors.slice(-5)}));assert.match(legacy.readout,/Живая цена · —/,'old swap timestamp reproduces missing price');
-  await ready('/bingx-desktop.html');await cdp('Page.reload',{ignoreCache:true});await until(async()=>await ev("!!document.querySelector('#liveEnabled')?.checked && !document.querySelector('#chart')?.hidden"),'F5 retains LIVE and chart');
+  // Permanent branch alias is the acceptance target, not the local copy.
+  await ready(permanent);
+  assert.equal(await ev('location.href'),permanent,'actual permanent terminal URL');
+  console.log('BROWSER_ACCEPTANCE_ORIGIN',await ev('location.href'));
+  await cdp('Page.reload',{ignoreCache:true});await until(async()=>await ev("!!document.querySelector('#liveEnabled')?.checked && !document.querySelector('#chart')?.hidden"),'F5 retains LIVE and chart');
   const active=async symbol=>until(async()=>{const s=await snap();return s?.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&/закрытие через \d\d:\d\d/.test(s.readout)&&!/Живая цена · —/.test(s.readout)&&s},symbol+' actual live');
   const bt=await active('BTCUSDT');assert.equal(bt.big,bt.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC',JSON.stringify({...bt,receivedFrames:frames.length}));const firstFrames=frames.length;await sleep(2500);const bt2=await active('BTCUSDT');assert.notEqual(bt.readout,bt2.readout,'countdown/readout changes');console.log('BROWSER_BTC_TICK',JSON.stringify({...bt2,receivedFrames:frames.length}));assert.ok(frames.length>firstFrames,'WS frame counter increases');const bt3=await until(async()=>{const s=await active('BTCUSDT');return s.readout.split(' | ')[0]!==bt.readout.split(' | ')[0]&&s.readout.split(' | ')[1]?.split(' · закрытие через ')[0]!==bt.readout.split(' | ')[1]?.split(' · закрытие через ')[0]&&s},'fresh quote timestamp',20000);assert.equal(bt3.big,bt3.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC_QUOTE_UPDATE',JSON.stringify(bt3));
   // Both colors from actual live ticks without navigation or F5.
@@ -73,7 +77,7 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
     const result={symbol,mode:'WS',first,next,priceDelta:counters(next).price-start.price,barDelta:counters(next).bar-start.bar};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result));
    }catch(e){const last=await snap(),result={symbol,mode:last.status?.includes('REST')?'REST':last.status==='LIVE · BingX WS'?'WS_NO_SECOND_SAMPLE':'UNAVAILABLE',last,reason:String(e.message).slice(0,1300)};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result))}
   }
-  console.log('BROWSER_CORE_TOTAL',JSON.stringify({tested:17,ws:results.filter(x=>x.mode==='WS').length,other:results.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  console.log('BROWSER_CORE_TOTAL',JSON.stringify({tested:17,ws:results.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:results.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
   await active('BTCUSDT');
   // Close actual native exchange socket, leave internet/REST available.
   await ev("window.__testSockets.filter(w=>w.readyState===1).forEach(w=>w.close(1000,'test interruption'))");
