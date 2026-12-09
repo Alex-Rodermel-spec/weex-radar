@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BingX · История подтверждений</title>
+<style> :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#10151d;color:#e9eef4;font:15px/1.5 system-ui,sans-serif}main{max-width:1260px;margin:auto;padding:20px}a{color:#8fcbff}h1{font-size:clamp(23px,4vw,32px)}.panel{background:#19222d;border:1px solid #354351;border-radius:8px;padding:16px;margin:16px 0}.muted{color:#a9b8c7}.controls{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;background:#202e3d;color:#e9eef4;border:1px solid #53697c;border-radius:6px;padding:9px;cursor:pointer}button:disabled{opacity:.5;cursor:default}.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%}th,td{text-align:left;padding:10px;border-bottom:1px solid #354351}th{color:#a9b8c7;font-weight:600}.long{color:#62d5a5}.short{color:#ff9292}code{font-size:13px}</style></head>
+<body><main><nav><a href="/bingx.html">← Текущий радар</a> · История подтверждений</nav><h1>История подтверждённых сигналов BingX</h1><p class="muted">Только чтение неизменяемого журнала пилота #301. Истёкшие решения остаются в истории. Не вход, не ордер, не повторная отправка. Исторический тест и наблюдения сюда не включаются.</p>
+<section class="panel"><div class="controls"><button id="first">Начало пилота</button><button id="prev">Предыдущий час</button><button id="anchor">09.12 · 00:35</button><button id="next">Следующий час</button><button id="latest">Последний час</button><button id="refresh">Обновить</button></div><p id="state" role="status">Читаю архив…</p><p id="coverage" class="muted"></p><div class="scroll"><table><thead><tr><th>Свеча (Berlin)</th><th>Инструмент</th><th>Направление</th><th>Журнал</th><th>ID решения</th><th>Статус ntfy</th><th>ID ntfy</th><th>Телефон</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" class="muted"></p><details><summary>Пропуски выбранного периода</summary><pre id="gaps"></pre></details><p><a id="raw" href="/api/bingx-pilot-audit?start=1796771700000&amp;count=12">Исходный архив JSON</a></p></section></main>
+<script type="module">
+const F=300000,H=12*F,START=1796757300000,END=1796842800000,ANCHOR=1796771700000,el=id=>document.getElementById(id);
+let start=ANCHOR,busy=false;
+const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'medium'}).format(t);
+const td=(tr,v,cls)=>{const a=document.createElement('td');a.textContent=v??'—';if(cls)a.className=cls;tr.append(a)};
+const clamp=t=>Math.max(START,Math.min(t,Math.min(END-F,Math.floor(Date.now()/F)*F)));
+async function load(t=start){
+ if(busy)return;busy=true;start=clamp(t);for(const b of document.querySelectorAll('button'))b.disabled=true;
+ el('rows').replaceChildren();el('empty').textContent='';el('coverage').textContent='';el('gaps').textContent='';el('state').textContent='Читаю архив…';
+ const url='/api/bingx-pilot-audit?start='+start+'&count=12';el('raw').href=url;
+ try{const x=await fetch(url,{cache:'no-store'}),v=await x.json();if(!x.ok||v.scope!=='READ_ONLY_PILOT_AUDIT')throw Error(v.error??'HTTP '+x.status);
+ el('state').textContent=fmt(v.start)+' — '+fmt(v.endExclusive)+' (конец не включён)';
+ el('coverage').textContent='Полные циклы '+v.completeSlots+'/'+v.slots.length+' · записи '+v.observedDecisions+'/'+v.slots.length*17+' · подтверждения '+v.confirmed+' · принятые ntfy '+v.relayAccepted;
+ for(const s of v.signals.sort((a,b)=>b.candleCloseTime-a.candleCloseTime)){const tr=document.createElement('tr');td(tr,fmt(s.candleCloseTime));td(tr,s.symbol);td(tr,s.direction,s.direction==='LONG'?'long':'short');td(tr,'CONFIRMED · архив');td(tr,s.id);td(tr,s.receiptMatch?s.delivery:'Квитанция не сверена');td(tr,s.receiptMatch?s.ntfyId:null);td(tr,'Требуется подтверждение владельца');el('rows').append(tr);}
+ if(!v.signals.length)el('empty').textContent=v.completeSlots===v.slots.length?'Подтверждённых решений в этом окне нет.':'Подтверждения не найдены; имеются пропуски, отсутствие сигнала не доказано.';
+ el('gaps').textContent=v.slots.filter(s=>s.gaps.length).map(s=>fmt(s.slot)+' '+JSON.stringify(s.gaps)).join('\n')||'Нет пропусков в проверенных циклах.';
+ }catch(e){el('state').textContent='Архив не прочитан: '+String(e.message)+' · отсутствие сигналов не доказано.';}
+ finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false;el('prev').disabled=start<=START;el('next').disabled=start+H>=Math.min(END,Math.floor(Date.now()/F)*F+F);}
+}
+el('first').onclick=()=>load(START);el('prev').onclick=()=>load(start-H);el('anchor').onclick=()=>load(ANCHOR);el('next').onclick=()=>load(start+H);el('latest').onclick=()=>load(Math.min(END,Math.floor(Date.now()/F)*F+F)-H);el('refresh').onclick=()=>load();load();
+</script></body></html>
