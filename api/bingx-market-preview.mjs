@@ -291,7 +291,15 @@ async function tradfiCatalog(){
  const now=Date.now();
  return {observedAt:now,contractCount:contracts.length,scheduleCount:schedule.length,markets:Object.fromEntries(Object.entries(TRADFI_MATCH).map(([k,rx])=>[k,union.filter(s=>(rx.test(metadata(cm.get(s)??{symbol:s}))||TRADFI_EXACT[k]===s)&&!/XAUT|PAXG/i.test(s)).map(s=>{const c=cm.get(s),q=sm.get(s);return {symbol:s,metadata:c?metadata(c):null,contractType:q?.contractType??c?.contractType??null,status:c?.status??null,marketStatus:q?.marketStatus??null,session:q?.sessions?.find(z=>z.startTime<=now&&now<z.endTime)?.type??null,takerFee:c?.takerFeeRate??null};})]))};
 }
-async function tradfiCandles(s){
+// Journal-only direction uses the same price-only 5M/15M rule as the selected instrument.
+ // The existing 125 closed 5M bars supply four complete 15M bars without another HTTP call.
+ export function tradfiJournalDirection(bars,slot){
+  if(!Number.isSafeInteger(slot)||slot%300000)return null;
+  const f=priceFrame(bars,5,slot),h=priceFrame(priceAggregate(bars,5,15,slot,4),15,slot);
+  if(!f||!h||f.end!==slot||h.end!==Math.floor(slot/900000)*900000)return null;
+  return f.dir===h.dir&&f.dir===1?'LONG':f.dir===h.dir&&f.dir===-1?'SHORT':'NEUTRAL';
+ }
+ async function tradfiCandles(s,{journalDirection=false}={}){
  if(typeof s!=='string'||!/^[A-Z0-9]+-[A-Z]+$/.test(s)||s.length>30||!(Object.values(TRADFI_EXACT).includes(s)||/^(NCSK(?:KO|COCA|COKE)[A-Z0-9]*-USDT)$/.test(s))||/XAUT|PAXG/.test(s))throw Error('INVALID_TRADFI_SYMBOL');
  const schedule=await get('v1/quote/tradingSchedule',{symbol:s});
  const q=Array.isArray(schedule)?schedule.find(x=>x.symbol===s):null;
@@ -299,7 +307,8 @@ async function tradfiCandles(s){
  const raw=await get('v3/quote/klines',{symbol:s,interval:'5m',limit:125});
  const now=Date.now(),a=normalizeCandles(raw,'5m',now),last=a.bars.at(-1),slot=Math.floor(now/300000)*300000;
  const session=q.sessions?.find(x=>x.startTime<=now&&now<x.endTime)?.type??null;
- return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview:a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2&&a.bars.at(-2).t+300000===last.t,notTrade:true};
+ const eligibleForReadOnlyPreview=a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2&&a.bars.at(-2).t+300000===last.t;
+  return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview,notTrade:true,...(journalDirection?{direction:eligibleForReadOnlyPreview?tradfiJournalDirection(a.bars,slot):null,directionRule:'PRICE_ONLY_5M_15M_ALIGNMENT_FROM_CLOSED_5M'}:{})};
 }
 
  
@@ -410,7 +419,7 @@ export default async function handler(req,res){
    if(!Number.isInteger(shard)||shard<0||shard>=5||!Number.isSafeInteger(slot)||slot%300000||Math.floor(Date.now()/300000)*300000!==slot)return res.status(400).json({error:'INVALID_SLOT'});
    const r=await tradfiSave({shard,slot,calculate:async()=>{
      const rows=[];for(const [key,ticker] of Object.entries(TRADFI_EXACT).slice(shard*3,shard*3+3)){
-       try{const e=await tradfiCandles(ticker);rows.push({key,...e,status:e.eligibleForReadOnlyPreview&&e.latestClose===slot?'OBSERVATION':e.marketStatus==='close'?'MARKET_CLOSED':'UNAVAILABLE',direction:null,signalPermission:false});}catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
+       try{const display=Object.hasOwn(DESKTOP_TRADFI,key),e=await tradfiCandles(ticker,{journalDirection:display}),status=e.eligibleForReadOnlyPreview&&e.latestClose===slot?'OBSERVATION':e.marketStatus==='close'||(display&&e.session!==null&&e.session!=='REGULAR')?'MARKET_CLOSED':'UNAVAILABLE';rows.push({key,...e,status,direction:display&&status==='OBSERVATION'?e.direction??null:null,signalPermission:false});}catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
      }return rows;
    }});return res.status(r.journalVerified?200:503).json(r);
   }catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
