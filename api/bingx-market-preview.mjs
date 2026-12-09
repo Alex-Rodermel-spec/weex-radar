@@ -10,6 +10,7 @@ import {assessNetCosts} from '../lib/net-costs.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {phoneGate} from '../lib/directional-notification-policy.mjs';
 import {cycle,cycleDecision,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
+import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
 import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
 const HOST='https://open-api.bingx.com';
@@ -318,6 +319,24 @@ export async function desktopTradfi(symbol,interval,{fetchPublic=get,chartRead=d
  journal:{verified:!!verified,matched:!!matched,slot,record:verified?{id:saved.id,status:saved.status,latestClose:saved.latestClose??null,price:saved.last?.c??null,error:saved.error??null}:null,reason:!sameSlot?'CYCLE_CHANGED':!verified?(journal?.reason??'NO_CURRENT_JOURNAL'):matched?'MATCHED':saved.status==='MARKET_CLOSED'?'MARKET_CLOSED':saved.status==='UNAVAILABLE'?(saved.error??'JOURNAL_NO_DATA'):'NOT_MATCHED'}};
 }
 
+async function earlyLeadReplay(symbol,s,end){
+ if(!['BTCUSDT','ETHUSDT'].includes(symbol)||!Number.isSafeInteger(end)||end%M||end>Date.now()-1000)throw Error('INVALID_EARLY_REPLAY');
+ const data={};for(const [i,limit] of [['1m',1000],['5m',250],['15m',250]])data[i]=normalizeCandles(await get('v3/quote/klines',{symbol:s,interval:i,limit,endTime:end}),i,end);
+ const start=end-720*M,early=[],entries=[],reasons={};let covered=0,radarChecks=0,unknown=0;
+ const model=(i,n,t)=>toModel(tailAt(data[i].bars,n,t).slice(-125),n);
+ for(let t=start;t<=end;t+=M){
+  const o=model('1m',1,t),f=model('5m',5,t),h=model('15m',15,t);
+  if(o.length<124||f.length<124||h.length<124||[f,h].some(a=>{const x=o.find(b=>b.closeTime===a.at(-1).closeTime);return !x||Math.abs(x.close-a.at(-1).close)>Math.max(1e-10,x.close*1e-7)})){unknown++;continue}
+  covered++;const e=evaluateMarketEntry(symbol,o,f,h,t+1000);
+  reasons[e.reason??e.state]=(reasons[e.reason??e.state]??0)+1;
+  if(e.state==='SETUP')early.push({at:t,direction:e.direction,method:e.method});
+  if(t%(5*M))continue;radarChecks++;
+  const price=f.at(-1).close,a=radar.getAnalysis(f,h,price,t+1000),q=confirmAnalysis(symbol,a,{bid:price*.9998,ask:price*1.0002},t+1000);
+  if(q.gate==='PHONE_LONG_SHORT')entries.push({at:t,direction:q.direction});
+ }
+ const result=matchEarlyRadar(early,entries,start,end);
+ return {symbol,start,end,covered,unknown,radarChecks,reasons,...result,method:'EARLY existing SETUP at closed 1m; RADAR existing PHONE gate at closed 5m with historical close and assumed 4bps spread, no actual historic book; one-to-one same direction within 1–15m, no shared structural scenario ID; right-censored warnings pending; no trading changes',input:{one:data['1m'].bars,five:data['5m'].bars,fifteen:data['15m'].bars},ordersSent:0,marketPush:false};
+}
 async function historicalCandidate(symbol,s,at,exact=null){
  if(!UNIVERSE.includes(symbol))throw Error('NOT_CORE_MARKET');
  const data=await loadBars(s,[['5m',1000],['15m',500]],at),five=data['5m'].bars,fifteen=data['15m'].bars;
@@ -408,6 +427,7 @@ export default async function handler(req,res){
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
   if(mode==='breakout-research'){const {runBreakout}=await import('../lib/bingx-breakout-research.mjs');return res.status(200).json(await runBreakout({symbol,s,end:Number(req.query.end),start:req.query.start===undefined?undefined:Number(req.query.start),get,normalizeCandles,toModel,tailAt,radar,confirmAnalysis}));}
   if(mode==='quality-seven'){const {runQualitySeven}=await import('../lib/bingx-quality-seven.mjs');return res.status(200).json(await runQualitySeven({symbol,s,get,normalizeCandles,toModel,tailAt,priceContext,priceChoch,stepFibZones,radar,confirmAnalysis}));}
+  if(mode==='early-lead-replay')return res.status(200).json({...base,...await earlyLeadReplay(symbol,s,Number(req.query.end))});
   if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
   if(mode==='desktop-chart')return res.status(200).json(await desktopBingxChart(symbol,s,req.query.interval??'5m'));
   if(mode==='brain'){
