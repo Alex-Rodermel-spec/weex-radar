@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBingxLive,parseBingxLive} from '../bingx-desktop-live.mjs';
+import {createBingxLive,parseBingxLive,quoteTint} from '../bingx-desktop-live.mjs';
 import {displayRows} from '../desktop-live.mjs';
 import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 test('BingX live BTC ETH BTC, stale and late decoded packets, disconnect preserves closed history',async()=>{
@@ -32,4 +32,15 @@ test('captured BingX swap kline array uses top-level symbol and T=open time',()=
  assert.equal(parseBingxLive(frame,'BTCUSDT','1m',now),null);
  assert.equal(parseBingxLive(frame,'BTCUSDT','5m',start+300000),null);
  assert.equal(parseBingxLive({...frame,data:[...frame.data,...frame.data]},'BTCUSDT','5m',now),null);
+});
+
+test('quote tint follows ticks, equal stays stable, symbol and source reset',()=>{
+ let s=quoteTint(null,'BTCUSDT','BINGX_WS',{price:100,at:1});assert.equal(s.color,'');
+ s=quoteTint(s,'BTCUSDT','BINGX_WS',{price:101,at:2});assert.equal(s.color,'green');
+ s=quoteTint(s,'BTCUSDT','BINGX_WS',{price:101,at:3});assert.equal(s.color,'green');
+ assert.equal(quoteTint(s,'BTCUSDT','BINGX_WS',{price:99,at:2}),s);
+ s=quoteTint(s,'BTCUSDT','BINGX_WS',{price:99,at:4});assert.equal(s.color,'red');
+ s=quoteTint(s,'ETHUSDT','BINGX_WS',{price:10,at:5});assert.equal(s.color,'');
+ s=quoteTint(s,'ETHUSDT','BINGX_REST',{price:11,at:6});assert.equal(s.color,'');
+ assert.equal(quoteTint(s,'ETHUSDT','BINGX_WS',null),null);
 });

@@ -53,3 +53,12 @@ export function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket
  function snapshot(){const now=clock();return {bar:freshLive(bar,tf,now)?bar:null,price:price&&now-price.at<=15000&&price.at<=now+2000?price:null,connected:!!socket,symbol,tf,diagnostic:{...diagnostic}}}
  return {start,stop,snapshot};
 }
+
+// Display-only tick comparison. Equal quotes retain the last color; never flash.
+export function quoteTint(previous,symbol,source,quote){
+ if(!quote||!Number.isFinite(quote.price)||quote.price<=0||!Number.isSafeInteger(quote.at))return null;
+ const same=previous?.symbol===symbol&&previous?.source===source;
+ if(same&&quote.at<previous.at)return previous;
+ const color=!same?'':quote.price>previous.price?'green':quote.price<previous.price?'red':previous.color;
+ return {symbol,source,price:quote.price,at:quote.at,color};
+}
