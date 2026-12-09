@@ -10,7 +10,8 @@ import {assessNetCosts} from '../lib/net-costs.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {phoneGate} from '../lib/directional-notification-policy.mjs';
 import {cycle,cycleDecision,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
-import {historicalTest,historyRead,tradfiSave,tradfiRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
+import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
+import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -213,7 +214,7 @@ function pairedSettings(data,symbol,at){
 
 // Desktop migration: reuse original pure chart/overlay calculations, never the WEEX handler.
 async function desktopBingxChart(symbol,s,interval){
- if(!UNIVERSE.includes(symbol)||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('CORE_DESKTOP_PREVIEW_ONLY');
+ if(!(UNIVERSE.includes(symbol)&&toBingX(symbol)===s||Object.hasOwn(DESKTOP_TRADFI,symbol)&&DESKTOP_TRADFI[symbol]===s)||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('CORE_DESKTOP_PREVIEW_ONLY');
  const {desktopCandles,INTERVALS}=await import('./desktop-chart.mjs');
  const native=interval==='3m'?'1m':interval==='30m'?'15m':interval;
  const n=intervals[native],d=INTERVALS[interval],at=Date.now()-1000;
@@ -284,6 +285,38 @@ async function tradfiCandles(s){
  return {symbol:s,contractType:q.contractType,marketStatus:q.marketStatus,session,observedAt:now,apiCode:0,count:a.bars.length,latestClose:a.latestClose,ageMs:a.latestClose===null?null:now-a.latestClose,gaps:a.gaps,rejected:a.rejected,last:last??null,fresh:a.latestClose===slot,eligibleForReadOnlyPreview:a.latestClose===slot&&q.marketStatus==='open'&&session==='REGULAR'&&a.bars.length>=2&&a.bars.at(-2).t+300000===last.t,notTrade:true};
 }
 
+ 
+// Read-only desktop route; no writes, trade or push. Independent of pinned collector.
+export async function desktopTradfi(symbol,interval,{fetchPublic=get,chartRead=desktopBingxChart,journalRead=tradfiDesktopRead,clock=Date.now}={}){
+ if(!Object.hasOwn(DESKTOP_TRADFI,symbol)||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('UNSUPPORTED_DESKTOP_TRADFI');
+ const contract=DESKTOP_TRADFI[symbol],base={exchange:'BingX',scope:'DESKTOP_TRADFI_OBSERVATION',symbol,contract,interval,notTrade:true,signalPermission:false,marketPush:false,ordersSent:0};
+ const fail=reason=>({available:false,reason});
+ const safe=async fn=>{try{return await fn()}catch(e){return fail(String(e.message).slice(0,100))}};
+ const start=clock(),slot=Math.floor(start/300000)*300000;
+ const [schedule,journal]=await Promise.all([safe(()=>fetchPublic('v1/quote/tradingSchedule',{symbol:contract})),safe(()=>journalRead({key:symbol,contract,shard:Math.floor(Object.keys(TRADFI_EXACT).indexOf(symbol)/3),slot}))]);
+ const q=Array.isArray(schedule)?schedule.find(x=>x.symbol===contract):null,session=q?.sessions?.find(x=>x.startTime<=start&&start<x.endTime);
+ const sessionEnd=Number.isSafeInteger(session?.endTime)?session.endTime:null;
+ const state=!q?'NO_SCHEDULE':q.marketStatus!=='open'||session?.type!=='REGULAR'?'MARKET_CLOSED':!sessionEnd?'NO_SCHEDULE':'OPEN';
+ let reason=state==='OPEN'?null:state==='NO_SCHEDULE'?(schedule?.reason??'NO_TRADFI_SCHEDULE'):'MARKET_CLOSED';
+ let chart=fail(reason),five=fail(reason);
+ if(state==='OPEN'){
+  [chart,five]=await Promise.all([safe(()=>chartRead(symbol,contract,interval)),interval==='5m'?Promise.resolve(null):safe(()=>chartRead(symbol,contract,'5m'))]);
+  if(interval==='5m')five=chart;
+ }
+ const now=clock(),active=state==='OPEN'&&now<sessionEnd;
+ const duration=tf=>(tf==='3m'?3:tf==='30m'?30:intervals[tf])*M;
+ const valid=(c,tf)=>active&&c?.available===true&&c.symbol===symbol&&c.exchange==='BingX'&&c.interval===tf&&c.candleCloseTime===Math.floor((now-1000)/duration(tf))*duration(tf)&&Array.isArray(c.chart)&&c.chart.length>=10&&c.chart.at(-1)?.time+duration(tf)===c.candleCloseTime;
+ if(!active&&state==='OPEN')reason='MARKET_CLOSED';
+ if(!valid(chart,interval))chart=fail(reason??chart?.reason??'STALE_OR_GAPPED_CHART');
+ if(!valid(five,'5m'))five=fail(reason??five?.reason??'STALE_OR_GAPPED_5M');
+ const bar=five.available?five.chart.at(-1):null;
+ const sameSlot=Math.floor(now/300000)*300000===slot;
+ const saved=journal?.row,verified=sameSlot&&journal?.verified===true&&saved?.key===symbol&&saved?.symbol===contract;
+ const matched=verified&&bar&&saved.status==='OBSERVATION'&&saved.latestClose===five.candleCloseTime&&saved.latestClose===slot&&Number.isFinite(saved.last?.c)&&Math.abs(saved.last.c-bar.close)<=Math.max(1e-10,Math.abs(bar.close)*1e-7);
+ return {...base,observedAt:now,slot,marketState:active?'OPEN':state==='NO_SCHEDULE'?'NO_SCHEDULE':'MARKET_CLOSED',session:session?.type??null,sessionEnd,reason,chart,
+ panel:bar?{available:true,close:bar.close,candleCloseTime:five.candleCloseTime,ema20:bar.ema20??null,ema50:bar.ema50??null,structure:five.structure?.market?.bias??null,mode:'OBSERVATION_ONLY'}:fail(five.reason),
+ journal:{verified:!!verified,matched:!!matched,slot,record:verified?{id:saved.id,status:saved.status,latestClose:saved.latestClose??null,price:saved.last?.c??null,error:saved.error??null}:null,reason:!sameSlot?'CYCLE_CHANGED':!verified?(journal?.reason??'NO_CURRENT_JOURNAL'):matched?'MATCHED':saved.status==='MARKET_CLOSED'?'MARKET_CLOSED':saved.status==='UNAVAILABLE'?(saved.error??'JOURNAL_NO_DATA'):'NOT_MATCHED'}};
+}
 
 async function historicalCandidate(symbol,s,at,exact=null){
  if(!UNIVERSE.includes(symbol))throw Error('NOT_CORE_MARKET');
@@ -342,6 +375,7 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
+  if(mode==='desktop-tradfi')return res.status(200).json(await desktopTradfi(symbol,req.query.interval??'5m'));
   if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='retest-journal'){const {retestJournal}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestJournal({start:Number(req.query.start),count:Number(req.query.count??1)}));}
   if(mode==='micro-journal'){const {microRead}=await import('../lib/bingx-micro-snapshots.mjs');return res.status(200).json(await microRead());}

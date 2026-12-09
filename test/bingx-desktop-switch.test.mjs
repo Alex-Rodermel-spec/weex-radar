@@ -22,7 +22,7 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
  try{
   await import('../bingx-desktop.mjs');
   const buttons=$('markets').children.filter(x=>x.tag==='button');
-  assert.equal(buttons.length,26);assert.deepEqual(buttons.filter(x=>!x.disabled).map(x=>x.children[0].textContent),markets);
+  const extras=['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO'];assert.equal(buttons.length,25);assert.deepEqual(buttons.filter(x=>!x.disabled).map(x=>x.children[0].textContent),[...markets,...extras]);
   const btc=requests.splice(0);assert.equal(btc.length,3);complete(btc,'BTCUSDT',100);await tick();
   assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);
   buttons[1].onclick();const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
@@ -30,5 +30,15 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   buttons[0].onclick();const back=requests.splice(0);complete(back,'BTCUSDT',100);await tick();assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');
   buttons[1].onclick();const late=requests.splice(0);buttons[0].onclick();complete(requests.splice(0),'BTCUSDT',100);await tick();complete(late,'ETHUSDT',10);await tick();assert.equal($('symbol').textContent,'BTCUSDT');assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);
   for(const [i,s] of markets.entries()){if(i===0)continue;buttons[i].onclick();const batch=requests.splice(0);assert.equal(batch.filter(r=>r.q.get('symbol')===s).length,2);complete(batch,s,10);await tick();assert.equal($('symbol').textContent,s);assert.equal($('side').textContent,s);}
+
+  const {DESKTOP_TRADFI}=await import('../bingx-desktop-markets.mjs');
+  const tfResponse=(s,p,closed=false)=>({exchange:'BingX',scope:'DESKTOP_TRADFI_OBSERVATION',symbol:s,contract:DESKTOP_TRADFI[s],interval:'5m',notTrade:true,signalPermission:false,marketPush:false,observedAt:Date.now(),marketState:closed?'MARKET_CLOSED':'OPEN',sessionEnd:Date.now()+600000,session:'REGULAR',reason:closed?'MARKET_CLOSED':null,chart:closed?{available:false,reason:'MARKET_CLOSED'}:{exchange:'BingX',symbol:s,interval:'5m',available:true,notTrade:true,candleCloseTime:close,sourceInterval:'5m',chart:Array.from({length:10},(_,i)=>({time:close-(10-i)*300000,open:p,high:p,low:p,close:p}))},panel:closed?{available:false,reason:'MARKET_CLOSED'}:{available:true,close:p,candleCloseTime:close},journal:{verified:!closed,matched:!closed,slot:close,record:{id:'TF-'+s,status:'OBSERVATION',price:p},reason:closed?'NO_CURRENT_JOURNAL':'MATCHED'}});
+  for(const [i,s] of extras.entries()){
+   buttons[17+i].onclick();assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');const batch=requests.splice(0);assert.equal(batch.length,2);
+   for(const r of batch)if(r.q.get('mode')==='desktop-tradfi'){assert.equal(r.q.get('symbol'),s);respond(r,tfResponse(s,50+i))}else complete([r],s,0);
+   await tick();assert.equal($('symbol').textContent,s);assert.equal($('price').textContent,String(50+i));assert.equal($('decisionTitle').textContent,'НАБЛЮДЕНИЕ · БЕЗ ВХОДА');assert.match($('receiptPanel').children[1].textContent,new RegExp('TF-'+s));
+  }
+  buttons[17].onclick();const closed=requests.splice(0);for(const r of closed)if(r.q.get('mode')==='desktop-tradfi')respond(r,tfResponse('XAU',50,true));else complete([r],'XAU',0);await tick();assert.equal($('price').textContent,'—');assert.equal($('decisionTitle').textContent,'РЫНОК ЗАКРЫТ');assert.doesNotMatch($('receiptPanel').children[1].textContent,/TF-CSCO/);
+  buttons[18].onclick();const lateTf=requests.splice(0);buttons[16].onclick();complete(requests.splice(0),'XAUTUSDT',100);await tick();for(const r of lateTf)if(r.q.get('mode')==='desktop-tradfi')respond(r,tfResponse('XAG',99));else complete([r],'XAG',0);await tick();assert.equal($('symbol').textContent,'XAUTUSDT');assert.equal($('price').textContent,'100');assert.doesNotMatch($('receiptPanel').children[1].textContent,/TF-XAG/);
  }finally{Object.assign(globalThis,originals)}
 });

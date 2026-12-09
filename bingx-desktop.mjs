@@ -1,7 +1,8 @@
 import {displayRows} from './desktop-live.mjs';
+import {DESKTOP_TRADFI} from './bingx-desktop-markets.mjs';
 const $=id=>document.getElementById(id),api='/api/bingx-market-preview',symbols='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
 const intervals={'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240};
-let selected='BTCUSDT',interval='5m',chartRows=null,rawStructure=null,structure=null,chartAt=0,liveValue=null,visibleCount=75,cursor=null,busy=false,seq=0,lastBrain=null,lastStatus=null;
+let selected='BTCUSDT',interval='5m',chartRows=null,rawStructure=null,structure=null,chartAt=0,liveValue=null,visibleCount=75,cursor=null,busy=false,seq=0,lastBrain=null,lastStatus=null,lastTradfi=null;
 const chartHint='Наведи курсор на свечу · колесо мыши для масштаба';
 const emaLayers=[['ema9','#66dcb0'],['ema20','#eec980'],['ema50','#8eb9fa'],['ema200','#b69af7']];
 const layers=new Set(['ema9','ema20','ema50','zigzag','triangle','wedge','fib','range','structure','levels','volume']);
@@ -46,11 +47,12 @@ $('zoomIn').onclick=()=>zoom(-12);$('zoomOut').onclick=()=>zoom(12);$('zoomReset
 $('chart').addEventListener('wheel',e=>{if(!chartRows)return;e.preventDefault();zoom(e.deltaY<0?-8:8)},{passive:false});
 $('chart').addEventListener('pointermove',e=>{const r=$('chart').getBoundingClientRect();cursor={x:e.clientX-r.left,y:e.clientY-r.top};draw()});$('chart').addEventListener('pointerleave',()=>{cursor=null;draw()});
 
-// The remaining original terminal instruments stay visible, but do not load WEEX data.
-$('markets').append(el('div','TRADFI · наблюдение отдельно','market-group'));
-for(const s of ['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO','KO']){
- const b=el('button',''),name=el('span',s),tag=el('span',s==='KO'?'НЕ ПОДТВЕРЖДЁН':'НЕ ПОДКЛЮЧЁН','market-label muted');
- b.append(name,tag);b.disabled=true;b.title='TradFi — отдельная проверка #301; график не подключён';$('markets').append(b);
+const tradfiButtons=new Map(),isTradfi=s=>Object.hasOwn(DESKTOP_TRADFI,s);
+$('markets').append(el('div','TRADFI · 8 · наблюдение','market-group'));
+for(const s of Object.keys(DESKTOP_TRADFI)){
+ const b=el('button',''),name=el('span',s),tag=el('span','НАБЛЮДЕНИЕ','market-label muted');
+ b.append(name,tag);tradfiButtons.set(s,tag);selectButtons.set(s,b);b.setAttribute('aria-pressed','false');b.title=DESKTOP_TRADFI[s]+' · только наблюдение';
+ b.onclick=()=>{if(s===selected)return;selected=s;visibleCount=75;for(const [key,btn] of selectButtons)btn.setAttribute('aria-pressed',String(key===s));refresh()};$('markets').append(b);
 }
 function clearChart(reason='Загрузка '+selected+'…'){chartRows=null;rawStructure=null;structure=null;chartAt=0;cursor=null;liveValue=null;msg('chartLabel','BingX · '+selected+' · '+interval);msg('liveReadout','—');$('chart').hidden=true;$('chartEmpty').hidden=false;msg('chartStatus',reason);msg('chartEmpty',reason);msg('price','—');msg('structureStatus','Нет подтверждённых данных структуры');msg('ohlc',chartHint)}
 function showChart(d){
@@ -61,9 +63,10 @@ function showChart(d){
 function renderMarket(d){
  if(d.scope!=='BINGX_301_PC_STATUS'||d.expected!==17||!Array.isArray(d.rows))throw Error('BAD_STATUS');
  lastStatus=d;const map=new Map(d.rows.map(r=>[r.symbol,r]));for(const [s,t] of marketButtons){const r=map.get(s);t.textContent=r?.decision==='CONFIRMED'?r.direction:r?.decision==='NO_SIGNAL'?'НЕТ СИГНАЛА':r?.decision==='WAIT_CYCLE'?'СБОР':r?.decision==='EXPIRED_CONFIRMATION'?'ИСТЁК':'НЕТ ДАННЫХ';t.className='market-label '+(r?.decision==='CONFIRMED'?(r.direction==='LONG'?'green':'red'):r?.decision==='NO_DATA'?'red':'muted');t.title=(r?.reason??'нет записи')+' · '+clock(r?.expectedClose);}
- msg('overviewStatus',d.verified+'/17 · журнал '+clock(d.slot));const top=$('topWatches');top.replaceChildren();for(const r of d.rows.filter(r=>r.decision==='CONFIRMED'))top.append(el('span',r.symbol+' '+r.direction,r.direction==='LONG'?'green':'red'));if(!top.children.length)msg('topWatches',d.verified?'Нет активных подтверждений в прочитанном цикле':'Нет данных');renderDecision();
+ msg('overviewStatus',d.verified+'/17 core · 8 TradFi отдельно · журнал '+clock(d.slot));const top=$('topWatches');top.replaceChildren();for(const r of d.rows.filter(r=>r.decision==='CONFIRMED'))top.append(el('span',r.symbol+' '+r.direction,r.direction==='LONG'?'green':'red'));if(!top.children.length)msg('topWatches',d.verified?'Нет активных подтверждений в прочитанном цикле':'Нет данных');renderDecision();
 }
 function renderDecision(){
+ if(isTradfi(selected)){renderTradfiDecision();return}
  const now=Date.now(),d=lastStatus&&now-lastStatus.observedAt<=90000?lastStatus.rows?.find(r=>r.symbol===selected):null,b=lastBrain,fresh=b?.symbol===selected&&Number.isFinite(b.observedAt)&&now-b.observedAt>=0&&now-b.observedAt<=90000,agree=fresh&&d?.journalVerified===true&&b.evidence?.five?.closeTime===d.lastVerifiedClose&&Math.abs(b.evidence.five.close-d.price)<=Math.max(1e-10,Math.abs(d.price)*1e-7);
  const state=d?.decision??'NO_DATA';msg('decisionSymbol',selected);renderReceipt(d);
  const active=state==='CONFIRMED'&&agree&&b.confirmation?.gate==='PHONE_LONG_SHORT'&&b.confirmation.direction===d.direction&&now<d.expectedClose+180000;
@@ -78,6 +81,31 @@ function renderDecision(){
  for(const id of ['decisionEntry','decisionTake','decisionStop','decisionRR'])msg(id,'—');
  msg('decisionQuote',fresh&&b.quoteFresh?fmt((b.book.bid+b.book.ask)/2):'—');const sec=p?.nextCheckAt?Math.max(0,Math.ceil((p.nextCheckAt-now)/1000)):null;msg('decisionTimer',sec===null?'—':String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'));
  const ctx=$('decisionContext');ctx.replaceChildren();for(const [k,v] of [['RADAR',fresh?(b.radar.stage??b.confirmation.gate):'—'],['EARLY',fresh?b.early.state:'—'],['FORECAST',fresh?b.forecast.direction:'—'],['PRESSURE','НЕТ ДАННЫХ'],['STRUCTURE',structure?.market?.bias??'—']]){const a=el('div','');a.append(el('small',k),el('b',v??'—'));ctx.append(a)}
+}
+function tradfiReason(r){return ({MARKET_CLOSED:'РЫНОК ЗАКРЫТ',NO_TRADFI_SCHEDULE:'НЕТ РАСПИСАНИЯ',NO_CURRENT_JOURNAL:'НЕТ ЗАПИСИ ТЕКУЩЕГО ЦИКЛА',NOT_MATCHED:'НЕТ СОВПАДЕНИЯ С 5M',STALE_OR_GAPPED_CHART:'ГРАФИК УСТАРЕЛ / ПРОПУСКИ',STALE_OR_GAPPED_5M:'5M УСТАРЕЛ / ПРОПУСКИ',CYCLE_CHANGED:'СМЕНИЛСЯ ЦИКЛ',MATCHED:'СОВПАДАЕТ С 5M'})[r]??r??'НЕТ ДАННЫХ'}
+function renderTradfiDecision(){
+ const now=Date.now(),d=lastTradfi?.symbol===selected?lastTradfi:null;
+ const active=d?.marketState==='OPEN'&&now<d.sessionEnd&&now-d.observedAt>=0&&now-d.observedAt<=90000;
+ const current=active&&d.panel?.available===true&&d.panel.candleCloseTime===Math.floor((now-1000)/300000)*300000,p=current?d.panel:null;
+ const j=d?.journal,verified=j?.verified===true&&j.slot===Math.floor(now/300000)*300000;
+ const title=!d?'ОЖИДАНИЕ ДАННЫХ':d.marketState==='MARKET_CLOSED'||(d.marketState==='OPEN'&&now>=d.sessionEnd)?'РЫНОК ЗАКРЫТ':!p?'НЕТ СВЕЖИХ ДАННЫХ':'НАБЛЮДЕНИЕ · БЕЗ ВХОДА';
+ msg('decisionSymbol',selected);msg('decisionTitle',title);$('decisionTitle').className='decision-head neutral';
+ msg('decisionSource','BingX · '+DESKTOP_TRADFI[selected]+' · TradFi');
+ msg('decisionReason',(p?'5m · '+clock(p.candleCloseTime):tradfiReason(d?.reason??d?.panel?.reason))+' · торговые подтверждения не подключены');
+ for(const id of ['decisionEntry','decisionTake','decisionStop','decisionRR','decisionQuote','decisionTimer'])msg(id,'—');
+ $('dynamicPlanPanel').replaceChildren(el('p','SMART ENTRY · только наблюдение'),el('small','Таймер входа и торговые сигналы для TradFi не активированы.'));
+ $('scenarioStatus').replaceChildren(el('p',title),el('small','Только чтение рынка; без пушей и ордеров.'));
+ const ctx=$('decisionContext');ctx.replaceChildren();for(const [k,v] of [['СЕССИЯ',d?.session??'—'],['5M CLOSE',fmt(p?.close)],['EMA20',fmt(p?.ema20)],['EMA50',fmt(p?.ema50)],['СТРУКТУРА',p?.structure??'—']]){const a=el('div','');a.append(el('small',k),el('b',v));ctx.append(a)}
+ const r=verified?j.record:null,root=$('receiptPanel');root.replaceChildren(el('p',selected+' · '+(r?.status??'НЕТ СВЕЖЕЙ ЗАПИСИ')),el('small','Журнал · '+clock(j?.slot)+(r?.id?' · ID '+r.id:'')),el('p',verified&&current&&j.matched?'СОВПАДАЕТ С 5M · '+fmt(r.price):tradfiReason(verified?(j.matched?'NOT_MATCHED':j.reason):'NO_CURRENT_JOURNAL')),el('small','SERVER_CRON_TRADFI · наблюдение · без ntfy'));
+ const tag=tradfiButtons.get(selected);tag.textContent=title==='НАБЛЮДЕНИЕ · БЕЗ ВХОДА'?'НАБЛЮДЕНИЕ':title;tag.title=DESKTOP_TRADFI[selected];
+ if(d&&!active&&chartRows)clearChart(title);
+ if(d&&chartAt&&chartAt!==Math.floor((now-1000)/(intervals[interval]*60000))*intervals[interval]*60000)clearChart('НЕТ СВЕЖЕГО ГРАФИКА');
+}
+function renderTradfi(d){
+ if(d.exchange!=='BingX'||d.scope!=='DESKTOP_TRADFI_OBSERVATION'||d.symbol!==selected||d.contract!==DESKTOP_TRADFI[selected]||d.interval!==interval||d.signalPermission!==false||d.marketPush!==false||d.notTrade!==true)throw Error('WRONG_TRADFI_SOURCE');
+ lastTradfi=d;
+ if(d.chart?.available===true&&d.marketState==='OPEN'&&Date.now()<d.sessionEnd)showChart(d.chart);else clearChart(tradfiReason(d.chart?.reason??d.reason));
+ msg('forecastStatus','TradFi · наблюдение; торговый FORECAST не активирован');msg('early','EARLY · не активирован для TradFi');msg('bookStatus','Стакан TradFi не подключён');renderTradfiDecision();
 }
 function renderBrain(b){
  if(b.exchange!=='BingX'||b.symbol!==selected||b.notTrade!==true||!b.evidence?.sameExchangeTimeframeCloseMatched||!b.evidence?.closedOnly)throw Error('WRONG_SOURCE');
@@ -101,8 +129,11 @@ function clearBrain(reason='Загрузка '+selected+'…'){
  msg('pressureStatus','BingX · нет подтверждённых данных');
 }
 async function refresh(){
- const id=++seq,tf=interval,symbol=selected;busy=true;$('refresh').disabled=true;msg('symbol',symbol);clearChart();clearBrain();renderDecision();
+ const id=++seq,tf=interval,symbol=selected;busy=true;$('refresh').disabled=true;msg('symbol',symbol);clearChart();clearBrain();lastTradfi=null;renderDecision();
  const current=()=>id===seq&&symbol===selected&&tf===interval;
+ if(isTradfi(symbol)){
+  await Promise.allSettled([endpoint('mode=desktop-tradfi&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())renderTradfi(d)}).catch(e=>{if(current()){lastTradfi=null;clearChart('НЕТ ДАННЫХ · '+e.message);clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false}return;
+ }
  await Promise.allSettled([endpoint('mode=desktop-chart&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())showChart(d)}).catch(e=>{if(current()){clearChart('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),endpoint('mode=brain&symbol='+encodeURIComponent(symbol)).then(d=>{if(current())renderBrain(d)}).catch(e=>{if(current()){clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false}
 }
 for(const id of ['bookEnabled','memoryEnabled','memoryExport','newsLoad','statsLoad'])$(id).disabled=true;
