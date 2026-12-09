@@ -264,7 +264,7 @@ async function brain(s,symbol,at,fetchPublic=get,{desktop=false}={}){
  return {policy:'bingx-existing-brain-preview-v1',observedAt:now,closedAt:one.at(-1).closeTime,quoteFresh:mid!==null,book,
  evidence:{source:'BingX public swap v3/quote/klines',oneCount:one.length,fiveCount:five.length,fifteenCount:fifteen.length,five:{...five.at(-1),takerBuyVolume:null},sameExchangeTimeframeCloseMatched:true,closedOnly:true},
  confirmation:confirmAnalysis(symbol,a,mid===null?null:book,now),observationDirection:a.direction??(f.combinedDirection==='LONG_BIAS'?'LONG':f.combinedDirection==='SHORT_BIAS'?'SHORT':null),
- radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
+ radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt,...(a.direction&&mid!==null?{entrySnapshot:{direction:a.direction,candleCloseTime:a.candleCloseTime,entry:a.livePrice,stop:a.stop,target:a.take,bid:book.bid,ask:book.ask,quoteAt:book.exchangeTime}}:{})},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
  ...(desktop?{displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY'}:{}),
