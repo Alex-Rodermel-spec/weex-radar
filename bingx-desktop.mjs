@@ -2,10 +2,11 @@ import {displayRows,LIVE_INTERVALS,freshLive} from './desktop-live.mjs';
 import {createBingxLive,supportsLive,quoteTint} from './bingx-desktop-live.mjs';
 import {liveContract,tradfiSessionActive} from './bingx-live-symbols.mjs';
 import {DESKTOP_TRADFI} from './bingx-desktop-markets.mjs';
-import {bingxWatch,freshTradeSample} from './bingx-desktop-watch.mjs';
+import {bingxWatch,freshTradeSample,tradfiWatch,displayFrameState,overviewTimer} from './bingx-desktop-watch.mjs';
 const $=id=>document.getElementById(id),api='/api/bingx-market-preview',symbols='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
 const intervals={'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240};
 let selected='BTCUSDT',interval='5m',chartRows=null,rawStructure=null,structure=null,chartAt=0,liveValue=null,visibleCount=75,cursor=null,busy=false,seq=0,lastBrain=null,lastStatus=null,lastTradfi=null,chartSymbol=null,chartTF=null,liveKey=null,lastLiveConnect=0,lastClosedRetry=0,restLive=null,restGeneration=0,restBusy=false,lastRestPoll=0,restBackoffUntil=0,restError=null,priceTint=null;
+let nextAutoCheckAt=Date.now()+60000;
 const chartHint='Наведи курсор на свечу · колесо мыши для масштаба';
 const emaLayers=[['ema9','#66dcb0'],['ema20','#eec980'],['ema50','#8eb9fa'],['ema200','#b69af7']];
 const layers=new Set(['ema9','ema20','ema50','zigzag','triangle','wedge','fib','range','structure','levels','volume']);
@@ -113,9 +114,18 @@ function paintMarket(){
  const d=lastStatus;if(!d)return;const now=Date.now(),map=new Map(d.rows.map(r=>[r.symbol,r]));
  const active=[],watches=[];
  for(const [s,t] of marketButtons){const r=map.get(s),v=bingxWatch(r,d.slot,now);t.textContent=v.label;t.className='market-label '+v.color;t.title=(r?.diagnostic?.advisorReason??r?.reason??'нет записи')+' · '+clock(r?.expectedClose)+(v.watch?' · направление наблюдения, не вход':'');if(v.active)active.push(r);if(v.watch)watches.push(r);}
- msg('overviewStatus',d.verified+'/17 core · '+watches.length+' WATCH · '+active.length+' входов · 8 TradFi отдельно · журнал '+clock(d.slot));
+ const tf=d.tradfi?.scope==='TRADFI_JOURNAL_OVERVIEW'&&d.tradfi.slot===d.slot?d.tradfi:null,tm=new Map((tf?.rows??[]).map(r=>[r.key,r]));
+ let tfVerified=0,tfDirections=0;
+ for(const [s,t] of tradfiButtons){const r=tm.get(s),v=tradfiWatch(r,d.slot,now);t.textContent=v.label;t.className='market-label '+v.color;t.title=(v.reason==='DIRECTION_NOT_RECORDED'?'Свежая 5M свеча, direction=null: журнал не содержит направления':v.reason)+' · '+clock(r?.latestClose);if(r?.verified)tfVerified++;if(['LONG','SHORT','NEUTRAL'].includes(r?.direction)&&r.fresh&&d.slot===Math.floor(now/300000)*300000)tfDirections++;}
+ msg('overviewStatus',d.verified+'/17 core · '+watches.length+' WATCH · '+active.length+' входов · TradFi '+tfVerified+'/8 записей, '+tfDirections+'/8 направлений · журнал '+clock(d.slot)+' · обзор '+clock(d.observedAt));
+ $('overviewStatus').setAttribute('data-observed-at',String(d.observedAt));
  const top=$('topWatches');top.replaceChildren();for(const r of active)top.append(el('span',r.symbol+' '+r.direction,r.direction==='LONG'?'green':'red'));if(!top.children.length)msg('topWatches',d.verified?'Нет активных подтверждений · WATCH: '+watches.length:'Нет данных');
 }
+function appendFrame(grid,n,f,now,fresh){
+ const v=displayFrameState(f,n,now,fresh),a=el('div',''),label=el('b',v.label,v.color);
+ a.append(el('small',n>=60?n/60+'H':n+'M'),label,el('small',(v.end?clock(v.end)+' · ':'')+v.reason));a.title=v.reason;grid.append(a);
+}
+function timerText(now){return overviewTimer({nextAt:nextAutoCheckAt,now,enabled:$('auto').checked&&!document.hidden,busy});}
 function renderDecision(){
  if(isTradfi(selected)){renderTradfiDecision();return}
  const now=Date.now(),currentSlot=Math.floor(now/300000)*300000,d=lastStatus&&now-lastStatus.observedAt<=90000&&lastStatus.slot===currentSlot?lastStatus.rows?.find(r=>r.symbol===selected):null,b=lastBrain,fresh=b?.symbol===selected&&Number.isFinite(b.observedAt)&&now-b.observedAt>=0&&now-b.observedAt<=90000,agree=fresh&&d?.journalVerified===true&&b.evidence?.five?.closeTime===d.lastVerifiedClose&&d.lastVerifiedClose===currentSlot&&(interval!=='5m'||(chartSymbol===selected&&chartTF==='5m'&&chartAt===d.lastVerifiedClose&&Math.abs(chartRows.at(-1).close-d.price)<=Math.max(1e-10,Math.abs(d.price)*1e-7)))&&Math.abs(b.evidence.five.close-d.price)<=Math.max(1e-10,Math.abs(d.price)*1e-7);
@@ -126,11 +136,11 @@ function renderDecision(){
  msg('decisionSource','BingX #301 · '+selected+' · журнал '+clock(d?.expectedClose??currentSlot)+' · расчёт 5m '+clock(fresh?b.evidence?.five?.closeTime:null)+' · график '+clock(chartAt||null)+(d?.id?' · ID '+d.id:'')+(d?.ntfyId?' · ntfy '+d.ntfyId:d?.journalVerified?' · без нового пуша':''));
  msg('decisionReason',(d?.reason??'Нет свежей записи')+(agree&&b.radar?.reason?' · '+b.radar.reason:'')+(agree?' · совпали 5m и цена':fresh?' · расчёт и журнал относятся к разным контекстам / нет сверки':' · расчёт не получен или устарел'));
  const p=fresh&&b.timer?.expiresAt>now?b.timer:null;const panel=$('dynamicPlanPanel');panel.replaceChildren(el('p',p?('SMART ENTRY · '+(active?'сценарий':'НАБЛЮДЕНИЕ · БЕЗ ВХОДА')+' · '+p.state+' · '+(p.direction??'—')):'SMART ENTRY · нет свежих данных','brain-status'));
- const grid=el('div','','brain-tf');for(const n of [240,60,30,15,5,3,1]){const f=fresh?b.displayFrames?.[n]:null,v=f?.end===Math.floor((now-1000)/(n*60000))*n*60000?f.dir:null;const a=el('div','');a.append(el('small',n>=60?n/60+'H':n+'M'),el('b',v===1?'LONG':v===-1?'SHORT':v===0?'NEUTRAL':'—',v===1?'green':v===-1?'red':'neutral'));grid.append(a)}const a=el('div','');a.append(el('small','LIVE'),el('b','—'));grid.append(a);panel.append(grid);
- const levels=el('div','','brain-levels');for(const [k,v] of [['ENTRY · условный',p?.entry],['ENTRY · модельный',null],['TP1 · отметка',p?.take1],['TP2 · цель',p?.take2],['SL',p?.stop],['EXIT · модельный',null]])levels.append(el('span',k),el('b',fmt(v)));panel.append(levels,el('small','7 TF: закрытые свечи, направление по цене, без FLOW. Уровни условные; без подтверждения журнала нет входа или пуша. FOLLOWER/NEWS не доказаны.','brain-note'),el('p',p?'TIMER · '+clock(p.nextCheckAt)+(p.nextCheckAt>now?' · проверка через '+Math.ceil((p.nextCheckAt-now)/1000)+' сек':' · ожидаем обновление'):'TIMER · нет данных','brain-timer'));
+ const grid=el('div','','brain-tf');for(const n of [240,60,30,15,5,3,1])appendFrame(grid,n,b?.displayFrames?.[n],now,fresh);const a=el('div','');a.append(el('small','LIVE'),el('b','—'));grid.append(a);panel.append(grid);
+ const levels=el('div','','brain-levels');for(const [k,v] of [['ENTRY · условный',p?.entry],['ENTRY · модельный',null],['TP1 · отметка',p?.take1],['TP2 · цель',p?.take2],['SL',p?.stop],['EXIT · модельный',null]])levels.append(el('span',k),el('b',fmt(v)));panel.append(levels,el('small','7 TF: закрытые свечи, направление по цене, без FLOW. Уровни условные; без подтверждения журнала нет входа или пуша. FOLLOWER/NEWS не доказаны.','brain-note'),el('p',timerText(now),'brain-timer'));
  const sc=$('scenarioStatus');sc.replaceChildren(el('p',p?(active?'':'НАБЛЮДЕНИЕ · БЕЗ ВХОДА · ')+p.state+' · '+p.reason:'Нет свежего сценария'),el('small','7 TF: контекст по закрытой цене. План наблюдения, не прогноз времени входа; сохранённое сопровождение MEMORY пока не подключено.'));
  for(const id of ['decisionEntry','decisionTake','decisionStop','decisionRR'])msg(id,'—');
- msg('decisionQuote',fresh&&b.quoteFresh?fmt((b.book.bid+b.book.ask)/2):'—');const sec=p?.nextCheckAt?Math.max(0,Math.ceil((p.nextCheckAt-now)/1000)):null;msg('decisionTimer',sec===null?'—':String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'));
+ msg('decisionQuote',fresh&&b.quoteFresh?fmt((b.book.bid+b.book.ask)/2):'—');msg('decisionTimer',timerText(now));
  const ctx=$('decisionContext');ctx.replaceChildren();for(const [k,v] of [['RADAR',fresh?(b.radar.stage??b.confirmation.gate):'—'],['EARLY',fresh?b.early.state:'—'],['FORECAST',fresh?b.forecast.direction:'—'],['PRESSURE','НЕТ ДАННЫХ'],['STRUCTURE',structure?.market?.bias??'—']]){const a=el('div','');a.append(el('small',k),el('b',v??'—'));ctx.append(a)}
 }
 function tradfiReason(r){return ({MARKET_CLOSED:'РЫНОК ЗАКРЫТ',NO_TRADFI_SCHEDULE:'НЕТ РАСПИСАНИЯ',NO_CURRENT_JOURNAL:'НЕТ ЗАПИСИ ТЕКУЩЕГО ЦИКЛА',NOT_MATCHED:'НЕТ СОВПАДЕНИЯ С 5M',STALE_OR_GAPPED_CHART:'ГРАФИК УСТАРЕЛ / ПРОПУСКИ',STALE_OR_GAPPED_5M:'5M УСТАРЕЛ / ПРОПУСКИ',CYCLE_CHANGED:'СМЕНИЛСЯ ЦИКЛ',MATCHED:'СОВПАДАЕТ С 5M'})[r]??r??'НЕТ ДАННЫХ'}
@@ -144,14 +154,14 @@ function renderTradfiDecision(){
  msg('decisionSymbol',selected);msg('decisionTitle',title);$('decisionTitle').className='decision-head neutral';
  msg('decisionSource','BingX · '+DESKTOP_TRADFI[selected]+' · TradFi');
  msg('decisionReason',(p?'5m · '+clock(p.candleCloseTime):tradfiReason(d?.reason??d?.panel?.reason))+' · торговые подтверждения не подключены');
- for(const id of ['decisionEntry','decisionTake','decisionStop','decisionRR','decisionQuote','decisionTimer'])msg(id,'—');
+ for(const id of ['decisionEntry','decisionTake','decisionStop','decisionRR','decisionQuote'])msg(id,'—');msg('decisionTimer',timerText(now));
  const panel=$('dynamicPlanPanel');panel.replaceChildren(el('p','SMART ENTRY · НАБЛЮДЕНИЕ · '+(pPlan?pPlan.state+' · '+pPlan.direction:'нет свежего плана')));
- const grid=el('div','','brain-tf');for(const n of [240,60,30,15,5,3,1]){const f=o?.frames?.[n],v=f?.end===Math.floor((now-1000)/(n*60000))*n*60000?f.dir:null,a=el('div','');a.append(el('small',n>=60?n/60+'H':n+'M'),el('b',v===1?'LONG':v===-1?'SHORT':v===0?'NEUTRAL':'—',v===1?'green':v===-1?'red':'neutral'));grid.append(a)}panel.append(grid);
- const levels=el('div','','brain-levels');for(const [k,v] of [['ENTRY · условный',pPlan?.entry],['TP1 · отметка',pPlan?.take1],['TP2 · цель',pPlan?.take2],['SL',pPlan?.stop]])levels.append(el('span',k),el('b',fmt(v)));panel.append(levels,el('p',pPlan?'TIMER · '+clock(pPlan.nextCheckAt)+(pPlan.nextCheckAt>now?' · проверка через '+Math.ceil((pPlan.nextCheckAt-now)/1000)+' сек':' · ожидаем обновление'):'TIMER · нет данных','brain-timer'),el('small','Контекст цены 5M/15M; не подтверждение входа, без ntfy и ордеров. Пробелы сессии не заполняются.'));
+ const grid=el('div','','brain-tf');for(const n of [240,60,30,15,5,3,1])appendFrame(grid,n,o?.frames?.[n],now,!!o);panel.append(grid);
+ const levels=el('div','','brain-levels');for(const [k,v] of [['ENTRY · условный',pPlan?.entry],['TP1 · отметка',pPlan?.take1],['TP2 · цель',pPlan?.take2],['SL',pPlan?.stop]])levels.append(el('span',k),el('b',fmt(v)));panel.append(levels,el('p',timerText(now),'brain-timer'),el('small','Контекст цены 5M/15M; не подтверждение входа, без ntfy и ордеров. Пробелы сессии не заполняются.'));
  $('scenarioStatus').replaceChildren(el('p',title),el('small',pPlan?.reason??'Только чтение рынка; без пушей и ордеров.'));
  const ctx=$('decisionContext');ctx.replaceChildren();for(const [k,v] of [['СЕССИЯ',d?.session??'—'],['5M CLOSE',fmt(p?.close)],['EMA20',fmt(p?.ema20)],['EMA50',fmt(p?.ema50)],['СТРУКТУРА',p?.structure??'—']]){const a=el('div','');a.append(el('small',k),el('b',v));ctx.append(a)}
  const r=verified?j.record:null,root=$('receiptPanel');root.replaceChildren(el('p',selected+' · '+(r?.status??'НЕТ СВЕЖЕЙ ЗАПИСИ')),el('small','Журнал · '+clock(j?.slot)+(r?.id?' · ID '+r.id:'')),el('p',verified&&current&&j.matched?'СОВПАДАЕТ С 5M · '+fmt(r.price):tradfiReason(verified?(j.matched?'NOT_MATCHED':j.reason):'NO_CURRENT_JOURNAL')),el('small','SERVER_CRON_TRADFI · наблюдение · без ntfy'));
- const tag=tradfiButtons.get(selected);tag.textContent=o?.watch&&p?o.watch+' WATCH':title==='НАБЛЮДЕНИЕ · БЕЗ ВХОДА'?(o?'NEUTRAL':'НАБЛЮДЕНИЕ'):title;tag.className='market-label '+(o?.watch&&p?(o.watch==='LONG'?'green':'red'):'muted');tag.title=DESKTOP_TRADFI[selected]+' · только наблюдение';
+ // Common list is journal-only, independent of selected-card calculation.
  if(d&&!active&&chartRows)msg('chartStatus','АРХИВ · '+title);
  if(!active){$('forecast').hidden=true;if(liveKey)syncLive();}
 }
@@ -173,7 +183,7 @@ function renderBrain(b){
  renderDecision();
 }
 let overviewSeq=0;
-async function overview(){const id=++overviewSeq;try{const d=await endpoint('mode=pc-status');if(id===overviewSeq)renderMarket(d)}catch(e){if(id!==overviewSeq)return;lastStatus=null;msg('overviewStatus','НЕТ ДАННЫХ · '+e.message);for(const t of marketButtons.values()){t.textContent='НЕТ ДАННЫХ';t.className='market-label red';t.title='Нет свежего журнала'}renderDecision()}}
+async function overview(){const id=++overviewSeq;try{const d=await endpoint('mode=pc-status&overview=1');if(id===overviewSeq)renderMarket(d)}catch(e){if(id!==overviewSeq)return;lastStatus=null;msg('overviewStatus','НЕТ ДАННЫХ · '+e.message);for(const t of [...marketButtons.values(),...tradfiButtons.values()]){t.textContent='НЕТ СВЕЖИХ ДАННЫХ';t.className='market-label red';t.title='Нет свежего журнала'}renderDecision()}}
 function renderReceipt(r){
  const root=$('receiptPanel'),a=el('a','История всех подтверждений');a.href='/bingx-history.html';
  root.replaceChildren(el('p',selected+' · '+(r?.journalVerified===true?r.decision:'НЕТ СВЕЖЕЙ ЗАПИСИ')),el('small','Журнал · '+clock(r?.expectedClose)+(r?.journalVerified&&r.id?' · ID '+r.id:'')));
@@ -219,19 +229,20 @@ async function readLineage(){
 if($('lineageReload'))$('lineageReload').onclick=readLineage;
 if($('lineageDetail'))$('lineageDetail').addEventListener('toggle',()=>{if($('lineageDetail').open)readLineage()});
 async function refresh(){
- const id=++seq,tf=interval,symbol=selected;if(sampleSymbol!==symbol){sampleSeq++;sampleSymbol=symbol;tradeSample=null;$('tradeSampleLoad').disabled=false;paintTradeSample()}busy=true;$('refresh').disabled=true;msg('symbol',symbol);if(chartSymbol!==symbol||chartTF!==tf||!supportsLive(symbol))clearChart();clearBrain();if(lastTradfi?.symbol!==symbol){if(lastTradfi?.symbol&&tradfiButtons.has(lastTradfi.symbol)){const t=tradfiButtons.get(lastTradfi.symbol);t.textContent='НАБЛЮДЕНИЕ';t.className='market-label muted'}lastTradfi=null}syncLive();renderDecision();
+ const id=++seq,tf=interval,symbol=selected;if(sampleSymbol!==symbol){sampleSeq++;sampleSymbol=symbol;tradeSample=null;$('tradeSampleLoad').disabled=false;paintTradeSample()}busy=true;$('refresh').disabled=true;msg('symbol',symbol);if(chartSymbol!==symbol||chartTF!==tf||!supportsLive(symbol))clearChart();clearBrain();if(lastTradfi?.symbol!==symbol)lastTradfi=null;syncLive();renderDecision();
  const current=()=>id===seq&&symbol===selected&&tf===interval;
  if($('lineagePanel')){$('lineagePanel').textContent='Журнал · '+symbol+' · открой для проверки';lineageSeq++;if($('lineageDetail')?.open)readLineage()}
  if(isTradfi(symbol)){
-  await Promise.allSettled([endpoint('mode=desktop-tradfi&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())renderTradfi(d)}).catch(e=>{if(current()){lastTradfi=null;syncLive();if(chartRows&&chartSymbol===symbol)msg('chartStatus','АРХИВ · '+e.message);else clearChart('НЕТ ДАННЫХ · '+e.message);clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false}return;
+  await Promise.allSettled([endpoint('mode=desktop-tradfi&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())renderTradfi(d)}).catch(e=>{if(current()){lastTradfi=null;syncLive();if(chartRows&&chartSymbol===symbol)msg('chartStatus','АРХИВ · '+e.message);else clearChart('НЕТ ДАННЫХ · '+e.message);clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false;renderDecision()}return;
  }
- await Promise.allSettled([endpoint('mode=desktop-chart&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())showChart(d)}).catch(e=>{if(current()){if(chartRows&&chartSymbol===symbol&&chartTF===tf&&supportsLive(symbol)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · обновление недоступно: '+e.message);renderLive()}else clearChart('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),endpoint('mode=brain&symbol='+encodeURIComponent(symbol)).then(d=>{if(current())renderBrain(d)}).catch(e=>{if(current()){clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false}
+ await Promise.allSettled([endpoint('mode=desktop-chart&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())showChart(d)}).catch(e=>{if(current()){if(chartRows&&chartSymbol===symbol&&chartTF===tf&&supportsLive(symbol)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · обновление недоступно: '+e.message);renderLive()}else clearChart('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),endpoint('mode=brain&symbol='+encodeURIComponent(symbol)).then(d=>{if(current())renderBrain(d)}).catch(e=>{if(current()){clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false;renderDecision()}
 }
 for(const id of ['bookEnabled','memoryEnabled','memoryExport','newsLoad','statsLoad'])$(id).disabled=true;
 msg('memoryStatus','Локальный MEMORY ещё не подключён');msg('syncClosed','BUY/SELL: нет подтверждённых данных');msg('syncLive','LIVE · 25 рынков · выбранный инструмент · TradFi по сессии');msg('syncDelta','Новый объём: —');msg('newsStatus','NEWS не подключён к BingX');msg('statsStatus','Статистика — отдельный журнал #301');
 $('overview').onclick=overview;$('autoMarket').checked=true;$('auto').checked=true;$('refresh').onclick=refresh;window.addEventListener('resize',draw);
-setInterval(()=>{if(!document.hidden){if($('auto').checked&&!busy)refresh();else if($('autoMarket').checked)overview()}},60000);
+setInterval(()=>{nextAutoCheckAt=Date.now()+60000;if(!document.hidden){if($('auto').checked&&!busy)refresh();else if($('autoMarket').checked)overview()}},60000);
 setInterval(()=>{if(chartAt&&Date.now()-chartAt>intervals[interval]*60000+60000){if(supportsLive(selected)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · график устарел')}else clearChart('НЕТ ДАННЫХ · график устарел')}if(lastBrain&&Date.now()-lastBrain.observedAt>90000){clearBrain('Прогноз устарел')}paintMarket();paintTradeSample();renderDecision()},5000);
+setInterval(()=>{const t=$('dynamicPlanPanel').querySelector?.('.brain-timer');if(t)t.textContent=timerText(Date.now());},1000);
 // Preserve only the opt-in display preference across reloads in this tab.
 try{if(globalThis.sessionStorage?.getItem('bingx-desktop-live')==='1')$('liveEnabled').checked=true}catch{}
 $('liveEnabled').onchange=()=>{try{globalThis.sessionStorage?.setItem('bingx-desktop-live',$('liveEnabled').checked?'1':'0')}catch{}syncLive(true)};

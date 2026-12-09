@@ -14,7 +14,7 @@ import {buildLiveRest,liveRestSupports} from '../bingx-live-rest.mjs';
 import {liveContract} from '../bingx-live-symbols.mjs';
 import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
-import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
+import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,tradfiOverviewRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -447,7 +447,7 @@ export default async function handler(req,res){
   }
   if(mode==='scenario-journal'){if(!UNIVERSE.includes(symbol))return res.status(400).json({...base,error:'NOT_CORE_MARKET'});const {scenarioJournal}=await import('../lib/bingx-scenario-lineage.mjs');return res.status(200).json(await scenarioJournal({symbol,target:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='desktop-tradfi')return res.status(200).json(await desktopTradfi(symbol,req.query.interval??'5m',{observationRead:tradfiObservation}));
-  if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)}));}
+  if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');const core=await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)});if(req.query.overview!=='1')return res.status(200).json(core);const tradfi=await tradfiOverviewRead(core.slot).catch(()=>null);return res.status(200).json({...core,tradfi});}
   if(mode==='retest-journal'){const {retestJournal}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestJournal({start:Number(req.query.start),count:Number(req.query.count??1)}));}
   if(mode==='micro-journal'){const {microRead}=await import('../lib/bingx-micro-snapshots.mjs');return res.status(200).json(await microRead());}
   if(mode==='history-result')return res.status(200).json(await historyRead());

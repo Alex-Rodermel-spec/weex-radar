@@ -52,6 +52,13 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   console.log('BROWSER_ACCEPTANCE_ORIGIN',await ev('location.href'));
   await cdp('Page.reload',{ignoreCache:true});await until(async()=>await ev("!!document.querySelector('#liveEnabled')?.checked && !document.querySelector('#chart')?.hidden"),'F5 retains LIVE and chart');
   const active=async symbol=>until(async()=>{const s=await snap();return s?.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&/закрытие через \d\d:\d\d/.test(s.readout)&&!/Живая цена · —/.test(s.readout)&&s},symbol+' actual live');
+  // Three snapshots: initial and two normal automatic 60s refreshes, no click or F5.
+  const overviewSnap=()=>ev("(()=>({at:Number(document.querySelector('#overviewStatus').getAttribute('data-observed-at')),summary:document.querySelector('#overviewStatus').textContent,rows:Array.from(document.querySelectorAll('#markets button')).map(b=>({symbol:b.children[0].textContent,status:b.children[1].textContent,reason:b.children[1].title})),symbol:document.querySelector('#symbol').textContent,frames:Array.from(document.querySelectorAll('#dynamicPlanPanel .brain-tf>div')).map(d=>d.innerText),timer:document.querySelector('#dynamicPlanPanel .brain-timer')?.textContent,busy:document.querySelector('#refresh').disabled,live:document.querySelector('#liveStatus').textContent}))()");
+  let before=await until(async()=>{const x=await overviewSnap();return x.at>0&&x.rows.length===25&&!x.busy&&x.frames.length>=7&&x},'overview initial',40000);
+  console.log('BROWSER_OVERVIEW_INITIAL',JSON.stringify(before));
+  for(let i=1;i<=2;i++){const old=before.at;before=await until(async()=>{const x=await overviewSnap();return x.at>old&&x.rows.length===25&&!x.busy&&x},'automatic overview '+i,85000);assert.equal(before.symbol,'BTCUSDT');assert.ok(before.rows.every(r=>r.status&&r.status!=='—'));console.log('BROWSER_OVERVIEW_AUTO_'+i,JSON.stringify(before))}
+  const minuteTest=async symbol=>{const a=await until(async()=>{const s=await overviewSnap();return s.symbol===symbol&&!s.busy&&s.frames.length>=7&&s.timer?.includes('следующая проверка через')&&s},symbol+' minutes',40000);await sleep(2200);const b=await overviewSnap();console.log('BROWSER_MINUTES_TIMER',JSON.stringify({symbol,frames:a.frames,timerA:a.timer,timerB:b.timer,live:b.live}));assert.ok(a.frames.some(x=>x.startsWith('1M'))&&a.frames.some(x=>x.startsWith('3M')));assert.notEqual(a.timer,b.timer);};
+  await minuteTest('BTCUSDT');
   const bt=await active('BTCUSDT');assert.equal(bt.big,bt.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC',JSON.stringify({...bt,receivedFrames:frames.length}));const firstFrames=frames.length;await sleep(2500);const bt2=await active('BTCUSDT');assert.notEqual(bt.readout,bt2.readout,'countdown/readout changes');console.log('BROWSER_BTC_TICK',JSON.stringify({...bt2,receivedFrames:frames.length}));assert.ok(frames.length>firstFrames,'WS frame counter increases');const bt3=await until(async()=>{const s=await active('BTCUSDT');return s.readout.split(' | ')[0]!==bt.readout.split(' | ')[0]&&s.readout.split(' | ')[1]?.split(' · закрытие через ')[0]!==bt.readout.split(' | ')[1]?.split(' · закрытие через ')[0]&&s},'fresh quote timestamp',20000);assert.equal(bt3.big,bt3.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC_QUOTE_UPDATE',JSON.stringify(bt3));
   // Both colors from actual live ticks without navigation or F5.
   const up=await until(async()=>{const s=await snap();return s.status==='LIVE · BingX WS'&&s.color==='big green'&&s},'actual rising tick',20000);
@@ -89,6 +96,7 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
    tfResults.push(result);console.log('BROWSER_TRADFI_LIVE',JSON.stringify(result));
   }
   console.log('BROWSER_TRADFI_TOTAL',JSON.stringify({tested:8,ws:tfResults.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:tfResults.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  await select('XAU');await minuteTest('XAU');
   await select('BTCUSDT');await active('BTCUSDT');
   // Close actual native exchange socket, leave internet/REST available.
   await ev("window.__testSockets.filter(w=>w.readyState===1).forEach(w=>w.close(1000,'test interruption'))");
