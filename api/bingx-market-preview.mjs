@@ -345,7 +345,7 @@ export default async function handler(req,res){
   if(mode==='scan'){const shard=Number(req.query?.shard??'0');return res.status(200).json({...base,...await scanShard(shard)});}
   const s=toBingX(symbol);if(!s)return res.status(400).json({...base,error:'Choose a supported symbol'});
   const attempt=async(fn)=>{try{return {ok:true,...await fn()}}catch(e){return {ok:false,error:String(e.message).slice(0,100)}}};
-  if(mode==='breakout-research'){const {runBreakout}=await import('../lib/bingx-breakout-research.mjs');return res.status(200).json(await runBreakout({symbol,s,end:Number(req.query.end),get,normalizeCandles,toModel,tailAt,radar,confirmAnalysis}));}
+  if(mode==='breakout-research'){const {runBreakout}=await import('../lib/bingx-breakout-research.mjs');return res.status(200).json(await runBreakout({symbol,s,end:Number(req.query.end),start:req.query.start===undefined?undefined:Number(req.query.start),get,normalizeCandles,toModel,tailAt,radar,confirmAnalysis}));}
   if(mode==='quality-seven'){const {runQualitySeven}=await import('../lib/bingx-quality-seven.mjs');return res.status(200).json(await runQualitySeven({symbol,s,get,normalizeCandles,toModel,tailAt,priceContext,priceChoch,stepFibZones,radar,confirmAnalysis}));}
   if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
   if(mode==='brain'){
