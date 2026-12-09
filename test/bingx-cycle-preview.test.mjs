@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cycle,cycleDecision,cycleJournal,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
+import {cycle,cycleDecision,cycleJournal,cycleStatus,cycleLatest,immutable} from '../lib/bingx-cycle-preview.mjs';
 const at=Date.parse('2026-12-08T18:50:00Z'),now=at+30000,token='t'.repeat(40);
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'research/bingx-market-adapter-20261208',BINGX_PHONE_TEST_TOKEN:token};
 const row=(gate='NOT_DIRECTIONAL',stamp=now)=>({symbol:'BTCUSDT',status:'OK',observedAt:stamp,evidence:{five:{closeTime:at,close:47549}},confirmation:{gate,direction:gate==='PHONE_LONG_SHORT'?'LONG':null},observationDirection:'SHORT'});
@@ -52,4 +52,18 @@ test('Only acknowledged phone receipt and real confirmed live decision can trigg
  const args={calculate:async()=>[x],verifyBeforePush:async()=>({...x,quoteFresh:true}),env:{...env,BINGX_NTFY_TEST_TOPIC:topic,BINGX_SHADOW_MARKET_ENABLED:'1',BINGX_PHONE_ACK_ID:ack},clock:()=>now,...m,fetchImpl,authorization:'Bearer '+token,scheduledAt:at,shard:0};
  const a=await cycle(args);assert.equal(a.results[0].delivery,'RELAY_ACCEPTED');assert.equal(a.results[0].ntfyId,'market-id');assert.equal(a.results[0].marketAlert,true);assert.equal(a.results[0].phoneVerified,false);
  const b=await cycle(args);assert.equal(b.results[0].id,a.results[0].id);assert.equal(b.results[0].ntfyId,'market-id');assert.equal(sends,1);
+});
+
+
+test('readback transient missing/mismatch retries read only, immutable content never rewritten',async()=>{
+ let writes=0,reads=0,waits=0,saved=null;const value={id:'a',price:1};
+ const r=await immutable('x',value,async(p,v)=>{writes++;saved=v},async(p,o)=>{assert.equal(o.useCache,false);reads++;return reads===1?null:reads===2?{stream:new Response(JSON.stringify({id:'wrong'})).body}:{stream:new Response(saved).body}},{wait:async()=>{waits++}});
+ assert.deepEqual(r.value,value);assert.equal(writes,1);assert.equal(reads,3);assert.equal(waits,2);
+ await assert.rejects(immutable('x',value,async()=>{},async()=>({stream:new Response('{"id":"wrong"}').body}),{wait:async()=>{}}),/READBACK_MISMATCH/);
+});
+test('scheduled retry across minute keeps first decision and diagnostic, never creates a new confirmation',async()=>{
+ const m=memory(),x=row();x.evidence={closedOnly:true,sameExchangeTimeframeCloseMatched:true,five:{time:at-300000,closeTime:at,open:47500,high:47600,low:47400,close:47549,volume:12}};x.confirmation={gate:'NOT_REVIEW_APPROVED',direction:'SHORT',advisor:'WAIT',advisorReason:'Недавний ложный пробой'};x.radar={stage:'test'};
+ const a=await cycleJournal({row:x,symbol:'BTCUSDT',scheduledAt:at,...m});
+ const b=await cycleJournal({row:{...x,observedAt:at+70000,confirmation:{gate:'PHONE_LONG_SHORT',direction:'LONG'}},symbol:'BTCUSDT',scheduledAt:at,...m});
+ assert.equal(b.reused,true);assert.equal(b.value.id,a.value.id);assert.equal(b.value.status,'OBSERVATION');assert.equal(b.value.diagnostic.advisorReason,'Недавний ложный пробой');assert.equal(m.sends,0);
 });

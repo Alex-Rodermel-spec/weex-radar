@@ -22,10 +22,12 @@ const finite=x=>Number.isFinite(x)?x:null;
 export const toBingX=s=>MEMORY_SYMBOLS.includes(s)?s.replace(/USDT$/,'-USDT'):null;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Retry only known transient overload responses. No infinite retries or fallback exchange.
-async function get(path,params={},fetchImpl=fetch){
+async function get(path,params={},fetchImpl=fetch,{scheduled=false,wait=sleep,random=Math.random}={}){
  const url=new URL('/openApi/swap/'+path,HOST);
  for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
- for(let attempt=0;attempt<2;attempt++){
+ const attempts=scheduled?3:2;
+ for(let attempt=0;attempt<attempts;attempt++){
+  if(scheduled)await wait(250+Math.floor(random()*250));
   let reason;
   try{
    const r=await fetchImpl(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
@@ -33,9 +35,9 @@ async function get(path,params={},fetchImpl=fetch){
    else{const v=await r.json();if(v?.code===0&&v.data!=null)return v.data;reason='BINGX_'+String(v?.code??'BAD_RESPONSE');}
   }catch(e){reason=e?.name==='TimeoutError'||e?.name==='AbortError'?'BINGX_TIMEOUT':'BINGX_NETWORK_OR_PARSE';}
   const retry=/^(BINGX_100410|BINGX_TIMEOUT|BINGX_NETWORK_OR_PARSE|HTTP_429|HTTP_5[0-9][0-9])$/.test(reason);
-  console.warn('BINGX_FETCH '+JSON.stringify({path,symbol:params.symbol??null,interval:params.interval??null,reason,attempt:attempt+1,retry:retry&&attempt===0}));
-  if(!retry||attempt===1)throw Error(reason);
-  await sleep(900);
+  console.warn('BINGX_FETCH '+JSON.stringify({path,symbol:params.symbol??null,interval:params.interval??null,reason,attempt:attempt+1,retry:retry&&attempt+1<attempts}));
+  if(!retry||attempt+1===attempts){const e=Error(reason);e.detail={path,symbol:params.symbol??null,interval:params.interval??null,attempts:attempt+1};throw e}
+  await wait(scheduled?1500*(attempt+1)+Math.floor(random()*700):900);
  }
  throw Error('BINGX_RETRY_EXHAUSTED');
 }
@@ -72,8 +74,8 @@ export function summarizeTrades(raw){
 
 const toModel=(bars,n)=>bars.map(x=>({time:x.t,closeTime:x.t+n*M,open:x.o,high:x.h,low:x.l,close:x.c,volume:x.v,takerBuyVolume:x.b}));
 const tailAt=(a,n,at)=>{const end=Math.floor(at/(n*M))*n*M;let b=a.filter(x=>x.t+n*M<=end);if(!b.length||b.at(-1).t+n*M!==end)return [];let i=b.length-1;while(i>0&&b[i].t-b[i-1].t===n*M)i--;return b.slice(i);};
-async function loadBars(s,frames,at){
- const out={};for(const [i,limit] of frames){out[i]=normalizeCandles(await get('v3/quote/klines',{symbol:s,interval:i,limit}),i,at);}
+async function loadBars(s,frames,at,fetchPublic=get){
+ const out={};for(const [i,limit] of frames){out[i]=normalizeCandles(await fetchPublic('v3/quote/klines',{symbol:s,interval:i,limit}),i,at);}
  return out;
 }
 // Price-only version of #298 structural pivots. Never substitute zero taker volume.
@@ -164,13 +166,13 @@ export function bingxTimer(data,at,now){
 }
 const UNIVERSE=MEMORY_SYMBOLS.filter(s=>memoryGroup(s)==='CRYPTO'||s==='XAUTUSDT');
 const SHARD_SIZE=3;
-async function scanShard(shard,{journalRead=true}={}){
+async function scanShard(shard,{journalRead=true,scheduledAt=null}={}){
  if(!Number.isInteger(shard)||shard<0||shard>=Math.ceil(UNIVERSE.length/SHARD_SIZE))throw Error('INVALID_SHARD');
  const startedAt=Date.now(),rows=[];
  for(const symbol of UNIVERSE.slice(shard*SHARD_SIZE,(shard+1)*SHARD_SIZE)){
   if(Date.now()-startedAt>22000){rows.push({symbol,status:'UNAVAILABLE',error:'SHARD_BUDGET'});continue;}
-  try{const b=await brainRetry(toBingX(symbol),symbol);const preview=cycleDecision(b,symbol);const journal=journalRead?await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null):null;rows.push({symbol,status:'OK',...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});}
-  catch(e){rows.push({symbol,status:'UNAVAILABLE',error:String(e.message).slice(0,100)});}
+  try{const b=await brainRetry(toBingX(symbol),symbol,{scheduled:scheduledAt!==null});const preview=cycleDecision(b,symbol);const journal=journalRead?await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null):null;rows.push({symbol,status:'OK',...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});}
+  catch(e){rows.push({symbol,status:'UNAVAILABLE',phase:'ACQUIRE',error:String(e.message).slice(0,100),errorDetail:e.detail??null});}
  }
  return {startedAt,finishedAt:Date.now(),shard,shards:Math.ceil(UNIVERSE.length/SHARD_SIZE),maxConcurrentSymbols:1,rows,covered:rows.filter(x=>x.status==='OK').length,notTrade:true,readyForPromotion:false};
 }
@@ -180,7 +182,7 @@ function confirmAnalysis(symbol,a,book,now){
  const s={...a,symbol,exchange:'BingX',status:'ok'};
  s.costReview=a.direction&&book&&Number.isFinite(a.livePrice)?assessNetCosts({exchange:'BingX',allowBingX:true,feeBpsEachSide:5,direction:a.direction,entryMid:a.livePrice,stop:a.stop,take:a.take,bid:book.bid,ask:book.ask}):null;
  s.advisor=adviseSymbol(s,now,'BingX');
- return {direction:a.direction,gate:phoneGate(s,now,'BingX'),candleCloseTime:a.candleCloseTime,costReview:s.costReview,advisor:s.advisor.status};
+ return {direction:a.direction,gate:phoneGate(s,now,'BingX'),candleCloseTime:a.candleCloseTime,costReview:s.costReview,advisor:s.advisor.status,advisorReason:s.advisor.reason};
 }
 // Same closed bars and identical price proxy for both arms; never use future candles for selection.
 // Candidate omits only WICK filter, fixed before running; no live settings change.
@@ -235,9 +237,9 @@ async function desktopBingxChart(symbol,s,interval){
  return {symbol,exchange:'BingX',available:true,notTrade:true,ordersSent:0,...chart,live:null,liveAvailable:false,sourceInterval:native,source:'BINGX_PUBLIC_CLOSED_KLINES',flow:'UNKNOWN'};
 }
 
-async function brain(s,symbol,at){
- const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at);
- const book=await get('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
+async function brain(s,symbol,at,fetchPublic=get){
+ const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at,fetchPublic);
+ const book=await fetchPublic('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
  const now=Date.now(),one=toModel(tailAt(data['1m'].bars,1,at),1),five=toModel(tailAt(data['5m'].bars,5,at),5),fifteen=toModel(tailAt(data['15m'].bars,15,at),15);
  if(one.length<65||five.length<101||fifteen.length<60||now-one.at(-1).closeTime>90000||Math.floor(at/M)*M!==one.at(-1).closeTime)throw Error('INCOMPLETE_OR_STALE_CLOSED_CONTEXT');
  for(const a of [five,fifteen]){
@@ -257,9 +259,10 @@ async function brain(s,symbol,at){
  timer:bingxTimer(data,at,now),flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
 }
 
-async function brainRetry(s,symbol){
+async function brainRetry(s,symbol,{scheduled=false}={}){
+ const fetchPublic=scheduled?(p,q)=>get(p,q,fetch,{scheduled:true}):get;
  for(let attempt=0;attempt<2;attempt++){
-  try{return await brain(s,symbol,Date.now()-1000);}
+  try{return await brain(s,symbol,Date.now()-1000,fetchPublic);}
   catch(e){const reason=String(e.message).slice(0,100);console.warn('BINGX_BRAIN '+JSON.stringify({symbol,reason,attempt:attempt+1}));if(attempt||!['INCOMPLETE_OR_STALE_CLOSED_CONTEXT','TIMEFRAME_MISMATCH'].includes(reason))throw e;await sleep(1200);}
  }
 }
@@ -382,7 +385,7 @@ export default async function handler(req,res){
   const shard=Number(req.query?.shard??'0');
   if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
   const scheduledAt=req.query?.slot===undefined?null:Number(req.query.slot);
-  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,verifyBeforePush:s=>brainRetry(toBingX(s),s),calculate:async()=>(await scanShard(shard,{journalRead:false})).rows});
+  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,verifyBeforePush:s=>brainRetry(toBingX(s),s),calculate:async()=>(await scanShard(shard,{journalRead:false,scheduledAt})).rows});
   console.info('BINGX_CYCLE '+JSON.stringify({state:result.state,scheduledAt,shard,source:result.source,manifestVerified:result.manifestVerified,covered:result.results?.filter(x=>x.journalVerified).length}));
   return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:result.state==='INVALID_SCHEDULE_SLOT'?400:result.state==='MANIFEST_FAILED'?503:200).json(result);
   }catch(e){console.warn('BINGX_CYCLE_ERROR '+String(e.message).slice(0,80));return res.status(503).json({state:'CYCLE_ERROR'});}
