@@ -5,13 +5,14 @@ export const supportsLive=s=>s==='BTCUSDT'||s==='ETHUSDT';
 export function parseBingxLive(m,s,tf,now){
  if(!supportsLive(s))return null;
  const contract=s.replace(/USDT$/,'-USDT'),d=m?.data;
- if(d?.s!==contract)return null;
+ if(d?.s!==contract||m.code!==undefined&&m.code!==0)return null;
  if(m.dataType===contract+'@kline_'+tf){
-  const at=Number(d.E??m.E??now),bar=liveBar(d.K,tf,now,at,'BINGX_WS');
+  const at=Number(d.E??m.ts??m.E??now),bar=liveBar(d.K,tf,now,at,'BINGX_WS');
   return bar?{kind:'bar',bar}:null;
  }
  if(m.dataType===contract+'@lastPrice'){
-  const at=Number(d.T),price=Number(d.c);
+  // Swap lastPrice uses E (not the spot/trade timestamp T).
+  const at=Number(d.E),price=Number(d.c);
   if(Number.isSafeInteger(at)&&at<=now+2000&&now-at<=15000&&Number.isFinite(price)&&price>0)return {kind:'price',at,price};
  }
  return null;
@@ -29,8 +30,8 @@ export function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket
   let ws;try{ws=makeSocket(BINGX_WS)}catch{onStatus('LIVE недоступен');return}
   socket=ws;ws.binaryType='arraybuffer';const current=()=>id===generation&&socket===ws;
   const fail=()=>{if(!current())return;socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};
-  ws.onopen=()=>{if(!current())return;const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice'])ws.send(JSON.stringify({id:'desktop-'+id+'-'+t,reqType:'sub',dataType:c+'@'+t}))}catch{fail()}};
-  ws.onmessage=async e=>{try{const raw=await decode(e.data);if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const v=parseBingxLive(JSON.parse(raw),s,i,clock());if(!v)return;
+  ws.onopen=()=>{if(!current())return;const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice'])ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}))}catch{fail()}};
+  ws.onmessage=async e=>{try{const raw=(await decode(e.data)).trim();if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const message=JSON.parse(raw);if(message.code!==undefined&&message.code!==0){fail();return}const v=parseBingxLive(message,s,i,clock());if(!v)return;
     if(v.kind==='bar')bar=preferLive(bar,v.bar);else if(!price||v.at>=price.at)price=v;onUpdate(bar,price);
    }catch{fail()}};
   ws.onerror=fail;ws.onclose=fail;

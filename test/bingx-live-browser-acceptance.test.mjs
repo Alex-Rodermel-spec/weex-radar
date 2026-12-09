@@ -1,0 +1,51 @@
+// One-off real-network Chromium acceptance on existing CI runner; no mock WS or candles.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawn,execFileSync} from 'node:child_process';
+const enabled=process.env.GITHUB_ACTIONS==='true'&&/BingX real-browser acceptance/.test(execFileSync('git',['log','-1','--format=%s'],{encoding:'utf8'}));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline online', {skip:!enabled,timeout:180000}, async()=>{
+ const handler=(await import('../api/bingx-market-preview.mjs')).default;
+ const root=resolve('.'),profile=await mkdtemp(join(tmpdir(),'bingx-chrome-'));
+ const old=execFileSync('git',['show','HEAD^:bingx-desktop-live.mjs'],{encoding:'utf8'});
+ const server=createServer(async(req,res)=>{try{
+  const u=new URL(req.url,'http://127.0.0.1');
+  if(u.pathname==='/api/bingx-market-preview'){
+   req.query=Object.fromEntries(u.searchParams);res.status=n=>{res.statusCode=n;return res};res.json=d=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(d));return res};
+   // Actual public REST chart/brain; no private blob or signal writes.
+   if(req.query.mode==='pc-status'){res.status(503).json({error:'CI_LOCAL_NO_PRIVATE_JOURNAL'});return}
+   if(!['desktop-chart','brain'].includes(req.query.mode)){res.status(403).json({error:'CI_READ_ONLY'});return}
+   return await handler(req,res)
+  }
+  const legacy=u.pathname.startsWith('/legacy/'),path=u.pathname.replace(/^\/legacy/,'');
+  if(!/^\/[a-zA-Z0-9._-]+\.(?:html|mjs|css)$/.test(path)){res.statusCode=404;res.end();return}
+  res.setHeader('content-type',path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.css')?'text/css':'text/javascript');res.end(legacy&&path==='/bingx-desktop-live.mjs'?old:await readFile(join(root,path)))
+ }catch(e){res.statusCode=500;res.end(String(e))}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+ const chrome=process.env.CHROME_BIN||'google-chrome';const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});proc.on('error',e=>console.log('CHROME_ERROR',e.message));
+ let ws;try{
+  let port;for(let i=0;i<100&&!port;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])}catch{await sleep(100)}}
+  assert.ok(port,'Chrome CDP available');const target=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(x=>x.type==='page');
+  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
+  let id=0;const pending=new Map(),frames=[],errors=[];ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p?.reject(Error(m.error.message)):p?.resolve(m.result)}else if(m.method==='Network.webSocketFrameReceived'){frames.push(m.params.response.opcode);if(frames.length>10000)frames.shift()}else if(m.method==='Network.webSocketFrameError'||m.method==='Runtime.exceptionThrown'){errors.push(m.params.errorMessage??m.params.exceptionDetails?.text)}};
+  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}))});
+  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
+  const ev=async expression=>{const a=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(a.exceptionDetails)throw Error(a.exceptionDetails.text);return a.result.value};
+  const snap=()=>ev("(()=>({symbol:document.querySelector('#symbol')?.textContent,status:document.querySelector('#liveStatus')?.textContent,readout:document.querySelector('#liveReadout')?.textContent,closed:document.querySelector('#price')?.textContent,hidden:document.querySelector('#chart')?.hidden}))()");
+  const until=async(fn,label,ms=35000)=>{const end=Date.now()+ms;while(Date.now()<end){try{const x=await fn();if(x)return x}catch{}await sleep(400)}throw Error(label+' '+JSON.stringify(await snap())+' frames='+frames.length+' errors='+JSON.stringify(errors.slice(-5)))};
+  const ready=async(path)=>{await cdp('Page.navigate',{url:origin+path});await until(async()=>{const s=await snap();return s?.symbol==='BTCUSDT'&&s.hidden===false},'closed chart');await ev("document.querySelector('#liveEnabled').click()")};
+  await ready('/legacy/bingx-desktop.html');await sleep(5000);const legacy=await snap();console.log('BROWSER_LEGACY',JSON.stringify({...legacy,receivedFrames:frames.length,errors:errors.slice(-5)}));assert.match(legacy.readout,/Живая цена · —/,'old swap timestamp reproduces missing price');
+  await ready('/bingx-desktop.html');
+  const active=async symbol=>until(async()=>{const s=await snap();return s?.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&/закрытие через \d\d:\d\d/.test(s.readout)&&!/Живая цена · —/.test(s.readout)&&s},symbol+' actual live');
+  const bt=await active('BTCUSDT');console.log('BROWSER_BTC',JSON.stringify(bt));await sleep(2500);const bt2=await active('BTCUSDT');assert.notEqual(bt.readout,bt2.readout,'countdown/readout changes');console.log('BROWSER_BTC_TICK',JSON.stringify(bt2));
+  const select=async s=>ev("Array.from(document.querySelectorAll('#markets button')).find(b=>b.children[0]?.textContent==="+JSON.stringify(s)+").click()");
+  await select('ETHUSDT');const eth=await active('ETHUSDT');console.log('BROWSER_ETH',JSON.stringify(eth));assert.notEqual(eth.closed,bt.closed);
+  await select('BTCUSDT');const back=await active('BTCUSDT');console.log('BROWSER_BTC_RETURN',JSON.stringify(back));assert.notEqual(back.closed,eth.closed);
+  await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});const offline=await until(async()=>{const s=await snap();return s.status==='LIVE недоступен'&&s.hidden===false&&s.readout.includes('Живая цена · —')&&s},'offline');assert.equal(offline.closed,back.closed);console.log('BROWSER_OFFLINE',JSON.stringify(offline));
+  await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});const recovered=await active('BTCUSDT');console.log('BROWSER_RECOVERED',JSON.stringify({...recovered,receivedFrames:frames.length}));assert.ok(frames.length>0);
+ }finally{ws?.close();proc.kill();server.close();await rm(profile,{recursive:true,force:true}).catch(()=>{})}
+});
