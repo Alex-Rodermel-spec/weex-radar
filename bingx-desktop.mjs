@@ -176,7 +176,10 @@ msg('memoryStatus','Локальный MEMORY ещё не подключён');m
 $('overview').onclick=overview;$('autoMarket').checked=true;$('auto').checked=true;$('refresh').onclick=refresh;window.addEventListener('resize',draw);
 setInterval(()=>{if(!document.hidden){if($('auto').checked&&!busy)refresh();else if($('autoMarket').checked)overview()}},60000);
 setInterval(()=>{if(chartAt&&Date.now()-chartAt>intervals[interval]*60000+60000){if(supportsLive(selected)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · график устарел')}else clearChart('НЕТ ДАННЫХ · график устарел')}if(lastBrain&&Date.now()-lastBrain.observedAt>90000){clearBrain('Прогноз устарел')}renderDecision()},5000);
-$('liveEnabled').onchange=()=>syncLive(true);
+// Preserve only the opt-in display preference across reloads in this tab.
+try{if(globalThis.sessionStorage?.getItem('bingx-desktop-live')==='1')$('liveEnabled').checked=true}catch{}
+$('liveEnabled').onchange=()=>{try{globalThis.sessionStorage?.setItem('bingx-desktop-live',$('liveEnabled').checked?'1':'0')}catch{}syncLive(true)};
+document.addEventListener?.('securitypolicyviolation',e=>{if(e.violatedDirective==='connect-src'&&String(e.blockedURI).startsWith('wss://open-api-swap.bingx.com'))console.error('BINGX_WS_CSP',e.violatedDirective,e.blockedURI,e.originalPolicy)});
 document.addEventListener?.('visibilitychange',()=>syncLive(true));
 window.addEventListener('offline',()=>{liveClient.stop();clearRestLive();renderLive()});window.addEventListener('online',()=>syncLive(true));
 setInterval(()=>{if(!liveKey||document.hidden)return;renderLive();if(navigator.onLine!==false)pollRestLive();const now=Date.now(),s=liveClient.snapshot();if(navigator.onLine!==false&&(!s.connected||!s.bar||!s.price)&&now-lastLiveConnect>20000){lastLiveConnect=now;liveClient.start(selected,interval)}if($('auto').checked&&!busy&&chartAt&&chartAt<Math.floor((now-1000)/LIVE_INTERVALS[interval])*LIVE_INTERVALS[interval]&&now-lastClosedRetry>30000&&now>=restBackoffUntil){lastClosedRetry=now;refresh()}},1000);

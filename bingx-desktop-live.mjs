@@ -27,7 +27,7 @@ export function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket
  let socket=null,generation=0,symbol=null,tf=null,bar=null,price=null,diagnostic={stage:'IDLE',opened:false,sent:0,acks:0,frames:0,accepted:0,reason:null};
  function stop(){generation++;diagnostic={stage:'IDLE',opened:false,sent:0,acks:0,frames:0,accepted:0,reason:null};const old=socket;socket=null;bar=price=null;symbol=tf=null;if(old)try{old.close()}catch{}}
  function start(s,i){stop();if(!supportsLive(s)||!LIVE_INTERVALS[i])return;symbol=s;tf=i;const id=generation;diagnostic.stage='CONNECTING';
-  let ws;try{ws=makeSocket(BINGX_WS)}catch(e){diagnostic.stage='FAILED';diagnostic.reason='CONSTRUCTOR '+String(e?.message??e).slice(0,100);onStatus('LIVE недоступен');return}
+  let ws;try{ws=makeSocket(BINGX_WS)}catch(e){diagnostic.stage='FAILED';diagnostic.reason='CONSTRUCTOR '+String(e?.name??'Error')+': '+String(e?.message||e).slice(0,400);onStatus('LIVE недоступен');return}
   socket=ws;ws.binaryType='arraybuffer';const current=()=>id===generation&&socket===ws;
   const fail=(reason='SOCKET_ERROR')=>{if(!current())return;diagnostic.stage='FAILED';diagnostic.reason=typeof reason==='string'?reason:'SOCKET_ERROR';socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};
   ws.onopen=()=>{if(!current())return;diagnostic.opened=true;diagnostic.stage='SUBSCRIBING';const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice']){ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}));diagnostic.sent++}}catch{fail('SEND_FAILED')}};
