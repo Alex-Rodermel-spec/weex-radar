@@ -179,7 +179,7 @@ async function readLineage(){
  try{const d=await endpoint('mode=scenario-journal&symbol='+encodeURIComponent(s));if(id!==lineageSeq||selected!==s)return;
  if(d.symbol!==s||d.scope!=='PROSPECTIVE_SCENARIO_LINEAGE')throw Error('WRONG_LINEAGE');
  root.replaceChildren(el('small',s+' · отдельный журнал · без ордеров / ntfy'));
- for(const w of d.windows){root.append(el('p','Цель '+clock(w.target)+' · 1m проверок '+w.coverage.checked+'/5 · ошибок '+w.coverage.unavailable+' · нет '+w.coverage.missing));
+ for(const w of d.windows){root.append(el('p','Цель '+clock(w.target)+' · 1m проверок '+w.coverage.checked+'/5 · ошибок '+w.coverage.unavailable+' · пропуски '+w.coverage.missing+' · ещё не закрыты '+w.coverage.pending));
   for(const x of w.scenarios){root.append(el('p',x.id+' · '+x.direction+' · '+x.status),el('small','Уровень '+fmt(x.level)+' · EARLY '+clock(x.firstDetectedAt)+' · последнее '+clock(x.lastDetectedAt)+' · '+x.checks+' проверок'),el('p',x.at?'RADAR '+clock(x.at)+' · '+x.reason+(Number.isFinite(x.leadSeconds)?' · фора '+x.leadSeconds.toFixed(1)+' сек':''):'RADAR ещё не связан'),el('small',x.radarDecisionId?'Решение '+x.radarDecisionId:'—'))}
   if(!w.scenarios.length)root.append(el('small',w.coverage.checked?'Нет записанных EARLY в окне':'Минутное покрытие не доказано'));
   if(w.radar)root.append(el('small','RADAR '+w.radar.id+' · '+w.radar.status+' · '+w.radar.reason+' · без EARLY '+w.counts.radarWithoutEarly+' · неизвестное покрытие '+w.counts.radarCoverageUnknown));

@@ -30,3 +30,20 @@ test('late EARLY never counts as foresight; no setup and API error separate',asy
  const late=checks.map((x,i)=>i===0?{minute:target-F,status:'CHECKED',early:anchor,detectedAt:target-F+2000,verifiedAt:target+6000}:x);
  const r=reconcileWindow({symbol,target,checks:late,decision,five:bars,now:target+M});assert.equal(r.outcomes[0].status,'LATE_UNVERIFIED');assert.equal(r.outcomes[0].leadSeconds,null);
 });
+
+test('terminal reconciliation writes one durable same-ID outcome from original RADAR manifest and decision; restart reads it',async()=>{
+ const store=fake(),call=async(t,five,e)=>collectScenarioMinute({symbol,shard:0,clock:()=>t+2000,calculate:async()=>({closedAt:t,five,early:e}),...store});
+ const first=await call(target-3*M,bars.slice(0,-1),early);
+ const decision={symbol,exchange:'BingX',source:'SERVER_CRON',scheduledAt:target,candleCloseTime:target,status:'CONFIRMED',direction:'LONG',observedAt:target+5000,id:'radar-fixture-1',gate:'PHONE_LONG_SHORT',candle:bars.at(-1)};
+ const base='bingx/research/cycle/v1/';
+ store.m.set(base+'scheduled/'+target+'/0.json',JSON.stringify({source:'SERVER_CRON',scheduledAt:target,shard:0,results:[{...decision,journalVerified:true}]}));
+ store.m.set(base+decision.id+'/decision.json',JSON.stringify(decision));
+ const r=await call(target+M,bars,{state:'NO_SETUP',reason:'NO_LOCAL_TRIGGER'});
+ assert.equal(r.reconciliation[0].status,'RECORDED');assert.equal(r.reconciliation[0].outcomes[0].id,first.check.early.id);
+ const restored=await scenarioJournal({symbol,target,clock:()=>target+2*M,read:store.read});
+ const w=restored.windows[0];assert.equal(w.scenarios[0].status,'CONFIRMED');assert.equal(w.scenarios[0].radarDecisionId,decision.id);assert.equal(w.counts.lead60,1);
+ await call(target+2*M,bars,{state:'NO_SETUP',reason:'NO_LOCAL_TRIGGER'});
+ assert.equal([...store.m.keys()].filter(k=>k.includes('/radar/'+target+'.json')).length,1);
+ const future=await scenarioJournal({symbol,target:target+F,clock:()=>target+2*M+2000,read:store.read});
+ assert.equal(future.windows[0].coverage.pending,2);assert.equal(future.windows[0].coverage.checked,2);assert.equal(future.windows[0].coverage.missing,1);
+});
