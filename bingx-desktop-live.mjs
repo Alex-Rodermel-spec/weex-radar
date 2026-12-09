@@ -1,11 +1,11 @@
 // Display-only BingX public swap WS; never passed to trading analysis.
 import {liveBar,preferLive,freshLive,LIVE_INTERVALS} from './desktop-live.mjs';
 export const BINGX_WS='wss://open-api-swap.bingx.com/swap-market';
-import {supportsLive} from './bingx-live-symbols.mjs';
+import {supportsLive,liveContract} from './bingx-live-symbols.mjs';
 export {supportsLive} from './bingx-live-symbols.mjs';
 export function parseBingxLive(m,s,tf,now){
  if(!supportsLive(s))return null;
- const contract=s.replace(/USDT$/,'-USDT'),d=m?.data;
+ const contract=liveContract(s),d=m?.data;
  if(m.code!==undefined&&m.code!==0)return null;
  if(m.dataType===contract+'@kline_'+tf){
   // Actual swap wire capture: top-level s, data array, T = candle OPEN time.
@@ -45,7 +45,7 @@ export function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket
   let ws;try{ws=makeSocket(BINGX_WS)}catch(e){diagnostic.stage='FAILED';diagnostic.reason='CONSTRUCTOR '+String(e?.name??'Error')+': '+String(e?.message||e).slice(0,400);onStatus('LIVE недоступен');return}
   socket=ws;ws.binaryType='arraybuffer';const current=()=>id===generation&&socket===ws;
   const fail=(reason='SOCKET_ERROR')=>{if(!current())return;diagnostic.stage='FAILED';diagnostic.reason=typeof reason==='string'?reason:'SOCKET_ERROR';socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};
-  ws.onopen=()=>{if(!current())return;diagnostic.opened=true;diagnostic.stage='SUBSCRIBING';const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice']){ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}));diagnostic.sent++}}catch{fail('SEND_FAILED')}};
+  ws.onopen=()=>{if(!current())return;diagnostic.opened=true;diagnostic.stage='SUBSCRIBING';const c=liveContract(s);try{for(const t of ['kline_'+i,'lastPrice']){ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}));diagnostic.sent++}}catch{fail('SEND_FAILED')}};
   ws.onmessage=async e=>{try{if(!current())return;diagnostic.frames++;const raw=(await decode(e.data)).trim();if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const message=JSON.parse(raw);if(message.code!==undefined&&message.code!==0){fail('SUBSCRIPTION_'+message.code);return}if(message.code===0&&message.id&&!message.data){diagnostic.acks++;diagnostic.stage='ACK';return}const v=parseBingxLive(message,s,i,clock());if(!v){diagnostic.stage='PACKET_UNMATCHED';return}diagnostic.accepted++;diagnostic.stage='DATA';
     if(v.kind==='bar'){const next=preferLive(bar,v.bar);if(next!==bar){bar=next;diagnostic.barUpdates++}}else if(!price||v.at>=price.at){price=v;diagnostic.priceUpdates++}onUpdate(bar,price);
    }catch{fail('DECODE_OR_PARSE_FAILED')}};

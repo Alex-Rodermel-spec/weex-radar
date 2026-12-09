@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBingxLive,parseBingxLive,quoteTint,supportsLive} from '../bingx-desktop-live.mjs';
 import {displayRows} from '../desktop-live.mjs';
+import {liveContract,tradfiSessionActive} from '../bingx-live-symbols.mjs';
+import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
 import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 test('BingX live BTC ETH BTC, stale and late decoded packets, disconnect preserves closed history',async()=>{
  let now=1796782805000;const t=Math.floor(now/300000)*300000,sockets=[],updates=[];
@@ -45,13 +47,15 @@ test('quote tint follows ticks, equal stays stable, symbol and source reset',()=
  assert.equal(quoteTint(s,'ETHUSDT','BINGX_WS',null),null);
 });
 
-test('all 17 exact symbols subscribe only selected contract, reject late foreign frames; TradFi excluded',async()=>{
+test('all 25 exact symbols subscribe only selected contract, reject late foreign frames',async()=>{
  const names='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(x=>x+'USDT');
  const now=1796782805000,t=Math.floor(now/300000)*300000,sockets=[];
  const c=createBingxLive({clock:()=>now,makeSocket:()=>{const sent=[];const s={sent,send(x){sent.push(JSON.parse(x))},close(){this.closed=true}};sockets.push(s);return s},decode:async x=>x,onUpdate:()=>{},onStatus:()=>{}});
- for(const symbol of names){assert.ok(supportsLive(symbol));const old=sockets.at(-1);c.start(symbol,'5m');const ws=sockets.at(-1);ws.onopen();const s=symbol.replace(/USDT$/,'-USDT');assert.deepEqual(ws.sent.map(x=>x.dataType),[s+'@kline_5m',s+'@lastPrice']);assert.equal(c.snapshot().bar,null);assert.equal(c.snapshot().price,null);
+ for(const symbol of [...names,...Object.keys(DESKTOP_TRADFI)]){assert.ok(supportsLive(symbol));const old=sockets.at(-1);c.start(symbol,'5m');const ws=sockets.at(-1);ws.onopen();const s=liveContract(symbol);assert.deepEqual(ws.sent.map(x=>x.dataType),[s+'@kline_5m',s+'@lastPrice']);assert.equal(c.snapshot().bar,null);assert.equal(c.snapshot().price,null);
  const frame=JSON.stringify({code:0,dataType:s+'@kline_5m',s,data:[{T:t,o:'100',h:'101',l:'99',c:'100',v:'3'}]});
  if(old){assert.equal(old.closed,true);await old.onmessage({data:frame});assert.equal(c.snapshot().bar,null)}
  await ws.onmessage({data:frame});await ws.onmessage({data:JSON.stringify({code:0,dataType:s+'@lastPrice',data:{s,E:now,c:'100'}})});assert.equal(c.snapshot().diagnostic.barUpdates,1);assert.equal(c.snapshot().diagnostic.priceUpdates,1);assert.equal(c.snapshot().symbol,symbol);
- }for(const s of ['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO','CADUSDT'])assert.equal(supportsLive(s),false);
+ }for(const s of ['KO','AUD','JPY','CADUSDT','__proto__'])assert.equal(supportsLive(s),false);
 });
+
+test('TradFi session guard is symbol specific, fails closed at session end or stale schedule',()=>{const t=1796833800000,d={symbol:'XAU',contract:DESKTOP_TRADFI.XAU,marketState:'OPEN',session:'REGULAR',observedAt:t,sessionEnd:t+120000};assert.equal(tradfiSessionActive(d,'XAU',t+1000),true);assert.equal(tradfiSessionActive(d,'XAG',t+1000),false);assert.equal(tradfiSessionActive(d,'XAU',t+91000),false);assert.equal(tradfiSessionActive({...d,sessionEnd:t+1000},'XAU',t+1000),false);assert.equal(tradfiSessionActive({...d,marketState:'MARKET_CLOSED'},'XAU',t+1000),false)});
