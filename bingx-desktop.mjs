@@ -116,8 +116,8 @@ function paintMarket(){
  for(const [s,t] of marketButtons){const r=map.get(s),v=bingxWatch(r,d.slot,now);t.textContent=v.label;t.className='market-label '+v.color;t.title=(r?.diagnostic?.advisorReason??r?.reason??'нет записи')+' · '+clock(r?.expectedClose)+(v.watch?' · направление наблюдения, не вход':'');if(v.active)active.push(r);if(v.watch)watches.push(r);}
  const tf=d.tradfi?.scope==='TRADFI_JOURNAL_OVERVIEW'&&d.tradfi.slot===d.slot?d.tradfi:null,tm=new Map((tf?.rows??[]).map(r=>[r.key,r]));
  let tfVerified=0,tfDirections=0;
- for(const [s,t] of tradfiButtons){const r=tm.get(s),v=tradfiWatch(r,d.slot,now);t.textContent=v.label;t.className='market-label '+v.color;t.title=(v.reason==='DIRECTION_NOT_RECORDED'?'Свежая 5M свеча, direction=null: журнал не содержит направления':v.reason)+' · '+clock(r?.latestClose);if(r?.verified)tfVerified++;if(['LONG','SHORT','NEUTRAL'].includes(r?.direction)&&r.fresh&&d.slot===Math.floor(now/300000)*300000)tfDirections++;}
- msg('overviewStatus',d.verified+'/17 core · '+watches.length+' WATCH · '+active.length+' входов · TradFi '+tfVerified+'/8 записей, '+tfDirections+'/8 направлений · журнал '+clock(d.slot)+' · обзор '+clock(d.observedAt));
+ for(const [s,t] of tradfiButtons){const r=tm.get(s),collecting=d.pending===true&&d.slot===Math.floor(now/300000)*300000&&!r?.verified&&now-d.slot<90000,v=collecting?{label:'СБОР',color:'neutral',reason:'Ожидание записи текущего цикла'}:tradfiWatch(r,d.slot,now);t.textContent=v.label;t.className='market-label '+v.color;t.title=(v.reason==='DIRECTION_NOT_RECORDED'?'Свежая 5M свеча, direction=null: журнал не содержит направления':v.reason)+' · '+clock(r?.latestClose);if(r?.verified)tfVerified++;if(['LONG','SHORT','NEUTRAL'].includes(r?.direction)&&r.fresh&&d.slot===Math.floor(now/300000)*300000)tfDirections++;}
+ msg('overviewStatus',d.verified+'/17 core · '+watches.length+' WATCH · '+active.length+' входов · TradFi '+tfVerified+'/8 записей, '+tfDirections+'/8 направлений · журнал '+clock(d.slot)+' · обзор '+clock(d.observedAt)+(d.pending?' · идёт сбор':'')+(overviewTask?' · обновляется…':''));
  $('overviewStatus').setAttribute('data-observed-at',String(d.observedAt));
  const top=$('topWatches');top.replaceChildren();for(const r of active)top.append(el('span',r.symbol+' '+r.direction,r.direction==='LONG'?'green':'red'));if(!top.children.length)msg('topWatches',d.verified?'Нет активных подтверждений · WATCH: '+watches.length:'Нет данных');
 }
@@ -182,8 +182,14 @@ function renderBrain(b){
  paintTradeSample();msg('bookStatus',b.quoteFresh?'Снимок BingX: BID '+fmt(b.book.bid)+' · ASK '+fmt(b.book.ask)+' · '+fmt(b.book.spreadBps)+' bps':'Нет свежего снимка стакана');
  renderDecision();
 }
-let overviewSeq=0;
-async function overview(){const id=++overviewSeq;try{const d=await endpoint('mode=pc-status&overview=1');if(id===overviewSeq)renderMarket(d)}catch(e){if(id!==overviewSeq)return;lastStatus=null;msg('overviewStatus','НЕТ ДАННЫХ · '+e.message);for(const t of [...marketButtons.values(),...tradfiButtons.values()]){t.textContent='НЕТ СВЕЖИХ ДАННЫХ';t.className='market-label red';t.title='Нет свежего журнала'}renderDecision()}}
+let overviewTask=null;
+function overview(){
+ if(overviewTask)return overviewTask;
+ const b=$('overview');b.disabled=true;b.textContent='Читаю журнал…';b.setAttribute('aria-busy','true');msg('overviewStatus','Обновляю обзор 25 рынков · '+clock(Date.now()));
+ let outcome='Ошибка';
+ overviewTask=(async()=>{try{const d=await endpoint('mode=pc-status&overview=1');renderMarket(d);outcome='Обзор';}catch(e){lastStatus=null;msg('overviewStatus','НЕТ ДАННЫХ · '+e.message);for(const t of [...marketButtons.values(),...tradfiButtons.values()]){t.textContent='НЕТ СВЕЖИХ ДАННЫХ';t.className='market-label red';t.title='Нет свежего журнала'}renderDecision()}finally{overviewTask=null;b.disabled=false;b.setAttribute('aria-busy','false');b.textContent=outcome+' 25 · '+clock(Date.now());paintMarket()}})();
+ return overviewTask;
+}
 function renderReceipt(r){
  const root=$('receiptPanel'),a=el('a','История всех подтверждений');a.href='/bingx-history.html';
  root.replaceChildren(el('p',selected+' · '+(r?.journalVerified===true?r.decision:'НЕТ СВЕЖЕЙ ЗАПИСИ')),el('small','Журнал · '+clock(r?.expectedClose)+(r?.journalVerified&&r.id?' · ID '+r.id:'')));
@@ -228,19 +234,20 @@ async function readLineage(){
 }
 if($('lineageReload'))$('lineageReload').onclick=readLineage;
 if($('lineageDetail'))$('lineageDetail').addEventListener('toggle',()=>{if($('lineageDetail').open)readLineage()});
-async function refresh(){
- const id=++seq,tf=interval,symbol=selected;if(sampleSymbol!==symbol){sampleSeq++;sampleSymbol=symbol;tradeSample=null;$('tradeSampleLoad').disabled=false;paintTradeSample()}busy=true;$('refresh').disabled=true;msg('symbol',symbol);if(chartSymbol!==symbol||chartTF!==tf||!supportsLive(symbol))clearChart();clearBrain();if(lastTradfi?.symbol!==symbol)lastTradfi=null;syncLive();renderDecision();
+async function refresh(includeOverview=true){
+ const id=++seq,tf=interval,symbol=selected;if(sampleSymbol!==symbol){sampleSeq++;sampleSymbol=symbol;tradeSample=null;$('tradeSampleLoad').disabled=false;paintTradeSample()}busy=true;$('refresh').disabled=true;$('refresh').textContent='Обновляю '+symbol+'…';$('refresh').setAttribute('aria-busy','true');msg('symbol',symbol);if(chartSymbol!==symbol||chartTF!==tf||!supportsLive(symbol))clearChart();clearBrain();if(lastTradfi?.symbol!==symbol)lastTradfi=null;syncLive();renderDecision();
  const current=()=>id===seq&&symbol===selected&&tf===interval;
  if($('lineagePanel')){$('lineagePanel').textContent='Журнал · '+symbol+' · открой для проверки';lineageSeq++;if($('lineageDetail')?.open)readLineage()}
  if(isTradfi(symbol)){
-  await Promise.allSettled([endpoint('mode=desktop-tradfi&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())renderTradfi(d)}).catch(e=>{if(current()){lastTradfi=null;syncLive();if(chartRows&&chartSymbol===symbol)msg('chartStatus','АРХИВ · '+e.message);else clearChart('НЕТ ДАННЫХ · '+e.message);clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false;renderDecision()}return;
+  await Promise.allSettled([endpoint('mode=desktop-tradfi&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())renderTradfi(d)}).catch(e=>{if(current()){lastTradfi=null;syncLive();if(chartRows&&chartSymbol===symbol)msg('chartStatus','АРХИВ · '+e.message);else clearChart('НЕТ ДАННЫХ · '+e.message);clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),includeOverview?overview():Promise.resolve()]);if(current()){finishRefresh();renderDecision()}return;
  }
- await Promise.allSettled([endpoint('mode=desktop-chart&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())showChart(d)}).catch(e=>{if(current()){if(chartRows&&chartSymbol===symbol&&chartTF===tf&&supportsLive(symbol)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · обновление недоступно: '+e.message);renderLive()}else clearChart('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),endpoint('mode=brain&symbol='+encodeURIComponent(symbol)).then(d=>{if(current())renderBrain(d)}).catch(e=>{if(current()){clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),overview()]);if(current()){busy=false;$('refresh').disabled=false;renderDecision()}
+ await Promise.allSettled([endpoint('mode=desktop-chart&symbol='+encodeURIComponent(symbol)+'&interval='+tf).then(d=>{if(current())showChart(d)}).catch(e=>{if(current()){if(chartRows&&chartSymbol===symbol&&chartTF===tf&&supportsLive(symbol)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · обновление недоступно: '+e.message);renderLive()}else clearChart('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),endpoint('mode=brain&symbol='+encodeURIComponent(symbol)).then(d=>{if(current())renderBrain(d)}).catch(e=>{if(current()){clearBrain('НЕТ ДАННЫХ · '+e.message);renderDecision()}}),includeOverview?overview():Promise.resolve()]);if(current()){finishRefresh();renderDecision()}
 }
+function finishRefresh(){busy=false;const b=$('refresh');b.disabled=false;b.setAttribute('aria-busy','false');b.textContent=(chartSymbol===selected&&chartTF===interval&&chartAt&&Date.now()-chartAt<=intervals[interval]*60000+60000?'Обновить':'Повторить')+' · '+clock(Date.now())}
 for(const id of ['bookEnabled','memoryEnabled','memoryExport','newsLoad','statsLoad'])$(id).disabled=true;
 msg('memoryStatus','Локальный MEMORY ещё не подключён');msg('syncClosed','BUY/SELL: нет подтверждённых данных');msg('syncLive','LIVE · 25 рынков · выбранный инструмент · TradFi по сессии');msg('syncDelta','Новый объём: —');msg('newsStatus','NEWS не подключён к BingX');msg('statsStatus','Статистика — отдельный журнал #301');
-$('overview').onclick=overview;$('autoMarket').checked=true;$('auto').checked=true;$('refresh').onclick=refresh;window.addEventListener('resize',draw);
-setInterval(()=>{nextAutoCheckAt=Date.now()+60000;if(!document.hidden){if($('auto').checked&&!busy)refresh();else if($('autoMarket').checked)overview()}},60000);
+$('overview').onclick=overview;$('autoMarket').checked=true;$('auto').checked=true;$('refresh').onclick=()=>refresh(true);window.addEventListener('resize',draw);
+setInterval(()=>{nextAutoCheckAt=Date.now()+60000;if(!document.hidden){if($('auto').checked&&!busy)refresh($('autoMarket').checked);else if($('autoMarket').checked)overview()}},60000);
 setInterval(()=>{if(chartAt&&Date.now()-chartAt>intervals[interval]*60000+60000){if(supportsLive(selected)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · график устарел')}else clearChart('НЕТ ДАННЫХ · график устарел')}if(lastBrain&&Date.now()-lastBrain.observedAt>90000){clearBrain('Прогноз устарел')}paintMarket();paintTradeSample();renderDecision()},5000);
 setInterval(()=>{const t=$('dynamicPlanPanel').querySelector?.('.brain-timer');if(t)t.textContent=timerText(Date.now());},1000);
 // Preserve only the opt-in display preference across reloads in this tab.
@@ -249,5 +256,5 @@ $('liveEnabled').onchange=()=>{try{globalThis.sessionStorage?.setItem('bingx-des
 document.addEventListener?.('securitypolicyviolation',e=>{if(e.violatedDirective==='connect-src'&&String(e.blockedURI).startsWith('wss://open-api-swap.bingx.com'))console.error('BINGX_WS_CSP',e.violatedDirective,e.blockedURI,e.originalPolicy)});
 document.addEventListener?.('visibilitychange',()=>syncLive(true));
 window.addEventListener('offline',()=>{resetPriceTint();liveClient.stop();clearRestLive();renderLive()});window.addEventListener('online',()=>syncLive(true));
-setInterval(()=>{if(!liveKey||document.hidden)return;if(!liveAllowed()){syncLive();return}renderLive();if(navigator.onLine!==false)pollRestLive();const now=Date.now(),s=liveClient.snapshot();if(navigator.onLine!==false&&(!s.connected||!s.bar||!s.price)&&now-lastLiveConnect>20000){lastLiveConnect=now;liveClient.start(selected,interval)}if($('auto').checked&&!busy&&chartAt&&chartAt<Math.floor((now-1000)/LIVE_INTERVALS[interval])*LIVE_INTERVALS[interval]&&now-lastClosedRetry>30000&&now>=restBackoffUntil){lastClosedRetry=now;refresh()}},1000);
+setInterval(()=>{if(!liveKey||document.hidden)return;if(!liveAllowed()){syncLive();return}renderLive();if(navigator.onLine!==false)pollRestLive();const now=Date.now(),s=liveClient.snapshot();if(navigator.onLine!==false&&(!s.connected||!s.bar||!s.price)&&now-lastLiveConnect>20000){lastLiveConnect=now;liveClient.start(selected,interval)}if($('auto').checked&&!busy&&chartAt&&chartAt<Math.floor((now-1000)/LIVE_INTERVALS[interval])*LIVE_INTERVALS[interval]&&now-lastClosedRetry>30000&&now>=restBackoffUntil){lastClosedRetry=now;refresh($('autoMarket').checked)}},1000);
 refresh();
