@@ -359,6 +359,17 @@ async function historicalCandidate(symbol,s,at,exact=null){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const symbol=req.query?.symbol,mode=req.query?.mode??'inventory';
+ if(mode==='scenario-collect'){
+  if(req.method!=='POST'||!authorizedResearch(req.headers?.authorization))return res.status(401).json({error:'UNAUTHORIZED'});
+  if(!UNIVERSE.includes(symbol))return res.status(400).json({error:'NOT_CORE_MARKET'});
+  try{const {collectScenarioMinute}=await import('../lib/bingx-scenario-lineage.mjs');const x=await collectScenarioMinute({symbol,shard:Math.floor(UNIVERSE.indexOf(symbol)/SHARD_SIZE),calculate:async t=>{
+   const at=t+1000,s=toBingX(symbol),data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at);
+   const one=toModel(tailAt(data['1m'].bars,1,at),1),five=toModel(tailAt(data['5m'].bars,5,at),5),fifteen=toModel(tailAt(data['15m'].bars,15,at),15);
+   if(one.length<65||five.length<101||fifteen.length<60||one.at(-1)?.closeTime!==t)throw Error('INCOMPLETE_OR_STALE_CLOSED_CONTEXT');
+   for(const a of [five,fifteen]){const c=one.find(b=>b.closeTime===a.at(-1).closeTime);if(!c||Math.abs(c.close-a.at(-1).close)>Math.max(1e-10,c.close*1e-7))throw Error('TIMEFRAME_MISMATCH');}
+   return {closedAt:t,five,early:evaluateMarketEntry(symbol,one,five,fifteen,Date.now())};
+  }});return res.status(200).json(x);}catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
+ }
  if(mode==='retest-cycle'){
   if(req.method!=='POST'||!authorizedResearch(req.headers?.authorization))return res.status(401).json({error:'UNAUTHORIZED'});
   try{const {retestCycle}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestCycle({slot:Number(req.query.slot),fetchPublic:get,normalizeCandles}));}catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
@@ -404,6 +415,7 @@ export default async function handler(req,res){
    const [raw,quote]=await Promise.all([get('v3/quote/klines',{symbol:contract,interval:native,limit:5}),get('v1/ticker/price',{symbol:contract})]);
    return res.status(200).json(buildLiveRest({symbol,interval:tf,raw,quote,observedAt:Date.now()}));
   }
+  if(mode==='scenario-journal'){if(!UNIVERSE.includes(symbol))return res.status(400).json({...base,error:'NOT_CORE_MARKET'});const {scenarioJournal}=await import('../lib/bingx-scenario-lineage.mjs');return res.status(200).json(await scenarioJournal({symbol,target:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='desktop-tradfi')return res.status(200).json(await desktopTradfi(symbol,req.query.interval??'5m'));
   if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='retest-journal'){const {retestJournal}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestJournal({start:Number(req.query.start),count:Number(req.query.count??1)}));}
