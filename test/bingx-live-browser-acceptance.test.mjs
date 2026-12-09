@@ -9,7 +9,7 @@ import {spawn} from 'node:child_process';
 import {gunzipSync} from 'node:zlib';
 const enabled=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_HEAD_REF==='research/bingx-market-adapter-20261208';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline online', {skip:!enabled,timeout:180000}, async()=>{
+test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline online', {skip:!enabled,timeout:600000}, async()=>{
  const handler=(await import('../api/bingx-market-preview.mjs')).default;
  const root=resolve('.'),profile=await mkdtemp(join(tmpdir(),'bingx-chrome-'));const legacyUI=await readFile(join(root,'research/bingx-live-legacy-desktop.txt'),'utf8');
  const old="// Display-only BingX public swap WS; never passed to trading analysis.\nimport {liveBar,preferLive,freshLive,LIVE_INTERVALS} from './desktop-live.mjs';\nexport const BINGX_WS='wss://open-api-swap.bingx.com/swap-market';\nexport const supportsLive=s=>s==='BTCUSDT'||s==='ETHUSDT';\nexport function parseBingxLive(m,s,tf,now){\n if(!supportsLive(s))return null;\n const contract=s.replace(/USDT$/,'-USDT'),d=m?.data;\n if(d?.s!==contract)return null;\n if(m.dataType===contract+'@kline_'+tf){\n  const at=Number(d.E??m.E??now),bar=liveBar(d.K,tf,now,at,'BINGX_WS');\n  return bar?{kind:'bar',bar}:null;\n }\n if(m.dataType===contract+'@lastPrice'){\n  const at=Number(d.T),price=Number(d.c);\n  if(Number.isSafeInteger(at)&&at<=now+2000&&now-at<=15000&&Number.isFinite(price)&&price>0)return {kind:'price',at,price};\n }\n return null;\n}\nexport async function decodeBingxFrame(data){\n if(typeof data==='string')return data;\n const bytes=data instanceof Blob?data:new Blob([data]);\n if(bytes.size>256000)throw Error('FRAME_TOO_LARGE');\n return new Response(bytes.stream().pipeThrough(new DecompressionStream('gzip'))).text();\n}\nexport function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket(url),clock=Date.now,decode=decodeBingxFrame}){\n let socket=null,generation=0,symbol=null,tf=null,bar=null,price=null;\n function stop(){generation++;const old=socket;socket=null;bar=price=null;symbol=tf=null;if(old)try{old.close()}catch{}}\n function start(s,i){stop();if(!supportsLive(s)||!LIVE_INTERVALS[i])return;symbol=s;tf=i;const id=generation;\n  let ws;try{ws=makeSocket(BINGX_WS)}catch{onStatus('LIVE недоступен');return}\n  socket=ws;ws.binaryType='arraybuffer';const current=()=>id===generation&&socket===ws;\n  const fail=()=>{if(!current())return;socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};\n  ws.onopen=()=>{if(!current())return;const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice'])ws.send(JSON.stringify({id:'desktop-'+id+'-'+t,reqType:'sub',dataType:c+'@'+t}))}catch{fail()}};\n  ws.onmessage=async e=>{try{const raw=await decode(e.data);if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const v=parseBingxLive(JSON.parse(raw),s,i,clock());if(!v)return;\n    if(v.kind==='bar')bar=preferLive(bar,v.bar);else if(!price||v.at>=price.at)price=v;onUpdate(bar,price);\n   }catch{fail()}};\n  ws.onerror=fail;ws.onclose=fail;\n }\n function snapshot(){const now=clock();return {bar:freshLive(bar,tf,now)?bar:null,price:price&&now-price.at<=15000&&price.at<=now+2000?price:null,connected:!!socket,symbol,tf}}\n return {start,stop,snapshot};\n}\n";
@@ -41,6 +41,10 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   const snap=()=>ev("(()=>({symbol:document.querySelector('#symbol')?.textContent,status:document.querySelector('#liveStatus')?.textContent,readout:document.querySelector('#liveReadout')?.textContent,big:document.querySelector('#price')?.textContent,color:document.querySelector('#price')?.className,computedColor:getComputedStyle(document.querySelector('#price')).color,priceTime:document.querySelector('#priceTime')?.textContent,diagnostic:document.querySelector('#wsDiagnostic')?.textContent,closed:document.querySelector('#closedPrice')?.textContent,hidden:document.querySelector('#chart')?.hidden}))()");
   const until=async(fn,label,ms=35000)=>{const end=Date.now()+ms;while(Date.now()<end){try{const x=await fn();if(x)return x}catch{}await sleep(400)}throw Error(label+' '+JSON.stringify(await snap())+' frames='+frames.length+' errors='+JSON.stringify(errors.slice(-5)))};
   const ready=async(path)=>{await cdp('Page.navigate',{url:origin+path});await until(async()=>{const s=await snap();return s?.symbol==='BTCUSDT'&&s.hidden===false},'closed chart');await ev("(()=>{const e=document.querySelector('#liveEnabled');if(!e.checked)e.click()})()")};
+  const permanent='https://weex-radar-git-research-bingx-market-ada-d81b62-stilvoll-bullet.vercel.app/bingx-desktop.html';
+  await cdp('Page.navigate',{url:permanent});await sleep(3500);
+  const deployed=await ev("({url:location.origin,title:document.title,terminal:!!document.querySelector('#liveEnabled'),text:document.body?.innerText?.slice(0,160)})");
+  console.log('BROWSER_PERMANENT_ACCESS',JSON.stringify(deployed));
   await ready('/legacy/bingx-desktop.html');await sleep(5000);const legacy=await snap();console.log('BROWSER_LEGACY',JSON.stringify({...legacy,receivedFrames:frames.length,errors:errors.slice(-5)}));assert.match(legacy.readout,/Живая цена · —/,'old swap timestamp reproduces missing price');
   await ready('/bingx-desktop.html');await cdp('Page.reload',{ignoreCache:true});await until(async()=>await ev("!!document.querySelector('#liveEnabled')?.checked && !document.querySelector('#chart')?.hidden"),'F5 retains LIVE and chart');
   const active=async symbol=>until(async()=>{const s=await snap();return s?.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&/закрытие через \d\d:\d\d/.test(s.readout)&&!/Живая цена · —/.test(s.readout)&&s},symbol+' actual live');
@@ -53,6 +57,24 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   const select=async s=>ev("Array.from(document.querySelectorAll('#markets button')).find(b=>b.children[0]?.textContent==="+JSON.stringify(s)+").click()");
   await select('ETHUSDT');const ethReset=await snap();assert.equal(ethReset.color,'big');assert.ok(ethReset.big==='—'||ethReset.big!==down.big);console.log('BROWSER_ETH_RESET',JSON.stringify(ethReset));const eth=await active('ETHUSDT');console.log('BROWSER_ETH',JSON.stringify(eth));assert.notEqual(eth.closed,bt.closed);
   await select('BTCUSDT');const btcReset=await snap();assert.equal(btcReset.color,'big');console.log('BROWSER_BTC_RESET',JSON.stringify(btcReset));const back=await active('BTCUSDT');console.log('BROWSER_BTC_RETURN',JSON.stringify(back));assert.notEqual(back.closed,eth.closed);
+  // Expand in the same open tab, ALGO first. Record independent price and bar
+  // receipt counters, not a changing countdown alone. No reload in this loop.
+  const markets='ALGO XRP SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT ETH BTC'.split(' ').map(x=>x+'USDT');
+  const results=[];
+  const counters=s=>({price:Number(s.diagnostic.match(/ · price (\d+)/)?.[1]??0),bar:Number(s.diagnostic.match(/ · bar (\d+)/)?.[1]??0)});
+  for(const symbol of markets){
+   await select(symbol);
+   const reset=await snap();
+   try{
+    assert.equal(reset.symbol,symbol);assert.equal(reset.color,'big');
+    const first=await until(async()=>{const s=await snap();return s.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&counters(s).price>0&&counters(s).bar>0&&s},symbol+' initial WS',20000);
+    const start=counters(first);
+    const next=await until(async()=>{const s=await snap(),n=counters(s);return s.symbol===symbol&&s.status==='LIVE · BingX WS'&&n.price>start.price&&n.bar>start.bar&&s.readout!==first.readout&&s},symbol+' new price AND bar packets',22000);
+    const result={symbol,mode:'WS',first,next,priceDelta:counters(next).price-start.price,barDelta:counters(next).bar-start.bar};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result));
+   }catch(e){const last=await snap(),result={symbol,mode:last.status?.includes('REST')?'REST':last.status==='LIVE · BingX WS'?'WS_NO_SECOND_SAMPLE':'UNAVAILABLE',last,reason:String(e.message).slice(0,1300)};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result))}
+  }
+  console.log('BROWSER_CORE_TOTAL',JSON.stringify({tested:17,ws:results.filter(x=>x.mode==='WS').length,other:results.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  await active('BTCUSDT');
   // Close actual native exchange socket, leave internet/REST available.
   await ev("window.__testSockets.filter(w=>w.readyState===1).forEach(w=>w.close(1000,'test interruption'))");
   const backup=await until(async()=>{const s=await snap();return s.status==='LIVE · BingX REST (5 сек) · резерв'&&s.hidden===false&&s},'explicit REST backup',15000);

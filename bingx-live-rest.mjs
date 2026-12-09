@@ -1,6 +1,7 @@
 // Read-only live snapshot from BingX public REST, never a closed-analysis input.
 import {liveBar,LIVE_INTERVALS} from './desktop-live.mjs';
-export const liveRestSupports=s=>s==='BTCUSDT'||s==='ETHUSDT';
+export {supportsLive as liveRestSupports} from './bingx-live-symbols.mjs';
+import {supportsLive as liveRestSupports} from './bingx-live-symbols.mjs';
 const num=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
 export function buildLiveRest({symbol,interval,raw,quote,observedAt}){
  const dt=LIVE_INTERVALS[interval];if(!liveRestSupports(symbol)||!dt||!Number.isSafeInteger(observedAt)||!Array.isArray(raw))throw Error('BAD_LIVE_REQUEST');
