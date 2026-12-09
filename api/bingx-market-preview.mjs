@@ -213,7 +213,7 @@ function pairedSettings(data,symbol,at){
 
 // Desktop migration: reuse original pure chart/overlay calculations, never the WEEX handler.
 async function desktopBingxChart(symbol,s,interval){
- if(symbol!=='BTCUSDT'||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('BTC_DESKTOP_PREVIEW_ONLY');
+ if(!UNIVERSE.includes(symbol)||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('CORE_DESKTOP_PREVIEW_ONLY');
  const {desktopCandles,INTERVALS}=await import('./desktop-chart.mjs');
  const native=interval==='3m'?'1m':interval==='30m'?'15m':interval;
  const n=intervals[native],d=INTERVALS[interval],at=Date.now()-1000;
