@@ -20,3 +20,16 @@ test('EARLY replay counts 60s matched, unconfirmed, pending, missed separately',
 });
 
 test('Swap lastPrice accepts exchange T or E timestamp',()=>{const now=1796782805000;const m={code:0,dataType:'BTC-USDT@lastPrice',data:{e:'lastPriceUpdate',E:now,s:'BTC-USDT',c:'47069.1'}};assert.equal(parseBingxLive(m,'BTCUSDT','5m',now).price,47069.1);delete m.data.E;m.data.T=now;assert.equal(parseBingxLive(m,'BTCUSDT','5m',now).price,47069.1);delete m.data.T;assert.equal(parseBingxLive(m,'BTCUSDT','5m',now),null)});
+
+
+test('captured BingX swap kline array uses top-level symbol and T=open time',()=>{
+ const now=1796786760493,start=1796786700000;
+ const frame={code:0,dataType:'BTC-USDT@kline_5m',s:'BTC-USDT',data:[{c:'46909.5',o:'46977.0',h:'46983.9',l:'46874.4',v:'38.5005',T:start}]};
+ const r=parseBingxLive(frame,'BTCUSDT','5m',now);
+ assert.equal(r.kind,'bar');assert.equal(r.bar.time,start);assert.equal(r.bar.close,46909.5);assert.equal(r.bar.at,now);
+ assert.equal(parseBingxLive({...frame,s:'ETH-USDT'},'BTCUSDT','5m',now),null);
+ assert.equal(parseBingxLive(frame,'ETHUSDT','5m',now),null);
+ assert.equal(parseBingxLive(frame,'BTCUSDT','1m',now),null);
+ assert.equal(parseBingxLive(frame,'BTCUSDT','5m',start+300000),null);
+ assert.equal(parseBingxLive({...frame,data:[...frame.data,...frame.data]},'BTCUSDT','5m',now),null);
+});

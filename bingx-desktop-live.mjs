@@ -5,12 +5,26 @@ export const supportsLive=s=>s==='BTCUSDT'||s==='ETHUSDT';
 export function parseBingxLive(m,s,tf,now){
  if(!supportsLive(s))return null;
  const contract=s.replace(/USDT$/,'-USDT'),d=m?.data;
- if(d?.s!==contract||m.code!==undefined&&m.code!==0)return null;
+ if(m.code!==undefined&&m.code!==0)return null;
  if(m.dataType===contract+'@kline_'+tf){
-  const at=Number(d.E??m.ts??m.E??now),bar=liveBar(d.K,tf,now,at,'BINGX_WS');
+  // Actual swap wire capture: top-level s, data array, T = candle OPEN time.
+  // The documented object form is accepted separately. The array has no
+  // exchange event timestamp: use local receipt time for display freshness only.
+  let bar=null;
+  if(Array.isArray(d)){
+   if(m.s!==contract||d.length<1||d.length>20)return null;
+   const dt=LIVE_INTERVALS[tf],start=Math.floor(now/dt)*dt;
+   const matches=d.filter(k=>Number(k?.T)===start&&(!k.s||k.s===contract));
+   if(matches.length!==1)return null;
+   const k=matches[0];
+   bar=liveBar({t:start,T:start+dt-1,o:k.o,h:k.h,l:k.l,c:k.c,v:k.v},tf,now,now,'BINGX_WS');
+  }else if(d?.s===contract){
+   const at=Number(d.E??m.ts??m.E??now);
+   bar=liveBar(d.K,tf,now,at,'BINGX_WS');
+  }
   return bar?{kind:'bar',bar}:null;
  }
- if(m.dataType===contract+'@lastPrice'){
+ if(m.dataType===contract+'@lastPrice'&&d?.s===contract){
   // BingX public reference documents T; accept E event timestamps as well.
   const at=Number(d.T??d.E),price=Number(d.c);
   if(Number.isSafeInteger(at)&&at<=now+2000&&now-at<=15000&&Number.isFinite(price)&&price>0)return {kind:'price',at,price};
