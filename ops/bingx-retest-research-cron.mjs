@@ -17,8 +17,7 @@ export default async function handler(req,res){
  // Additional catch-up slots at deployment: scan from ALGO through 01:30 Berlin
  // one past slot per cycle for a bounded 12-cycle sweep, then stop.
  const boot=1796776200000,idx=Math.floor((slot-boot)/F);
- if(idx>=0&&idx<12)targets.push(ALGO+idx*F);
- if(idx===0||idx===1)targets.push(ALGO);
+ if(idx>=0&&idx<24){targets.unshift(ALGO);targets.push(ALGO+(idx%12)*F);}
  for(const t of [...new Set(targets)].filter(t=>t>=START&&t+6*F<=now&&t+6*F<=until)){
   if(Date.now()-now>42000){results.push({slot:t,state:'DEADLINE'});continue;}
   try{const x=await fetch(target+'/api/bingx-market-preview?mode=retest-cycle&slot='+t,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(14000),headers:{Authorization:'Bearer '+token}});const b=await x.json();
