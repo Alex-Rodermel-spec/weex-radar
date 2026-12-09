@@ -17,10 +17,17 @@ export default async function handler(req,res){
   const x=await fetch(base+path,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{Authorization:'Bearer '+token}});
   const b=await x.json();return {http:x.status,body:b};
  };
- for(let i=0;i<6;i++){
-  if(Date.now()-now>45000){results.push({shard:i,state:'DEADLINE'});continue;}
-  try{const x=await post('?mode=cycle&slot='+slot+'&shard='+i);const b=x.body;results.push({shard:i,http:x.http,state:b.state,manifestVerified:b.manifestVerified===true,journaled:b.results?.filter(r=>r.journalVerified===true).length??0,confirmed:b.results?.filter(r=>r.status==='CONFIRMED').length??0,marketAccepted:b.results?.filter(r=>r.delivery==='RELAY_ACCEPTED').length??0,errors:b.results?.filter(r=>!r.journalVerified).map(r=>({symbol:r.symbol,error:r.error??r.status}))??[]});}catch{results.push({shard:i,state:'REQUEST_FAILED'});}
- }
+ // Each shard gets its own request budget. Stagger launches rather than
+ // waiting for the preceding response: a slow shard cannot starve the sixth.
+ const firstLaunch=Date.now();
+ const launches=Array.from({length:6},(_,i)=>(async()=>{
+  await sleep(Math.max(0,firstLaunch+i*8000-Date.now()));
+  const launchedAt=Date.now();
+  if(launchedAt>=until||Math.floor(launchedAt/F)*F!==slot||launchedAt-slot>90000)return {shard:i,state:'DEADLINE',launchedAt};
+  try{const x=await post('?mode=cycle&slot='+slot+'&shard='+i,35000);const b=x.body;return {shard:i,launchedAt,http:x.http,state:b.state,manifestVerified:b.manifestVerified===true,journaled:b.results?.filter(r=>r.journalVerified===true).length??0,recorded:b.manifestVerified===true?b.results?.length??0:0,confirmed:b.results?.filter(r=>r.status==='CONFIRMED').length??0,marketAccepted:b.results?.filter(r=>r.delivery==='RELAY_ACCEPTED').length??0,errors:b.results?.filter(r=>!r.journalVerified).map(r=>({symbol:r.symbol,error:r.error??r.status}))??[]};}
+  catch(e){return {shard:i,launchedAt,state:'REQUEST_FAILED',error:e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':'NETWORK_OR_RESPONSE'};}
+ })());
+ results.push(...await Promise.all(launches));
  let phone=null;
  // Only one test run is permitted by preview's private Blob claim; this checks/sends it separately.
  if(Date.now()-now<45000&&slot<Date.parse('2026-12-08T20:00:00Z')){
