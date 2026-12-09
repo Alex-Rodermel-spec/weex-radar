@@ -211,6 +211,27 @@ function pairedSettings(data,symbol,at){
  return {protocol:'bingx-5m-wick-ab-v1',firstExclusive:first,end,quoteProxy:'signal candle close; assumed 4bps spread',entryModel:'next minute open after 1 minute delay; 15m fixed exit',costBps:20,feeBps:10,slippageBps:6,spreadBps:4,lateDefinition:'preceding 15m directional move >=50bps',missedDefinition:'forward 15m net move >=50bps without same-direction qualification at anchor; overlapping windows',unknown,arms,reasons,events,moves,settingsChanged:false,readyForPromotion:false};
 }
 
+// Desktop migration: reuse original pure chart/overlay calculations, never the WEEX handler.
+async function desktopBingxChart(symbol,s,interval){
+ if(symbol!=='BTCUSDT'||!['1m','3m','5m','15m','30m','1h','4h'].includes(interval))throw Error('BTC_DESKTOP_PREVIEW_ONLY');
+ const {desktopCandles,INTERVALS}=await import('./desktop-chart.mjs');
+ const native=interval==='3m'?'1m':interval==='30m'?'15m':interval;
+ const n=intervals[native],d=INTERVALS[interval],at=Date.now()-1000;
+ const raw=await get('v3/quote/klines',{symbol:s,interval:native,limit:interval==='3m'?900:interval==='30m'?1000:500});
+ const parsed=normalizeCandles(raw,native,at),tail=tailAt(parsed.bars,n,at);
+ let bars=tail;
+ if(native!==interval){
+  const count=Math.floor(tail.length*n*M/d)-1;
+  bars=count>0?priceAggregate(tail,n,d/M,at,Math.min(300,count)):null;
+ }
+ if(!bars?.length)throw Error('BINGX_CLOSED_HISTORY_UNAVAILABLE');
+ const rows=bars.map(b=>[b.t,b.o,b.h,b.l,b.c,b.v,b.t+d-1,null,null,b.b]);
+ const chart=desktopCandles(rows,interval,Date.now(),true);
+ if(!chart)throw Error('BINGX_CHART_STALE_OR_GAPPED');
+ chart.structure.flowSource='BINGX_TAKER_VOLUME_UNKNOWN';
+ return {symbol,exchange:'BingX',available:true,notTrade:true,ordersSent:0,...chart,live:null,liveAvailable:false,sourceInterval:native,source:'BINGX_PUBLIC_CLOSED_KLINES',flow:'UNKNOWN'};
+}
+
 async function brain(s,symbol,at){
  const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at);
  const book=await get('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
@@ -354,6 +375,7 @@ export default async function handler(req,res){
   if(mode==='breakout-research'){const {runBreakout}=await import('../lib/bingx-breakout-research.mjs');return res.status(200).json(await runBreakout({symbol,s,end:Number(req.query.end),start:req.query.start===undefined?undefined:Number(req.query.start),get,normalizeCandles,toModel,tailAt,radar,confirmAnalysis}));}
   if(mode==='quality-seven'){const {runQualitySeven}=await import('../lib/bingx-quality-seven.mjs');return res.status(200).json(await runQualitySeven({symbol,s,get,normalizeCandles,toModel,tailAt,priceContext,priceChoch,stepFibZones,radar,confirmAnalysis}));}
   if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
+  if(mode==='desktop-chart')return res.status(200).json(await desktopBingxChart(symbol,s,req.query.interval??'5m'));
   if(mode==='brain'){
    const b=await brainRetry(s,symbol);
    const preview=cycleDecision(b,symbol),journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);
