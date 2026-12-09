@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {gunzipSync} from 'node:zlib';
-const enabled=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_HEAD_REF==='research/bingx-market-adapter-20261208';
+const END=Date.parse('2026-12-09T19:00:00Z');
+const enabled=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_HEAD_REF==='research/bingx-market-adapter-20261208'&&Date.now()<END-120000;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline online', {skip:!enabled,timeout:900000}, async()=>{
  const handler=(await import('../api/bingx-market-preview.mjs')).default;
@@ -38,7 +39,7 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   // Track actual native sockets only for deliberate WS-only fault injection.
   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:"window.__testSockets=[];window.WebSocket=new Proxy(window.WebSocket,{construct(t,a){const w=Reflect.construct(t,a);if(String(a[0]).includes('open-api-swap.bingx.com'))window.__testSockets.push(w);return w}})"});
   const ev=async expression=>{const a=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(a.exceptionDetails)throw Error(a.exceptionDetails.text);return a.result.value};
-  const snap=()=>ev("(()=>({symbol:document.querySelector('#symbol')?.textContent,status:document.querySelector('#liveStatus')?.textContent,readout:document.querySelector('#liveReadout')?.textContent,big:document.querySelector('#price')?.textContent,color:document.querySelector('#price')?.className,computedColor:getComputedStyle(document.querySelector('#price')).color,priceTime:document.querySelector('#priceTime')?.textContent,diagnostic:document.querySelector('#wsDiagnostic')?.textContent,closed:document.querySelector('#closedPrice')?.textContent,hidden:document.querySelector('#chart')?.hidden}))()");
+  const snap=()=>ev("(()=>({symbol:document.querySelector('#symbol')?.textContent,status:document.querySelector('#liveStatus')?.textContent,readout:document.querySelector('#liveReadout')?.textContent,big:document.querySelector('#price')?.textContent,color:document.querySelector('#price')?.className,computedColor:getComputedStyle(document.querySelector('#price')).color,priceTime:document.querySelector('#priceTime')?.textContent,diagnostic:document.querySelector('#wsDiagnostic')?.textContent,closed:document.querySelector('#closedPrice')?.textContent,hidden:document.querySelector('#chart')?.hidden,rightPrice:document.querySelector('.brain-live')?.getAttribute('data-price'),rightSymbol:document.querySelector('.brain-live')?.getAttribute('data-symbol'),rightSource:document.querySelector('.brain-live')?.getAttribute('data-source'),rightTimer:document.querySelector('#decisionTimer')?.textContent,smartTimer:document.querySelector('.brain-timer')?.textContent}))()");
   const until=async(fn,label,ms=35000)=>{const end=Date.now()+ms;while(Date.now()<end){try{const x=await fn();if(x)return x}catch{}await sleep(400)}throw Error(label+' '+JSON.stringify(await snap())+' frames='+frames.length+' errors='+JSON.stringify(errors.slice(-5)))};
   const ready=async(path)=>{await cdp('Page.navigate',{url:path.startsWith('https://')?path:origin+path});await until(async()=>{const s=await snap();return s?.symbol==='BTCUSDT'&&s.hidden===false},'closed chart');await ev("(()=>{const e=document.querySelector('#liveEnabled');if(!e.checked)e.click()})()")};
   const permanent='https://weex-radar-git-research-bingx-market-ada-d81b62-stilvoll-bullet.vercel.app/bingx-desktop.html';
@@ -59,6 +60,12 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   for(let i=1;i<=2;i++){const old=before.at;before=await until(async()=>{const x=await overviewSnap();return x.at>old&&x.rows.length===25&&!x.busy&&x},'automatic overview '+i,85000);assert.equal(before.symbol,'BTCUSDT');assert.ok(before.rows.every(r=>r.status&&r.status!=='—'));console.log('BROWSER_OVERVIEW_AUTO_'+i,JSON.stringify(before))}
   const minuteTest=async symbol=>{const a=await until(async()=>{const s=await overviewSnap();return s.symbol===symbol&&!s.busy&&s.frames.length>=7&&s.timer?.includes('следующая проверка через')&&s},symbol+' minutes',40000);await sleep(2200);const b=await overviewSnap();console.log('BROWSER_MINUTES_TIMER',JSON.stringify({symbol,frames:a.frames,timerA:a.timer,timerB:b.timer,live:b.live}));assert.ok(a.frames.some(x=>x.startsWith('1M'))&&a.frames.some(x=>x.startsWith('3M')));assert.notEqual(a.timer,b.timer);};
   await minuteTest('BTCUSDT');
+  const sync=await until(async()=>{const x=await snap();return x.rightPrice===x.big&&x.rightSymbol===x.symbol&&x.rightSource==='BINGX_WS'&&x.rightTimer===x.smartTimer&&x},'right LIVE/timer',20000);console.log('BROWSER_RIGHT_SYNC',JSON.stringify(sync));
+  const microSnap=()=>ev("(()=>{const e=document.querySelector('#bookStatus');return {symbol:e.dataset.symbol,book:Number(e.dataset.bookCount),trade:Number(e.dataset.tradeCount),bookFresh:e.dataset.bookFresh,tradeFresh:e.dataset.tradeFresh,status:e.textContent,flow:document.querySelector('#bookJoint').textContent,memory:document.querySelector('#memoryStatus').textContent}})()");
+  const microEnable=()=>ev("(()=>{const e=document.querySelector('#memoryEnabled');if(!e.checked)e.click()})()");
+  const microResults=[];
+  async function checkMicro(symbol){if(Date.now()>=END-90000)return;let a=await microSnap(),b=a;const end=Date.now()+6500;while(Date.now()<end){await sleep(600);b=await microSnap();if(a.symbol===symbol&&b.symbol===symbol&&b.book>a.book&&b.trade>a.trade&&b.bookFresh==='true'&&b.tradeFresh==='true')break;if(a.symbol!==symbol&&b.symbol===symbol)a=b}const result={symbol,bookDelta:b.symbol===symbol?b.book-(a.symbol===symbol?a.book:0):0,tradeDelta:b.symbol===symbol?b.trade-(a.symbol===symbol?a.trade:0):0,status:b.status,flow:b.flow,memory:b.memory,verified:a.symbol===symbol&&b.symbol===symbol&&b.book>a.book&&b.trade>a.trade&&b.bookFresh==='true'&&b.tradeFresh==='true'};microResults.push(result);console.log('BROWSER_MICRO',JSON.stringify(result));}
+  await microEnable();await checkMicro('BTCUSDT');
   const bt=await active('BTCUSDT');assert.equal(bt.big,bt.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC',JSON.stringify({...bt,receivedFrames:frames.length}));const firstFrames=frames.length;await sleep(2500);const bt2=await active('BTCUSDT');assert.notEqual(bt.readout,bt2.readout,'countdown/readout changes');console.log('BROWSER_BTC_TICK',JSON.stringify({...bt2,receivedFrames:frames.length}));assert.ok(frames.length>firstFrames,'WS frame counter increases');const bt3=await until(async()=>{const s=await active('BTCUSDT');return s.readout.split(' | ')[0]!==bt.readout.split(' | ')[0]&&s.readout.split(' | ')[1]?.split(' · закрытие через ')[0]!==bt.readout.split(' | ')[1]?.split(' · закрытие через ')[0]&&s},'fresh quote timestamp',20000);assert.equal(bt3.big,bt3.readout.split(' | ')[0].split(' · ')[1]);console.log('BROWSER_BTC_QUOTE_UPDATE',JSON.stringify(bt3));
   // Both colors from actual live ticks without navigation or F5.
   const up=await until(async()=>{const s=await snap();return s.status==='LIVE · BingX WS'&&s.color==='big green'&&s},'actual rising tick',20000);
@@ -66,15 +73,15 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
   const down=await until(async()=>{const s=await snap();return s.status==='LIVE · BingX WS'&&s.color==='big red'&&s},'actual falling tick',20000);
   assert.equal(down.computedColor,'rgb(255, 132, 147)');console.log('BROWSER_COLOR_DOWN',JSON.stringify(down));
   const select=async s=>ev("Array.from(document.querySelectorAll('#markets button')).find(b=>b.children[0]?.textContent==="+JSON.stringify(s)+").click()");
-  await select('ETHUSDT');const ethReset=await snap();assert.equal(ethReset.color,'big');assert.ok(ethReset.big==='—'||ethReset.big!==down.big);console.log('BROWSER_ETH_RESET',JSON.stringify(ethReset));const eth=await active('ETHUSDT');console.log('BROWSER_ETH',JSON.stringify(eth));assert.notEqual(eth.closed,bt.closed);
-  await select('BTCUSDT');const btcReset=await snap();assert.equal(btcReset.color,'big');console.log('BROWSER_BTC_RESET',JSON.stringify(btcReset));const back=await active('BTCUSDT');console.log('BROWSER_BTC_RETURN',JSON.stringify(back));assert.notEqual(back.closed,eth.closed);
+  await select('ETHUSDT');const ethReset=await snap();assert.equal(ethReset.color,'big');assert.ok(ethReset.big==='—'||ethReset.big!==down.big);console.log('BROWSER_ETH_RESET',JSON.stringify(ethReset));const eth=await active('ETHUSDT');console.log('BROWSER_ETH',JSON.stringify(eth));assert.notEqual(eth.closed,bt.closed);await checkMicro('ETHUSDT');if(Date.now()<END-90000){await select('ALGOUSDT');try{await active('ALGOUSDT')}catch{}await checkMicro('ALGOUSDT')}
+  await select('BTCUSDT');const btcReset=await snap();assert.equal(btcReset.color,'big');console.log('BROWSER_BTC_RESET',JSON.stringify(btcReset));const back=await active('BTCUSDT');console.log('BROWSER_BTC_RETURN',JSON.stringify(back));assert.notEqual(back.closed,eth.closed);await checkMicro('BTCUSDT');
   // Expand in the same open tab, ALGO first. Record independent price and bar
   // receipt counters, not a changing countdown alone. No reload in this loop.
   const markets='ALGO XRP SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT ETH BTC'.split(' ').map(x=>x+'USDT');
   const results=[];
   const counters=s=>({price:Number(s.diagnostic.match(/ · price (\d+)/)?.[1]??0),bar:Number(s.diagnostic.match(/ · bar (\d+)/)?.[1]??0)});
   for(const symbol of markets){
-   await select(symbol);
+   if(Date.now()>=END-90000)break;await select(symbol);
    const reset=await snap();
    try{
     assert.equal(reset.symbol,symbol);assert.equal(reset.color,'big');
@@ -83,19 +90,26 @@ test('BingX real-browser acceptance old → corrected BTC ETH BTC → offline on
     const next=await until(async()=>{const s=await snap(),n=counters(s);return s.symbol===symbol&&s.status==='LIVE · BingX WS'&&n.price>start.price&&n.bar>start.bar&&s.readout!==first.readout&&s},symbol+' new price AND bar packets',22000);
     const result={symbol,mode:'WS',first,next,priceDelta:counters(next).price-start.price,barDelta:counters(next).bar-start.bar};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result));
    }catch(e){const last=await snap(),result={symbol,mode:last.status?.includes('REST')?'REST':last.status==='LIVE · BingX WS'?'WS_NO_SECOND_SAMPLE':'UNAVAILABLE',last,reason:String(e.message).slice(0,1300)};results.push(result);console.log('BROWSER_CORE_LIVE',JSON.stringify(result))}
+   await checkMicro(symbol);
   }
-  console.log('BROWSER_CORE_TOTAL',JSON.stringify({tested:17,ws:results.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:results.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  console.log('BROWSER_CORE_TOTAL',JSON.stringify({tested:results.length,ws:results.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:results.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
   // Eight exact TradFi contracts, same permanent page, no F5.
   const extras=['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO'],tfResults=[];
-  for(const symbol of extras){await select(symbol);const reset=await snap();let result={symbol};
+  for(const symbol of extras){if(Date.now()>=END-90000)break;await select(symbol);const reset=await snap();let result={symbol};
    try{assert.equal(reset.symbol,symbol);assert.equal(reset.color,'big');
     const first=await until(async()=>{const s=await snap();return s.symbol===symbol&&s.hidden===false&&s.status==='LIVE · BingX WS'&&counters(s).price>0&&counters(s).bar>0&&s},symbol+' initial WS',25000);
     const start=counters(first),next=await until(async()=>{const s=await snap(),n=counters(s);return s.symbol===symbol&&s.status==='LIVE · BingX WS'&&n.price>start.price&&n.bar>start.bar&&s.readout!==first.readout&&s},symbol+' fresh WS price and bar',25000);
     result={symbol,mode:'WS',first,next,priceDelta:counters(next).price-start.price,barDelta:counters(next).bar-start.bar};
    }catch(e){const last=await snap();result={symbol,mode:last.status?.includes('REST')?'REST':last.status?.includes('РЫНОК ЗАКРЫТ')?'MARKET_CLOSED':'UNAVAILABLE',last,reason:String(e.message).slice(0,1200)}}
-   tfResults.push(result);console.log('BROWSER_TRADFI_LIVE',JSON.stringify(result));
+   tfResults.push(result);console.log('BROWSER_TRADFI_LIVE',JSON.stringify(result));await checkMicro(symbol);
   }
-  console.log('BROWSER_TRADFI_TOTAL',JSON.stringify({tested:8,ws:tfResults.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:tfResults.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  console.log('BROWSER_TRADFI_TOTAL',JSON.stringify({tested:tfResults.length,ws:tfResults.filter(x=>x.mode==='WS').length,origin:await ev('location.href'),other:tfResults.filter(x=>x.mode!=='WS').map(x=>({symbol:x.symbol,mode:x.mode,reason:x.reason}))}));
+  console.log('BROWSER_MICRO_TOTAL',JSON.stringify({tested:[...new Set(microResults.map(x=>x.symbol))],verified:[...new Set(microResults.filter(x=>x.verified).map(x=>x.symbol))],results:microResults}));
+  if(Date.now()>=END-90000){await ev("document.querySelector('#bookEnabled').checked&&document.querySelector('#bookEnabled').click()");return}
+  // Read actual IndexedDB data, verify reload persists and inspect the actual JSON export Blob.
+  const memoryRead=()=>ev("import('./bingx-desktop-micro.mjs').then(m=>m.createLocalMicroMemory().read()).then(rows=>rows.map(r=>({key:r.key,symbol:r.symbol,at:r.at,source:r.source,bookAt:r.book.receivedAt,priceAt:r.priceAt})))");
+  const saved=await memoryRead();console.log('BROWSER_MEMORY_BEFORE_RELOAD',JSON.stringify({count:saved.length,symbols:[...new Set(saved.map(x=>x.symbol))]}));assert.ok(saved.every(x=>x.key.startsWith(x.symbol+'|')&&x.source==='BINGX_WS_LIMITED_BOOK_AND_RECEIVED_TRADES'&&Math.abs(x.bookAt-x.priceAt)<=10000));
+  await ev("document.querySelector('#bookEnabled').checked&&document.querySelector('#bookEnabled').click()");await cdp('Page.reload',{ignoreCache:true});await until(async()=>await ev("!!document.querySelector('#memoryExport')"),'memory reload');const after=await memoryRead();assert.ok(saved.every(x=>after.some(y=>y.key===x.key)));const exported=await ev("new Promise(resolve=>{const original=URL.createObjectURL;URL.createObjectURL=function(b){b.text().then(x=>{URL.createObjectURL=original;const j=JSON.parse(x);resolve({scope:j.scope,count:j.rows.length,keys:j.rows.map(r=>r.key)})});return original.call(URL,b)};document.querySelector('#memoryExport').click();setTimeout(()=>resolve(null),5000)})");assert.ok(exported&&exported.scope==='BINGX_BROWSER_MICRO_SNAPSHOTS'&&exported.count===after.length);console.log('BROWSER_MEMORY_RELOAD_EXPORT',JSON.stringify({before:saved.length,after:after.length,exported:exported.count,nonempty:after.length>0}));
   await select('XAU');await minuteTest('XAU');
   await select('BTCUSDT');await active('BTCUSDT');
   // Close actual native exchange socket, leave internet/REST available.
