@@ -454,6 +454,7 @@ export default async function handler(req,res){
    const observedAt=Date.now();if(sessionEnd!==null&&observedAt>=sessionEnd)return res.status(409).json({...base,error:'MARKET_CLOSED'});
    return res.status(200).json(buildLiveRest({symbol,interval:tf,raw,quote,observedAt}));
   }
+  if(mode==='collector-entry-replay'){const {replayCollectorArchive}=await import('../lib/bingx-collector-entry-replay.mjs');return res.status(200).json(await replayCollectorArchive());}
   if(mode==='scenario-journal'){if(!UNIVERSE.includes(symbol))return res.status(400).json({...base,error:'NOT_CORE_MARKET'});const {scenarioJournal}=await import('../lib/bingx-scenario-lineage.mjs');return res.status(200).json(await scenarioJournal({symbol,target:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='desktop-tradfi')return res.status(200).json(await desktopTradfi(symbol,req.query.interval??'5m',{observationRead:tradfiObservation}));
   if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');const core=await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)});if(req.query.overview!=='1')return res.status(200).json(core);const tradfi=await tradfiOverviewRead(core.slot).catch(()=>null);return res.status(200).json({...core,tradfi});}
