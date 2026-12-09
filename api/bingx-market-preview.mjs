@@ -321,7 +321,7 @@ export async function desktopTradfi(symbol,interval,{fetchPublic=get,chartRead=d
 }
 
 async function earlyLeadReplay(symbol,s,end){
- if(!['BTCUSDT','ETHUSDT'].includes(symbol)||!Number.isSafeInteger(end)||end%M||end>Date.now()-1000)throw Error('INVALID_EARLY_REPLAY');
+ if(!['BTCUSDT','ETHUSDT','ALGOUSDT'].includes(symbol)||!Number.isSafeInteger(end)||end%M||end>Date.now()-1000)throw Error('INVALID_EARLY_REPLAY');
  const data={};for(const [i,limit] of [['1m',1000],['5m',250],['15m',250]])data[i]=normalizeCandles(await get('v3/quote/klines',{symbol:s,interval:i,limit,endTime:end}),i,end);
  const start=end-720*M,early=[],entries=[],reasons={};let covered=0,radarChecks=0,unknown=0;
  const model=(i,n,t)=>toModel(tailAt(data[i].bars,n,t).slice(-125),n);

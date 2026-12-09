@@ -11,8 +11,8 @@ export function parseBingxLive(m,s,tf,now){
   return bar?{kind:'bar',bar}:null;
  }
  if(m.dataType===contract+'@lastPrice'){
-  // Swap lastPrice uses E (not the spot/trade timestamp T).
-  const at=Number(d.E),price=Number(d.c);
+  // BingX public reference documents T; accept E event timestamps as well.
+  const at=Number(d.T??d.E),price=Number(d.c);
   if(Number.isSafeInteger(at)&&at<=now+2000&&now-at<=15000&&Number.isFinite(price)&&price>0)return {kind:'price',at,price};
  }
  return null;
@@ -24,18 +24,18 @@ export async function decodeBingxFrame(data){
  return new Response(bytes.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
 export function createBingxLive({onUpdate,onStatus,makeSocket=url=>new WebSocket(url),clock=Date.now,decode=decodeBingxFrame}){
- let socket=null,generation=0,symbol=null,tf=null,bar=null,price=null;
- function stop(){generation++;const old=socket;socket=null;bar=price=null;symbol=tf=null;if(old)try{old.close()}catch{}}
- function start(s,i){stop();if(!supportsLive(s)||!LIVE_INTERVALS[i])return;symbol=s;tf=i;const id=generation;
-  let ws;try{ws=makeSocket(BINGX_WS)}catch{onStatus('LIVE недоступен');return}
+ let socket=null,generation=0,symbol=null,tf=null,bar=null,price=null,diagnostic={stage:'IDLE',opened:false,sent:0,acks:0,frames:0,accepted:0,reason:null};
+ function stop(){generation++;diagnostic={stage:'IDLE',opened:false,sent:0,acks:0,frames:0,accepted:0,reason:null};const old=socket;socket=null;bar=price=null;symbol=tf=null;if(old)try{old.close()}catch{}}
+ function start(s,i){stop();if(!supportsLive(s)||!LIVE_INTERVALS[i])return;symbol=s;tf=i;const id=generation;diagnostic.stage='CONNECTING';
+  let ws;try{ws=makeSocket(BINGX_WS)}catch(e){diagnostic.stage='FAILED';diagnostic.reason='CONSTRUCTOR '+String(e?.message??e).slice(0,100);onStatus('LIVE недоступен');return}
   socket=ws;ws.binaryType='arraybuffer';const current=()=>id===generation&&socket===ws;
-  const fail=()=>{if(!current())return;socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};
-  ws.onopen=()=>{if(!current())return;const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice'])ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}))}catch{fail()}};
-  ws.onmessage=async e=>{try{const raw=(await decode(e.data)).trim();if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const message=JSON.parse(raw);if(message.code!==undefined&&message.code!==0){fail();return}const v=parseBingxLive(message,s,i,clock());if(!v)return;
+  const fail=(reason='SOCKET_ERROR')=>{if(!current())return;diagnostic.stage='FAILED';diagnostic.reason=typeof reason==='string'?reason:'SOCKET_ERROR';socket=null;bar=price=null;try{ws.close()}catch{}onStatus('LIVE недоступен');onUpdate(null,null)};
+  ws.onopen=()=>{if(!current())return;diagnostic.opened=true;diagnostic.stage='SUBSCRIBING';const c=s.replace(/USDT$/,'-USDT');try{for(const t of ['kline_'+i,'lastPrice']){ws.send(JSON.stringify({id:globalThis.crypto?.randomUUID?.()??('desktop-'+id+'-'+t),reqType:'sub',dataType:c+'@'+t}));diagnostic.sent++}}catch{fail('SEND_FAILED')}};
+  ws.onmessage=async e=>{try{if(!current())return;diagnostic.frames++;const raw=(await decode(e.data)).trim();if(!current())return;if(raw==='Ping'){ws.send('Pong');return}const message=JSON.parse(raw);if(message.code!==undefined&&message.code!==0){fail('SUBSCRIPTION_'+message.code);return}if(message.code===0&&message.id&&!message.data){diagnostic.acks++;diagnostic.stage='ACK';return}const v=parseBingxLive(message,s,i,clock());if(!v){diagnostic.stage='PACKET_UNMATCHED';return}diagnostic.accepted++;diagnostic.stage='DATA';
     if(v.kind==='bar')bar=preferLive(bar,v.bar);else if(!price||v.at>=price.at)price=v;onUpdate(bar,price);
-   }catch{fail()}};
-  ws.onerror=fail;ws.onclose=fail;
+   }catch{fail('DECODE_OR_PARSE_FAILED')}};
+  ws.onerror=()=>fail(diagnostic.opened?'AFTER_OPEN_ERROR':'HANDSHAKE_ERROR');ws.onclose=e=>fail('CLOSE_'+(e?.code??'UNKNOWN'));
  }
- function snapshot(){const now=clock();return {bar:freshLive(bar,tf,now)?bar:null,price:price&&now-price.at<=15000&&price.at<=now+2000?price:null,connected:!!socket,symbol,tf}}
+ function snapshot(){const now=clock();return {bar:freshLive(bar,tf,now)?bar:null,price:price&&now-price.at<=15000&&price.at<=now+2000?price:null,connected:!!socket,symbol,tf,diagnostic:{...diagnostic}}}
  return {start,stop,snapshot};
 }

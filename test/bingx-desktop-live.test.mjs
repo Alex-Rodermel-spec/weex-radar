@@ -19,4 +19,4 @@ test('EARLY replay counts 60s matched, unconfirmed, pending, missed separately',
  assert.equal(r.matched60,1);assert.equal(r.unconfirmed,1);assert.equal(r.pending,1);assert.equal(r.missed,1);
 });
 
-test('Swap lastPrice requires documented E timestamp, not spot T',()=>{const now=1796782805000;const m={code:0,dataType:'BTC-USDT@lastPrice',data:{e:'lastPriceUpdate',E:now,s:'BTC-USDT',c:'47069.1'}};assert.equal(parseBingxLive(m,'BTCUSDT','5m',now).price,47069.1);delete m.data.E;m.data.T=now;assert.equal(parseBingxLive(m,'BTCUSDT','5m',now),null)});
+test('Swap lastPrice accepts exchange T or E timestamp',()=>{const now=1796782805000;const m={code:0,dataType:'BTC-USDT@lastPrice',data:{e:'lastPriceUpdate',E:now,s:'BTC-USDT',c:'47069.1'}};assert.equal(parseBingxLive(m,'BTCUSDT','5m',now).price,47069.1);delete m.data.E;m.data.T=now;assert.equal(parseBingxLive(m,'BTCUSDT','5m',now).price,47069.1);delete m.data.T;assert.equal(parseBingxLive(m,'BTCUSDT','5m',now),null)});
