@@ -158,6 +158,16 @@ const priceFrame=(bars,n,at)=>{
  const move=10000*(a.at(-1).c/a[0].o-1),scale=a.slice(0,-1).reduce((s,b)=>s+10000*(b.h/b.l-1),0)/3,threshold=Math.max(5,scale*.35);
  return {end:a.at(-1).t+n*M,dir:move>=threshold?1:move<=-threshold?-1:0,buyShare:null};
 };
+// Display-only context: aggregate complete closed bars already fetched by brain.
+export function bingxDisplayFrames(data,at){
+ const out={};
+ for(const n of [1,3,5,15,30,60,240]){
+  const source=n<=3?1:n===5?5:15;
+  const bars=priceAggregate(data[source+'m']?.bars,source,n,at,4);
+  out[n]=bars?priceFrame(bars,n,at):null;
+ }
+ return out;
+}
 export function bingxTimer(data,at,now){
  const slot=data['1m'].bars.at(-1)?.t+M,frames={5:priceFrame(data['5m'].bars,5,slot),15:priceFrame(data['15m'].bars,15,slot)};
  const row={at:now,live:{time:slot},mtf:{frames},closedBars:data['1m'].bars,sessionPreference:'UNKNOWN'};
@@ -237,7 +247,7 @@ async function desktopBingxChart(symbol,s,interval){
  return {symbol,exchange:'BingX',available:true,notTrade:true,ordersSent:0,...chart,live:null,liveAvailable:false,sourceInterval:native,source:'BINGX_PUBLIC_CLOSED_KLINES',flow:'UNKNOWN'};
 }
 
-async function brain(s,symbol,at,fetchPublic=get){
+async function brain(s,symbol,at,fetchPublic=get,{desktop=false}={}){
  const data=await loadBars(s,[['1m',125],['5m',125],['15m',125]],at,fetchPublic);
  const book=await fetchPublic('v2/quote/depth',{symbol:s,limit:20}).then(normalizeDepth).catch(()=>null);
  const now=Date.now(),one=toModel(tailAt(data['1m'].bars,1,at),1),five=toModel(tailAt(data['5m'].bars,5,at),5),fifteen=toModel(tailAt(data['15m'].bars,15,at),15);
@@ -256,13 +266,14 @@ async function brain(s,symbol,at,fetchPublic=get){
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
+ ...(desktop?{displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY'}:{}),
  timer:bingxTimer(data,at,now),flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
 }
 
-async function brainRetry(s,symbol,{scheduled=false}={}){
+async function brainRetry(s,symbol,{scheduled=false,desktop=false}={}){
  const fetchPublic=scheduled?(p,q)=>get(p,q,fetch,{scheduled:true}):get;
  for(let attempt=0;attempt<2;attempt++){
-  try{return await brain(s,symbol,Date.now()-1000,fetchPublic);}
+  try{return await brain(s,symbol,Date.now()-1000,fetchPublic,{desktop});}
   catch(e){const reason=String(e.message).slice(0,100);console.warn('BINGX_BRAIN '+JSON.stringify({symbol,reason,attempt:attempt+1}));if(attempt||!['INCOMPLETE_OR_STALE_CLOSED_CONTEXT','TIMEFRAME_MISMATCH'].includes(reason))throw e;await sleep(1200);}
  }
 }
@@ -453,7 +464,7 @@ export default async function handler(req,res){
   if(mode==='historical-replay')return res.status(200).json({...base,...await historicalCandidate(symbol,s,Date.now()-1000)});
   if(mode==='desktop-chart')return res.status(200).json(await desktopBingxChart(symbol,s,req.query.interval??'5m'));
   if(mode==='brain'){
-   const b=await brainRetry(s,symbol);
+   const b=await brainRetry(s,symbol,{desktop:true});
    const preview=cycleDecision(b,symbol),journal=await cycleStatus(symbol,preview.candleCloseTime).catch(()=>null);
    return res.status(200).json({...base,symbol,bingxSymbol:s,...b,display:journal??{...preview,journalVerified:false},journalAvailable:!!journal});
   }

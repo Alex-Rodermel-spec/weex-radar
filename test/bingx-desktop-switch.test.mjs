@@ -16,7 +16,7 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const markets='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
  const close=Math.floor(Date.now()/300000)*300000;
- const row=(s,p)=>({symbol:s,decision:'NO_SIGNAL',journalVerified:true,expectedClose:close,lastVerifiedClose:close,price:p,id:'ID-'+s});
+ const row=(s,p)=>({symbol:s,decision:'NO_SIGNAL',journalVerified:true,expectedClose:close,lastVerifiedClose:close,observationDirection:s==='BTCUSDT'?'LONG':'SHORT',price:p,id:'ID-'+s});
  const respond=(r,d)=>r.resolve({ok:true,json:async()=>d});
  const complete=(batch,s,p)=>{for(const r of batch){const mode=r.q.get('mode');if(mode==='pc-status')respond(r,{scope:'BINGX_301_PC_STATUS',observedAt:Date.now(),expected:17,verified:2,slot:close,rows:[row('BTCUSDT',100),row('ETHUSDT',10)]});else if(mode==='desktop-chart')respond(r,{exchange:'BingX',symbol:s,interval:'5m',available:true,notTrade:true,candleCloseTime:close,sourceInterval:'5m',chart:Array.from({length:10},(_,i)=>({time:close-(10-i)*300000,open:p,high:p,low:p,close:p}))});else respond(r,{exchange:'BingX',symbol:s,notTrade:true,observedAt:Date.now(),evidence:{sameExchangeTimeframeCloseMatched:true,closedOnly:true,five:{closeTime:close,close:p}},radar:{stage:s},early:{state:s},forecast:{available:true,direction:s,timeframes:[]},confirmation:{gate:'NOT_DIRECTIONAL'},quoteFresh:false})}};
  try{
@@ -24,7 +24,7 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   const buttons=$('markets').children.filter(x=>x.tag==='button');
   const extras=['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO'];assert.equal(buttons.length,25);assert.deepEqual(buttons.filter(x=>!x.disabled).map(x=>x.children[0].textContent),[...markets,...extras]);
   const btc=requests.splice(0);assert.equal(btc.length,3);complete(btc,'BTCUSDT',100);await tick();
-  assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);
+  assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);assert.equal(buttons[0].children[1].textContent,'LONG WATCH');assert.equal(buttons[1].children[1].textContent,'SHORT WATCH');assert.match($('decisionTitle').textContent,/НАБЛЮДЕНИЕ · LONG · БЕЗ ВХОДА/);
   buttons[1].onclick();const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
   assert.equal(eth.filter(r=>r.q.get('symbol')==='ETHUSDT').length,2);complete(eth,'ETHUSDT',10);await tick();assert.equal($('price').textContent,'10');assert.equal($('side').textContent,'ETHUSDT');
   buttons[0].onclick();const back=requests.splice(0);complete(back,'BTCUSDT',100);await tick();assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');
