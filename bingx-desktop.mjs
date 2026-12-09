@@ -1,9 +1,9 @@
-import {displayRows,LIVE_INTERVALS} from './desktop-live.mjs';
+import {displayRows,LIVE_INTERVALS,freshLive} from './desktop-live.mjs';
 import {createBingxLive,supportsLive} from './bingx-desktop-live.mjs';
 import {DESKTOP_TRADFI} from './bingx-desktop-markets.mjs';
 const $=id=>document.getElementById(id),api='/api/bingx-market-preview',symbols='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
 const intervals={'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240};
-let selected='BTCUSDT',interval='5m',chartRows=null,rawStructure=null,structure=null,chartAt=0,liveValue=null,visibleCount=75,cursor=null,busy=false,seq=0,lastBrain=null,lastStatus=null,lastTradfi=null,chartSymbol=null,chartTF=null,liveKey=null,lastLiveConnect=0,lastClosedRetry=0;
+let selected='BTCUSDT',interval='5m',chartRows=null,rawStructure=null,structure=null,chartAt=0,liveValue=null,visibleCount=75,cursor=null,busy=false,seq=0,lastBrain=null,lastStatus=null,lastTradfi=null,chartSymbol=null,chartTF=null,liveKey=null,lastLiveConnect=0,lastClosedRetry=0,restLive=null,restGeneration=0,restBusy=false,lastRestPoll=0;
 const chartHint='Наведи курсор на свечу · колесо мыши для масштаба';
 const emaLayers=[['ema9','#66dcb0'],['ema20','#eec980'],['ema50','#8eb9fa'],['ema200','#b69af7']];
 const layers=new Set(['ema9','ema20','ema50','zigzag','triangle','wedge','fib','range','structure','levels','volume']);
@@ -56,20 +56,36 @@ for(const s of Object.keys(DESKTOP_TRADFI)){
  b.onclick=()=>{if(s===selected)return;selected=s;visibleCount=75;for(const [key,btn] of selectButtons)btn.setAttribute('aria-pressed',String(key===s));refresh()};$('markets').append(b);
 }
 const liveClient=createBingxLive({onUpdate:()=>renderLive(),onStatus:()=>renderLive()});
+function clearRestLive(){restGeneration++;restLive=null;restBusy=false;lastRestPoll=0}
+function wsComplete(s){return !!(s.symbol===selected&&s.tf===interval&&s.bar&&s.price)}
+function restSnapshot(now){
+ const r=restLive;if(!r||r.symbol!==selected||r.interval!==interval||now-r.observedAt>15000||r.observedAt>now+2000||!freshLive(r.bar,interval,now)||now-r.price.at>15000||r.price.at>now+2000)return null;
+ return {symbol:r.symbol,tf:r.interval,bar:r.bar,price:r.price,source:'BINGX_REST'};
+}
+async function pollRestLive(){
+ const now=Date.now();if(restBusy||now-lastRestPoll<5000||!liveKey||document.hidden||navigator.onLine===false||wsComplete(liveClient.snapshot()))return;
+ const id=restGeneration,s=selected,tf=interval;restBusy=true;lastRestPoll=now;
+ const current=()=>id===restGeneration&&s===selected&&tf===interval&&$('liveEnabled').checked&&!document.hidden&&navigator.onLine!==false;
+ try{const r=await endpoint('mode=desktop-live&symbol='+encodeURIComponent(s)+'&interval='+tf);
+  if(!current())return;
+  if(r.exchange!=='BingX'||r.source!=='BINGX_REST'||r.symbol!==s||r.contract!==s.replace(/USDT$/,'-USDT')||r.interval!==tf||r.notTrade!==true||r.signalPermission!==false||r.marketPush!==false||r.available!==true||!Number.isSafeInteger(r.observedAt)||!freshLive(r.bar,tf,Date.now())||!pos(r.price?.price)||!Number.isSafeInteger(r.price.at)||Date.now()-r.price.at>15000||r.price.at>Date.now()+2000)throw Error('INVALID_LIVE_SNAPSHOT');
+  restLive=r;
+ }catch{if(current())restLive=null}finally{if(current()){restBusy=false;renderLive()}}
+}
 function renderLive(){
- const now=Date.now(),s=liveClient.snapshot(),enabled=$('liveEnabled').checked&&supportsLive(selected)&&!document.hidden;
+ const now=Date.now(),ws=liveClient.snapshot(),s=wsComplete(ws)?{...ws,source:'BINGX_WS'}:restSnapshot(now)??ws,enabled=$('liveEnabled').checked&&supportsLive(selected)&&!document.hidden&&globalThis.navigator?.onLine!==false;
  const valid=enabled&&s.symbol===selected&&s.tf===interval;
  const b=valid&&s.bar&&chartRows&&chartSymbol===selected&&chartTF===interval&&s.bar.time===chartAt?s.bar:null;
  liveValue=b;
  const price=valid?s.price:null,seconds=b?Math.max(0,Math.ceil((b.time+LIVE_INTERVALS[interval]-now)/1000)):null;
- msg('liveStatus',!supportsLive(selected)?'LIVE · только BTC / ETH':!enabled?'LIVE выключен':b&&price?'LIVE · BingX WS':'LIVE недоступен');
+ msg('liveStatus',!supportsLive(selected)?'LIVE · только BTC / ETH':!$('liveEnabled').checked||document.hidden?'LIVE выключен':b&&price?(s.source==='BINGX_REST'?'LIVE · BingX REST (5 сек)':'LIVE · BingX WS'):'LIVE недоступен');
  msg('liveReadout',(price?'Живая цена · '+fmt(price.price)+' · '+clock(price.at):'Живая цена · —')+' | '+(b?'Формируется · O '+fmt(b.open)+' H '+fmt(b.high)+' L '+fmt(b.low)+' C '+fmt(b.close)+' · закрытие через '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'Формирующаяся свеча · —')+' | Последняя закрытая · '+(chartAt?clock(chartAt)+' · '+fmt(chartRows?.at(-1)?.close):'—'));
  draw();
 }
 function syncLive(force=false){
  const key=$('liveEnabled').checked&&supportsLive(selected)&&!document.hidden?selected+'|'+interval:null;
  $('liveEnabled').disabled=!supportsLive(selected);
- if(force||key!==liveKey){liveClient.stop();liveKey=key;liveValue=null;if(key){lastLiveConnect=Date.now();liveClient.start(selected,interval)}}
+ if(force||key!==liveKey){liveClient.stop();clearRestLive();liveKey=key;liveValue=null;if(key){lastLiveConnect=Date.now();liveClient.start(selected,interval)}}
  renderLive();
 }
 function clearChart(reason='Загрузка '+selected+'…'){chartRows=null;rawStructure=null;structure=null;chartAt=0;cursor=null;liveValue=null;chartSymbol=null;chartTF=null;msg('chartLabel','BingX · '+selected+' · '+interval);msg('liveReadout','—');$('chart').hidden=true;$('chartEmpty').hidden=false;msg('chartStatus',reason);msg('chartEmpty',reason);msg('price','—');msg('structureStatus','Нет подтверждённых данных структуры');msg('ohlc',chartHint)}
@@ -161,6 +177,6 @@ setInterval(()=>{if(!document.hidden){if($('auto').checked&&!busy)refresh();else
 setInterval(()=>{if(chartAt&&Date.now()-chartAt>intervals[interval]*60000+60000){if(supportsLive(selected)){msg('chartStatus','АРХИВ · последняя закрытая '+clock(chartAt)+' · график устарел')}else clearChart('НЕТ ДАННЫХ · график устарел')}if(lastBrain&&Date.now()-lastBrain.observedAt>90000){clearBrain('Прогноз устарел')}renderDecision()},5000);
 $('liveEnabled').onchange=()=>syncLive(true);
 document.addEventListener?.('visibilitychange',()=>syncLive(true));
-window.addEventListener('offline',()=>{liveClient.stop();renderLive()});window.addEventListener('online',()=>syncLive(true));
-setInterval(()=>{if(!liveKey||document.hidden)return;renderLive();const now=Date.now(),s=liveClient.snapshot();if(navigator.onLine!==false&&(!s.connected||!s.bar||!s.price)&&now-lastLiveConnect>20000){lastLiveConnect=now;liveClient.start(selected,interval)}if($('auto').checked&&!busy&&chartAt&&chartAt<Math.floor((now-1000)/LIVE_INTERVALS[interval])*LIVE_INTERVALS[interval]&&now-lastClosedRetry>10000){lastClosedRetry=now;refresh()}},1000);
+window.addEventListener('offline',()=>{liveClient.stop();clearRestLive();renderLive()});window.addEventListener('online',()=>syncLive(true));
+setInterval(()=>{if(!liveKey||document.hidden)return;renderLive();if(navigator.onLine!==false)pollRestLive();const now=Date.now(),s=liveClient.snapshot();if(navigator.onLine!==false&&(!s.connected||!s.bar||!s.price)&&now-lastLiveConnect>20000){lastLiveConnect=now;liveClient.start(selected,interval)}if($('auto').checked&&!busy&&chartAt&&chartAt<Math.floor((now-1000)/LIVE_INTERVALS[interval])*LIVE_INTERVALS[interval]&&now-lastClosedRetry>10000){lastClosedRetry=now;refresh()}},1000);
 refresh();

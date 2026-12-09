@@ -10,6 +10,7 @@ import {assessNetCosts} from '../lib/net-costs.mjs';
 import {adviseSymbol} from '../lib/advisor.mjs';
 import {phoneGate} from '../lib/directional-notification-policy.mjs';
 import {cycle,cycleDecision,cycleStatus,cycleLatest} from '../lib/bingx-cycle-preview.mjs';
+import {buildLiveRest,liveRestSupports} from '../bingx-live-rest.mjs';
 import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
 import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
@@ -394,6 +395,12 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'GET only'});
  const base={exchange:'BingX',policy:'bingx-public-preview-v1',notTrade:true,readyForPromotion:false};
  try{
+  if(mode==='desktop-live'){
+   const tf=req.query.interval??'5m';if(!liveRestSupports(symbol)||!['1m','3m','5m','15m','30m','1h','4h'].includes(tf))return res.status(400).json({...base,error:'UNSUPPORTED_LIVE'});
+   const contract=toBingX(symbol),native=tf==='3m'?'1m':tf==='30m'?'15m':tf;
+   const [raw,quote]=await Promise.all([get('v3/quote/klines',{symbol:contract,interval:native,limit:5}),get('v1/ticker/price',{symbol:contract})]);
+   return res.status(200).json(buildLiveRest({symbol,interval:tf,raw,quote,observedAt:Date.now()}));
+  }
   if(mode==='desktop-tradfi')return res.status(200).json(await desktopTradfi(symbol,req.query.interval??'5m'));
   if(mode==='pc-status'){const {pcStatus}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await pcStatus({slot:req.query.slot===undefined?null:Number(req.query.slot)}));}
   if(mode==='retest-journal'){const {retestJournal}=await import('../lib/bingx-pc-retest-journal.mjs');return res.status(200).json(await retestJournal({start:Number(req.query.start),count:Number(req.query.count??1)}));}
