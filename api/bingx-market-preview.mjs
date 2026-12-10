@@ -15,6 +15,7 @@ import {liveContract} from '../bingx-live-symbols.mjs';
 import {matchEarlyRadar} from '../lib/bingx-early-lead.mjs';
 import {DESKTOP_TRADFI} from '../bingx-desktop-markets.mjs';
 import {historicalTest,historyRead,tradfiSave,tradfiRead,tradfiDesktopRead,tradfiOverviewRead,authorizedResearch} from '../lib/bingx-additional-research.mjs';
+import {ORIGINAL_PILOT_END,restartWindow,acceptsRestartSlot} from '../lib/bingx-radar-window.mjs';
 const HOST='https://open-api.bingx.com';
 const M=60000,intervals={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
 const number=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number(x):NaN;
@@ -417,9 +418,17 @@ export default async function handler(req,res){
    if(mode==='history-test'){const r=await historicalTest({calculate:()=>historicalCandidate('ALGOUSDT','ALGO-USDT',Date.now()-1000,1796740200000)});return res.status(r.state==='RELAY_ACCEPTED'?200:503).json(r);}
    const shard=Number(req.query?.shard),slot=Number(req.query?.slot);
    if(!Number.isInteger(shard)||shard<0||shard>=5||!Number.isSafeInteger(slot)||slot%300000||Math.floor(Date.now()/300000)*300000!==slot)return res.status(400).json({error:'INVALID_SLOT'});
+   if(slot>=ORIGINAL_PILOT_END&&!acceptsRestartSlot(slot,Date.now(),restartWindow()))return res.status(403).json({state:'RADAR_WINDOW_CLOSED'});
    const r=await tradfiSave({shard,slot,calculate:async()=>{
      const rows=[];for(const [key,ticker] of Object.entries(TRADFI_EXACT).slice(shard*3,shard*3+3)){
-       try{const display=Object.hasOwn(DESKTOP_TRADFI,key),e=await tradfiCandles(ticker,{journalDirection:display}),status=e.eligibleForReadOnlyPreview&&e.latestClose===slot?'OBSERVATION':e.marketStatus==='close'||(display&&e.session!==null&&e.session!=='REGULAR')?'MARKET_CLOSED':'UNAVAILABLE';rows.push({key,...e,status,direction:display&&status==='OBSERVATION'?e.direction??null:null,signalPermission:false});}catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
+       const display=Object.hasOwn(DESKTOP_TRADFI,key);
+       if(slot>=ORIGINAL_PILOT_END&&!display)continue;
+       try{
+         const e=await tradfiCandles(ticker,{journalDirection:display});
+         const closed=slot>=ORIGINAL_PILOT_END?(['close','closed'].includes(e.marketStatus)&&e.session!=='REGULAR'):(e.marketStatus==='close'||(display&&e.session!==null&&e.session!=='REGULAR'));
+         const status=e.eligibleForReadOnlyPreview&&e.latestClose===slot?'OBSERVATION':closed?'MARKET_CLOSED':'UNAVAILABLE';
+         rows.push({key,...e,status,direction:display&&status==='OBSERVATION'?e.direction??null:null,signalPermission:false});
+       }catch(e){rows.push({key,symbol:ticker,status:'UNAVAILABLE',error:String(e.message).slice(0,100),signalPermission:false});}
      }return rows;
    }});return res.status(r.journalVerified?200:503).json(r);
   }catch(e){return res.status(503).json({error:String(e.message).slice(0,100)});}
@@ -429,7 +438,8 @@ export default async function handler(req,res){
   const shard=Number(req.query?.shard??'0');
   if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
   const scheduledAt=req.query?.slot===undefined?null:Number(req.query.slot);
-  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,verifyBeforePush:s=>brainRetry(toBingX(s),s),calculate:async()=>(await scanShard(shard,{journalRead:false,scheduledAt})).rows});
+  if(scheduledAt!==null&&scheduledAt>=ORIGINAL_PILOT_END&&!acceptsRestartSlot(scheduledAt,Date.now(),restartWindow()))return res.status(403).json({state:'RADAR_WINDOW_CLOSED'});
+  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,env:{...process.env,BINGX_SHADOW_MARKET_ENABLED:'0'},calculate:async()=>(await scanShard(shard,{journalRead:false,scheduledAt})).rows});
   console.info('BINGX_CYCLE '+JSON.stringify({state:result.state,scheduledAt,shard,source:result.source,manifestVerified:result.manifestVerified,covered:result.results?.filter(x=>x.journalVerified).length}));
   return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:result.state==='INVALID_SCHEDULE_SLOT'?400:result.state==='MANIFEST_FAILED'?503:200).json(result);
   }catch(e){console.warn('BINGX_CYCLE_ERROR '+String(e.message).slice(0,80));return res.status(503).json({state:'CYCLE_ERROR'});}
