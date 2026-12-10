@@ -42,7 +42,7 @@ export function recordTerminal(storage,c,state,quote,now,key=TERMINAL_KEY){
  try{storage.setItem(key,JSON.stringify(rows));return {ok:true,rows}}catch{return {ok:false,rows}}
 }
 export function boardContext(d,now){
- if(now>=PILOT_END||Number.isSafeInteger(d?.pilotEndExclusive)&&now>=d.pilotEndExclusive)return 'PILOT_ENDED';
+ if(d?.continuous!==true&&(now>=PILOT_END||Number.isSafeInteger(d?.pilotEndExclusive)&&now>=d.pilotEndExclusive))return 'PILOT_ENDED';
  if(!d||d.archived!==false||d.slot!==Math.floor(now/300000)*300000||!Number.isSafeInteger(d.observedAt)||d.observedAt>now||now-d.observedAt>90000)return 'STALE';
  if(d.pending||d.verified!==d.expected||d.expected!==17)return 'PARTIAL';
  return 'CURRENT';
