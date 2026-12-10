@@ -1,6 +1,6 @@
 import {displayRows,LIVE_INTERVALS,freshLive} from './desktop-live.mjs';
 import {entryCardState,entryPreview} from './bingx-entry-card.mjs';
-import {priceMoves,signedPct,boardState,renderEntryCard,freshQuote} from './bingx-entry-board.mjs';
+import {priceMoves,signedPct,boardState,renderEntryCard,freshQuote,boardContext,boardEmpty,boardPlacement,readTerminal,recordTerminal,TERMINAL_KEY} from './bingx-entry-board.mjs';
 import {createMicroStream,createLocalMicroMemory,synchronizedMicro} from './bingx-desktop-micro.mjs';
 import {createBingxLive,supportsLive,quoteTint} from './bingx-desktop-live.mjs';
 import {liveContract,tradfiSessionActive} from './bingx-live-symbols.mjs';
@@ -192,7 +192,10 @@ function renderBrain(b){
  renderDecision();
 }
 
-const terminalEntryStates=new Map(),observedHistory=new Map();let boardKey='';
+const terminalEntryStates=new Map(),observedHistory=new Map();let boardKey='',terminalStorageOK=true;
+const receiptStorage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
+function loadTerminal(){const x=readTerminal(receiptStorage);terminalStorageOK=x.ok;for(const r of x.rows){terminalEntryStates.set(r.c.id,r.state);if(!observedHistory.has(r.c.id))observedHistory.set(r.c.id,r)}}
+loadTerminal();window.addEventListener('storage',e=>{if(e.key===TERMINAL_KEY){loadTerminal();boardKey='';paintEntryBoard();renderDecision()}});
 function boardQuote(now){
  if(document.hidden||globalThis.navigator?.onLine===false)return null;
  const d=liveDisplay,q=d?.symbol===selected&&d.interval===interval&&d.price?{symbol:selected,price:d.price.price,at:d.price.at}:null;
@@ -203,19 +206,19 @@ function boardQuote(now){
 function checkedBoardState(c,opts){
  if(!c)return 'NOT_ENTRY';
  const s=boardState(c,{...opts,terminal:terminalEntryStates.get(c.id)});
- if(['INVALIDATED','OUTSIDE_ZONE'].includes(s)){terminalEntryStates.set(c.id,s);if(!observedHistory.has(c.id))observedHistory.set(c.id,{c,state:s,quote:opts.quote,now:opts.now});if(observedHistory.size>100)observedHistory.delete(observedHistory.keys().next().value)}
+ if(['INVALIDATED','OUTSIDE_ZONE'].includes(s)&&!observedHistory.has(c.id)){terminalEntryStates.set(c.id,s);observedHistory.set(c.id,{c,state:s,quote:opts.quote,now:opts.now,reason:s});const saved=recordTerminal(receiptStorage,c,s,opts.quote,opts.now);terminalStorageOK=saved.ok;if(saved.ok)loadTerminal();}
  if(terminalEntryStates.size>500)terminalEntryStates.delete(terminalEntryStates.keys().next().value);
- return s;
+ return !terminalStorageOK&&s==='CONFIRMED_REVIEW'?'WAIT_FRESH_QUOTE':s;
 }
 function paintMoves(){
  const now=Date.now(),d=liveDisplay,quote=!document.hidden&&globalThis.navigator?.onLine!==false&&$('liveEnabled').checked&&d?.symbol===selected&&d.interval===interval&&d.price?{symbol:selected,price:d.price.price,at:d.price.at}:null;
  const ref=isTradfi(selected)?(lastTradfi?.symbol===selected&&tradfiSessionActive(lastTradfi,selected,now)?lastTradfi.observation?.minuteReference:null):lastBrain?.symbol===selected?lastBrain.minuteReference:null;
  const values=priceMoves(selected,quote,ref,now);
- for(const n of [1,5,15]){const e=$('move'+n),v=values[n];e.textContent=signedPct(v);e.className=Number.isFinite(v)?v>0?'green':v<0?'red':'muted':'muted'}
+ for(const n of [1,5,15]){const e=$('move'+n),v=values[n];e.textContent=signedPct(v);e.className=Number.isFinite(v)?v>0?'green':v<0?'red':'muted':'muted';const t=quote?Math.floor((quote.at-n*60000)/60000)*60000:null,r=ref?.bars?.find(x=>x.at===t);e.dataset.symbol=selected;e.dataset.quote=Number.isFinite(v)?String(quote.price):'';e.dataset.quoteAt=Number.isFinite(v)?String(quote.at):'';e.dataset.reference=Number.isFinite(v)?String(r?.close):'';e.dataset.referenceAt=Number.isFinite(v)?String(t):'';e.title=Number.isFinite(v)?fmt(quote.price)+' · '+clock(quote.at)+' / '+fmt(r.close)+' · '+clock(t):'Нет свежих данных'}
 }
 function paintEntryBoard(){
  const now=Date.now(),d=lastStatus,currentSlot=Math.floor(now/300000)*300000,b=lastBrain,q=boardQuote(now);
- const current=d?.archived===false&&d.slot===currentSlot&&now>=d.observedAt&&now-d.observedAt<=90000;
+ const context=boardContext(d,now),current=context==='CURRENT'||context==='PARTIAL';
  const active=[],inactive=[];let waiting=0;
  for(const r of d?.rows??[]){
   const c=r.entryCard;if(r.journalVerified!==true||!c||r.id!==c.id||r.symbol!==c.symbol||r.direction!==c.direction)continue;
@@ -224,15 +227,15 @@ function paintEntryBoard(){
   const isSelected=r.symbol===selected;
   const verified=!!(current&&isSelected&&b?.symbol===selected&&now-b.observedAt>=0&&now-b.observedAt<=90000&&b.confirmation?.gate==='PHONE_LONG_SHORT'&&b.confirmation.direction===r.direction&&b.evidence?.five?.closeTime===r.lastVerifiedClose&&r.lastVerifiedClose===currentSlot&&Math.abs(b.evidence.five.close-r.price)<=Math.max(1e-10,Math.abs(r.price)*1e-7)&&(interval!=='5m'||(chartSymbol===selected&&chartTF==='5m'&&chartAt===r.lastVerifiedClose&&Math.abs(chartRows.at(-1).close-r.price)<=Math.max(1e-10,Math.abs(r.price)*1e-7))));
   const state=checkedBoardState(c,{now,quote:isSelected?q:null,verified,archived:!current});
-  if(state==='CONFIRMED_REVIEW')active.push({c,state,quote:q});else if(!['EXPIRED','INVALIDATED','OUTSIDE_ZONE'].includes(state)){inactive.push({c,state,quote:isSelected?q:null});if(state==='WAIT_FRESH_QUOTE')waiting++}
+  if(boardPlacement(state)==='main'){active.push({c,state,quote:isSelected?q:null});if(state==='WAIT_FRESH_QUOTE')waiting++}
  }
- const key=JSON.stringify([active.map(x=>[x.c,x.state,x.quote?.price]),inactive.map(x=>[x.c,x.state,x.quote?.price]),waiting,current,d?.archived,[...observedHistory.values()].map(x=>[x.c.id,x.state,x.quote?.price])]);
+ const key=JSON.stringify([active.map(x=>[x.c,x.state,x.quote?.price]),inactive.map(x=>[x.c,x.state,x.quote?.price]),waiting,context,terminalStorageOK,d?.archived,[...observedHistory.values()].map(x=>[x.c.id,x.state,x.quote?.price])]);
  if(key===boardKey)return;boardKey=key;
- $('confirmedEntries').replaceChildren(...(active.length?active.map(x=>renderEntryCard(x.c,{...x,now})): [el('p','Нет подтверждённых входов','entry-empty')]));
+ $('confirmedEntries').replaceChildren(...(active.length?active.map(x=>renderEntryCard(x.c,{...x,now,onOpen:s=>selectButtons.get(s)?.click()})): [el('p',boardEmpty(context),'entry-empty')]));
  $('inactiveEntries').replaceChildren(...inactive.map(x=>renderEntryCard(x.c,{...x,now})));
  $('entryInactive').hidden=!inactive.length;
- $('entryObservedHistory').replaceChildren(...[...observedHistory.values()].reverse().map(x=>renderEntryCard(x.c,x)));$('entryLocalHistory').hidden=!observedHistory.size;
- msg('entryBoardNote',d?.archived?'Пилот завершён · архив, не вход.':!current?'Нет свежего журнала.':waiting?waiting+' подтверждений без свежей сверки цены; не активные входы.':'Только полные подтверждения со свежей сверкой цены. WATCH отдельно.');
+ $('entryObservedHistory').replaceChildren(...[...observedHistory.values()].reverse().map(x=>renderEntryCard(x.c,{...x,terminalAt:x.now})));$('entryLocalHistory').hidden=!observedHistory.size;
+ msg('entryBoardNote',(!terminalStorageOK?'Локальная история отмен недоступна · активный вход запрещён. ': '')+(context==='PILOT_ENDED'?'Сканер остановлен · пилот завершён. LIVE отдельно.':!current?'Нет свежего журнала.':waiting?waiting+' подтверждений требуют сверки; не готовые входы.':context==='PARTIAL'?'Журнал неполный; WATCH отдельно.':'Только подтверждения со свежей сверкой цены активны. WATCH отдельно.'));
 }
 
 let overviewTask=null;
