@@ -206,7 +206,7 @@ function boardQuote(now){
 function checkedBoardState(c,opts){
  if(!c)return 'NOT_ENTRY';
  const s=boardState(c,{...opts,terminal:terminalEntryStates.get(c.id)});
- if(['INVALIDATED','OUTSIDE_ZONE'].includes(s)&&!observedHistory.has(c.id)){terminalEntryStates.set(c.id,s);observedHistory.set(c.id,{c,state:s,quote:opts.quote,now:opts.now,reason:s});const saved=recordTerminal(receiptStorage,c,s,opts.quote,opts.now);terminalStorageOK=saved.ok;if(saved.ok)loadTerminal();}
+ if(['INVALIDATED','OUTSIDE_ZONE'].includes(s)&&!observedHistory.has(c.id)){terminalEntryStates.set(c.id,s);observedHistory.set(c.id,{c,state:s,quote:opts.quote,now:opts.now,reason:s});$('entryLocalHistory').open=true;const saved=recordTerminal(receiptStorage,c,s,opts.quote,opts.now);terminalStorageOK=saved.ok;if(saved.ok)loadTerminal();}
  if(terminalEntryStates.size>500)terminalEntryStates.delete(terminalEntryStates.keys().next().value);
  return !terminalStorageOK&&s==='CONFIRMED_REVIEW'?'WAIT_FRESH_QUOTE':s;
 }
