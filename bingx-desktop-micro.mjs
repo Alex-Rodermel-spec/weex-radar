@@ -26,10 +26,10 @@ export function parseMicro(m,s,now){
 export function createMicroStream({makeSocket=url=>new WebSocket(url),clock=Date.now,decode=decodeBingxFrame}={}){
  let generation=0,ws=null,symbol=null,book=null,trades=[],seen=new Set(),stage='OFF',reason=null,bookCount=0,tradeCount=0,startedAt=0,lastTradeReceipt=0,overflowAt=0,requests=new Map();
  function stop(){generation++;const old=ws;ws=null;symbol=null;book=null;trades=[];seen=new Set();stage='OFF';reason=null;bookCount=tradeCount=startedAt=lastTradeReceipt=overflowAt=0;requests=new Map();if(old)try{old.close()}catch{}}
- function start(s){stop();const contract=liveContract(s);if(!contract)return;symbol=s;startedAt=clock();stage='CONNECTING';const id=generation;let socket;try{socket=makeSocket(BINGX_WS)}catch(e){stage='FAILED';reason=String(e?.message??e);return}ws=socket;socket.binaryType='arraybuffer';
+ function start(s,{depth=true}={}){stop();const contract=liveContract(s);if(!contract)return;symbol=s;startedAt=clock();stage='CONNECTING';const id=generation;let socket;try{socket=makeSocket(BINGX_WS)}catch(e){stage='FAILED';reason=String(e?.message??e);return}ws=socket;socket.binaryType='arraybuffer';
   const current=()=>id===generation&&ws===socket;
   const fail=r=>{if(!current())return;ws=null;book=null;trades=[];seen.clear();stage='FAILED';reason=r;try{socket.close()}catch{}};
-  socket.onopen=()=>{if(!current())return;stage='SUBSCRIBING';try{for(const t of ['depth20@500ms','trade']){const key='micro-'+id+'-'+t;requests.set(key,t);socket.send(JSON.stringify({id:key,reqType:'sub',dataType:contract+'@'+t}))}}catch{fail('SEND_FAILED')}};
+  socket.onopen=()=>{if(!current())return;stage='SUBSCRIBING';try{for(const t of depth?['depth20@500ms','trade']:['trade']){const key='micro-'+id+'-'+t;requests.set(key,t);socket.send(JSON.stringify({id:key,reqType:'sub',dataType:contract+'@'+t}))}}catch{fail('SEND_FAILED')}};
   socket.onmessage=async e=>{try{if(!current())return;const raw=(await decode(e.data)).trim();if(!current())return;if(raw==='Ping'){socket.send('Pong');return}const m=JSON.parse(raw);if(m.code!==undefined&&m.code!==0){fail('SUBSCRIPTION_'+m.code);return}if(m.code===0&&m.id&&!m.data){stage='ACK';return}
    const now=clock(),v=parseMicro(m,s,now);if(!v)return;stage='DATA';
    if(v.kind==='book'){if(!book||v.exchangeAt===null||book.exchangeAt===null||v.exchangeAt>=book.exchangeAt){book=v;bookCount++}}

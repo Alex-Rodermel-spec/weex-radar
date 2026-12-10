@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-specific journal',async()=>{
  const nodes=new Map();
  class Element{
-  constructor(tag='div'){this.tag=tag;this.children=[];this.textContent='';this.hidden=false;this.checked=false;this.attrs={};this.dataset={};}
+  constructor(tag='div'){this.tag=tag;this.children=[];this.textContent='';this.hidden=false;this.checked=false;this.attrs={};this.dataset={};this.style={};}
   append(...x){this.children.push(...x)} replaceChildren(...x){this.children=x} setAttribute(k,v){this.attrs[k]=v} addEventListener(){} getContext(){return null}
  }
  const $=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};
@@ -25,7 +25,7 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   const extras=['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO'];assert.equal(buttons.length,25);assert.deepEqual(buttons.filter(x=>!x.disabled).map(x=>x.children[0].textContent),[...markets,...extras]);
   const btc=requests.splice(0);assert.equal(btc.length,3);complete(btc,'BTCUSDT',100);await tick();
   assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);assert.equal(buttons[0].children[1].textContent,'LONG WATCH');assert.equal(buttons[1].children[1].textContent,'SHORT WATCH');assert.match($('decisionTitle').textContent,/НАБЛЮДЕНИЕ · LONG · БЕЗ ВХОДА/);
-  buttons[1].onclick();const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
+  const item=$('topWatches').children[1];assert.equal(item.tag,'button');assert.equal(item.textContent,'ETHUSDT SHORT WATCH');item.onclick();assert.equal(item.attrs['aria-pressed'],'true');const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
   assert.equal(eth.filter(r=>r.q.get('symbol')==='ETHUSDT').length,2);complete(eth,'ETHUSDT',10);await tick();assert.equal($('price').textContent,'10');assert.equal($('side').textContent,'ETHUSDT');
   buttons[0].onclick();const back=requests.splice(0);complete(back,'BTCUSDT',100);await tick();assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');
   buttons[1].onclick();const late=requests.splice(0);buttons[0].onclick();complete(requests.splice(0),'BTCUSDT',100);await tick();complete(late,'ETHUSDT',10);await tick();assert.equal($('symbol').textContent,'BTCUSDT');assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);
