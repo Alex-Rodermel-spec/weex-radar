@@ -45,11 +45,20 @@ export function overviewTimer({nextAt,now,enabled,busy}){
 
 // Display only: retain prior observed direction during the next cycle's brief
 // collection window. Never hold a confirmed entry, never convert missing to neutral.
-export function holdMarketDirection(now,slot,current,previous,{collecting=false}={}){
+export function holdMarketDirection(now,slot,current,previous,{collecting=false,waitMs=90000}={}){
  const currentSlot=Math.floor(now/F)*F,stable=/^(LONG WATCH|SHORT WATCH|NEUTRAL)$/;
  if(slot===currentSlot&&stable.test(current?.label))
   return {view:current,remember:{slot,label:current.label,color:current.color}};
- if(collecting&&previous?.slot===currentSlot-F&&now-currentSlot<90000&&stable.test(previous.label))
+ if(collecting&&previous?.slot===currentSlot-F&&now-currentSlot<waitMs&&stable.test(previous.label))
   return {view:{...current,label:previous.label,color:previous.color,updating:true,from:previous.slot,watch:false,active:false},remember:previous};
  return {view:current,remember:previous};
+}
+
+
+// TradFi's scheduled writer starts two minutes after the slot, unlike core.
+export const TRADFI_COLLECTION_MS=240000;
+export function waitingForTradfi(row,slot,now,continuous){
+ const current=Math.floor(now/F)*F;
+ if(continuous!==true||now-current>=TRADFI_COLLECTION_MS)return false;
+ return slot===current-F||slot===current&&(!row?.verified||row.reason==='NO_CURRENT_JOURNAL');
 }

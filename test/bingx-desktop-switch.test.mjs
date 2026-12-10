@@ -30,6 +30,18 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   $('overview').onclick();respond(requests.shift(),{scope:'BINGX_301_PC_STATUS',continuous:true,observedAt:Date.now(),expected:17,verified:0,pending:true,slot:close+300000,rows:[{symbol:'BTCUSDT',decision:'WAIT_CYCLE',expectedClose:close+300000}]});await tick();
   assert.equal(buttons[0].children[1].textContent,'LONG WATCH · сбор');assert.equal($('topWatches').children.length,0);
   Date.now=realNow;$('overview').onclick();complete(requests.splice(0),'BTCUSDT',100);await tick();
+  const makeTF=(slot,direction)=>({scope:'TRADFI_JOURNAL_OVERVIEW',slot,rows:extras.map(key=>({key,slot,verified:true,fresh:true,latestClose:slot,status:'OBSERVATION',direction}))});
+  const snapshot=(slot,tradfi,pending)=>({scope:'BINGX_301_PC_STATUS',continuous:true,observedAt:Date.now(),expected:17,verified:2,pending,slot,rows:[row('BTCUSDT',100),row('ETHUSDT',10)],tradfi});
+  $('overview').onclick();respond(requests.shift(),snapshot(close,makeTF(close,'SHORT'),false));await tick();
+  assert.equal(buttons[24].children[1].textContent,'SHORT WATCH');
+  $('auto').checked=false;Date.now=()=>close+300000+175000;auto();assert.equal(requests.length,1);
+  respond(requests.shift(),snapshot(close+300000,null,false));await tick();
+  for(const tfButton of buttons.slice(17))assert.match(tfButton.children[1].textContent,/^SHORT WATCH · \d\d:\d\d$/);
+  Date.now=()=>close+300000+235000;auto();assert.equal(requests.length,1);
+  respond(requests.shift(),snapshot(close+300000,makeTF(close+300000,'NEUTRAL'),false));await tick();
+  for(const tfButton of buttons.slice(17))assert.equal(tfButton.children[1].textContent,'NEUTRAL');
+  assert.equal($('symbol').textContent,'BTCUSDT');
+  Date.now=realNow;$('auto').checked=true;$('overview').onclick();complete(requests.splice(0),'BTCUSDT',100);await tick();
   const item=$('topWatches').children[1];assert.equal(item.tag,'button');assert.equal(item.textContent,'ETHUSDT SHORT WATCH');item.onclick();assert.equal(item.attrs['aria-pressed'],'true');const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
   assert.equal(eth.filter(r=>r.q.get('symbol')==='ETHUSDT').length,2);complete(eth,'ETHUSDT',10);await tick();assert.equal($('price').textContent,'10');assert.equal($('side').textContent,'ETHUSDT');
   buttons[0].onclick();const back=requests.splice(0);complete(back,'BTCUSDT',100);await tick();assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');
@@ -39,7 +51,7 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   const {DESKTOP_TRADFI}=await import('../bingx-desktop-markets.mjs');
   const tfResponse=(s,p,closed=false)=>({exchange:'BingX',scope:'DESKTOP_TRADFI_OBSERVATION',symbol:s,contract:DESKTOP_TRADFI[s],interval:'5m',notTrade:true,signalPermission:false,marketPush:false,observedAt:Date.now(),marketState:closed?'MARKET_CLOSED':'OPEN',sessionEnd:Date.now()+600000,session:'REGULAR',reason:closed?'MARKET_CLOSED':null,chart:closed?{available:false,reason:'MARKET_CLOSED'}:{exchange:'BingX',symbol:s,interval:'5m',available:true,notTrade:true,candleCloseTime:close,sourceInterval:'5m',chart:Array.from({length:10},(_,i)=>({time:close-(10-i)*300000,open:p,high:p,low:p,close:p}))},panel:closed?{available:false,reason:'MARKET_CLOSED'}:{available:true,close:p,candleCloseTime:close},journal:{verified:!closed,matched:!closed,slot:close,record:{id:'TF-'+s,status:'OBSERVATION',price:p},reason:closed?'NO_CURRENT_JOURNAL':'MATCHED'}});
   for(const [i,s] of extras.entries()){
-   buttons[17+i].onclick();assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');const batch=requests.splice(0);assert.equal(batch.length,2);
+   buttons[17+i].onclick();assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');const batch=requests.splice(0);assert.equal(batch.length,1);
    for(const r of batch)if(r.q.get('mode')==='desktop-tradfi'){assert.equal(r.q.get('symbol'),s);respond(r,tfResponse(s,50+i))}else complete([r],s,0);
    await tick();assert.equal($('symbol').textContent,s);assert.equal($('price').textContent,String(50+i));assert.equal($('decisionTitle').textContent,'НАБЛЮДЕНИЕ · БЕЗ ВХОДА');assert.match($('receiptPanel').children[1].textContent,new RegExp('TF-'+s));
   }
