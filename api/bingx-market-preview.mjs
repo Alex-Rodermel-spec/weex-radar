@@ -439,7 +439,8 @@ export default async function handler(req,res){
   if(!Number.isInteger(shard)||shard<0||shard>=6)return res.status(400).json({error:'Invalid shard'});
   const scheduledAt=req.query?.slot===undefined?null:Number(req.query.slot);
   if(scheduledAt!==null&&scheduledAt>=ORIGINAL_PILOT_END&&!acceptsRestartSlot(scheduledAt,Date.now(),restartWindow()))return res.status(403).json({state:'RADAR_WINDOW_CLOSED'});
-  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,env:{...process.env,BINGX_SHADOW_MARKET_ENABLED:'0'},calculate:async()=>(await scanShard(shard,{journalRead:false,scheduledAt})).rows});
+  const allowPhone=process.env.BINGX_RADAR_SEND_CONFIRMED==='1'&&acceptsRestartSlot(scheduledAt,Date.now(),restartWindow());
+  try{const result=await cycle({authorization:req.headers?.authorization,shard,scheduledAt,env:{...process.env,BINGX_SHADOW_MARKET_ENABLED:allowPhone?'1':'0'},fullCardOnly:true,verifyBeforePush:allowPhone?s=>brainRetry(toBingX(s),s):null,calculate:async()=>(await scanShard(shard,{journalRead:false,scheduledAt})).rows});
   console.info('BINGX_CYCLE '+JSON.stringify({state:result.state,scheduledAt,shard,source:result.source,manifestVerified:result.manifestVerified,covered:result.results?.filter(x=>x.journalVerified).length}));
   return res.status(result.state==='BLOCKED_AUTH_OR_ENV'?401:result.state==='INVALID_SCHEDULE_SLOT'?400:result.state==='MANIFEST_FAILED'?503:200).json(result);
   }catch(e){console.warn('BINGX_CYCLE_ERROR '+String(e.message).slice(0,80));return res.status(503).json({state:'CYCLE_ERROR'});}

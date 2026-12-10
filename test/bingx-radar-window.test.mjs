@@ -37,3 +37,14 @@ test('actual scheduled API refuses a fresh slot if restart not configured',async
  await preview({method:'POST',headers:{},query:{mode:'cycle',slot:String(Math.max(s,ORIGINAL_PILOT_END)),shard:'0'}},res);
  assert.equal(res.code,403);assert.equal(res.body.state,'RADAR_WINDOW_CLOSED');
 });
+test('continuous mode is explicit, never resumes an old slot, and keeps reading after an hour',async()=>{
+ const persistent={...env,BINGX_RADAR_CONTINUOUS:'1',BINGX_RADAR_CONTINUOUS_FROM:'2026-12-10T18:00:00Z'};
+ const w=restartWindow(persistent);
+ assert.equal(w.from,from);assert.equal(w.until,Infinity);
+ assert.equal(acceptsRestartSlot(from-RADAR_SLOT,from-RADAR_SLOT,w),false);
+ assert.equal(acceptsRestartSlot(until+RADAR_SLOT,until+RADAR_SLOT+1000,w),true);
+ assert.equal(restartWindow({...persistent,BINGX_RADAR_CONTINUOUS_FROM:'invalid'}),null);
+ assert.notEqual(restartWindow({...persistent,BINGX_RADAR_CONTINUOUS:'0'}).until,Infinity);
+ const pc=await pcStatus({now:until+RADAR_SLOT+1000,reader:async()=>null,env:persistent});
+ assert.equal(pc.slot,until+RADAR_SLOT);assert.equal(pc.archived,false);assert.equal(pc.continuous,true);assert.equal(pc.pilotEndExclusive,null);
+});
