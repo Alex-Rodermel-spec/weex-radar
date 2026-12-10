@@ -41,3 +41,15 @@ export function overviewTimer({nextAt,now,enabled,busy}){
  const sec=Math.max(0,Math.ceil((nextAt-now)/1000));
  return 'TIMER · следующая проверка через '+String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
 }
+
+
+// Display only: retain prior observed direction during the next cycle's brief
+// collection window. Never hold a confirmed entry, never convert missing to neutral.
+export function holdMarketDirection(now,slot,current,previous,{collecting=false}={}){
+ const currentSlot=Math.floor(now/F)*F,stable=/^(LONG WATCH|SHORT WATCH|NEUTRAL)$/;
+ if(slot===currentSlot&&stable.test(current?.label))
+  return {view:current,remember:{slot,label:current.label,color:current.color}};
+ if(collecting&&previous?.slot===currentSlot-F&&now-currentSlot<90000&&stable.test(previous.label))
+  return {view:{...current,label:previous.label,color:previous.color,updating:true,from:previous.slot,watch:false,active:false},remember:previous};
+ return {view:current,remember:previous};
+}

@@ -27,3 +27,17 @@ test('trade sample cannot leak across symbols or become whole-candle flow',()=>{
  assert.equal(freshTradeSample(d,'BTCUSDT',t+61000),null);
  assert.equal(freshTradeSample({...d,trades:{...d.trades,valid:99}},'BTCUSDT',t),null);
 });
+
+
+test('previous direction stays marked as collecting for 90 s at rollover without becoming a signal',async()=>{
+ const {holdMarketDirection}=await import('../bingx-desktop-watch.mjs');
+ const t=1800000000000,old={slot:t-300000,label:'SHORT WATCH',color:'red'};
+ const pending={label:'СБОР',color:'neutral',active:false,watch:false};
+ const result=holdMarketDirection(t+10000,t,pending,old,{collecting:true});
+ assert.equal(result.view.label,'SHORT WATCH'); assert.equal(result.view.updating,true);
+ assert.equal(result.view.watch,false); assert.equal(result.view.active,false);
+ assert.equal(holdMarketDirection(t+90000,t,pending,old,{collecting:true}).view.label,'СБОР');
+ assert.equal(holdMarketDirection(t+10000,t,pending,old).view.label,'СБОР');
+ assert.equal(holdMarketDirection(t+10000,t,pending,{...old,label:'SHORT'},{collecting:true}).view.label,'СБОР');
+ assert.equal(holdMarketDirection(t+10000,t,{label:'NEUTRAL',color:'neutral'},old,{collecting:true}).remember.label,'NEUTRAL');
+});

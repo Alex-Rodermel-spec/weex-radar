@@ -24,6 +24,12 @@
  .chart-panel .live-flow{min-width:152px;margin:0}
  .chart-panel .live-flow small{font-size:10px}
 }
+
+#markets button{min-width:0}#markets .market-label.updating{opacity:.82;font-size:9px}
+#topWatches{min-height:28px;align-items:center}
+#forecast .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+#forecast .tile{min-width:0;padding:5px 2px}
+#forecast .tile b{font-size:clamp(10px,1vw,14px);overflow-wrap:anywhere}
 </style><link rel="stylesheet" href="./bingx-entry-board.css"></head>
 <body><header><div><h1>BingX · MEGA BRAIN PRO</h1><small>BingX · 25 инструментов · 17 основных + 8 TradFi · без ордеров</small></div><div class="row"><a href="/bingx.html">Контроль #301</a><button id="refresh">Обновить</button><label><input id="auto" type="checkbox"> Автообновление 60 сек</label></div></header>
 <div class="layout"><aside class="panel"><h2>РЫНОК · 25</h2><small>17 основных + 8 TradFi</small><small>Анализ выбранного инструмента. Обзор рынка — вручную или автоматически.</small><p><button id="overview">Обзор 25 рынков</button></p><label class="auto-market"><input type="checkbox" id="autoMarket"> Автообзор · 60 сек</label><p id="overviewStatus" class="muted" role="status">Обзор ещё не загружен</p><small>Обзор — журнал BingX #301 (после завершения пилота архив); 17 основных рынков и 8 TradFi: график, правая панель, отдельный журнал наблюдений.</small><div id="markets"></div></aside>

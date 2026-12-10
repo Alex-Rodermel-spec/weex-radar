@@ -8,10 +8,10 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
  }
  const $=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};
  const originals={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch,setInterval:globalThis.setInterval};
- const requests=[];
+ const requests=[],scheduled=new Map(),realNow=Date.now;
  globalThis.document={getElementById:$,createElement:t=>new Element(t),hidden:false};
  globalThis.window={addEventListener(){}};
- globalThis.setInterval=()=>0;
+ globalThis.setInterval=(f,n)=>{scheduled.set(n,[...(scheduled.get(n)??[]),f]);return 0};
  globalThis.fetch=url=>new Promise(resolve=>requests.push({q:new URL(url,'https://test.invalid').searchParams,resolve}));
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const markets='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
@@ -25,6 +25,11 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   const extras=['XAU','XAG','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO'];assert.equal(buttons.length,25);assert.deepEqual(buttons.filter(x=>!x.disabled).map(x=>x.children[0].textContent),[...markets,...extras]);
   const btc=requests.splice(0);assert.equal(btc.length,3);complete(btc,'BTCUSDT',100);await tick();
   assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');assert.match($('receiptPanel').children[1].textContent,/ID-BTCUSDT/);assert.equal(buttons[0].children[1].textContent,'LONG WATCH');assert.equal(buttons[1].children[1].textContent,'SHORT WATCH');assert.match($('decisionTitle').textContent,/НАБЛЮДЕНИЕ · LONG · БЕЗ ВХОДА/);
+  const auto=[...scheduled.get(60000)][0];auto();const slow=requests.splice(0);assert.equal($('price').textContent,'100');assert.equal($('chart').hidden,false);assert.equal($('forecast').hidden,false);complete(slow,'BTCUSDT',100);await tick();
+  Date.now=()=>close+310000;
+  $('overview').onclick();respond(requests.shift(),{scope:'BINGX_301_PC_STATUS',continuous:true,observedAt:Date.now(),expected:17,verified:0,pending:true,slot:close+300000,rows:[{symbol:'BTCUSDT',decision:'WAIT_CYCLE',expectedClose:close+300000}]});await tick();
+  assert.equal(buttons[0].children[1].textContent,'LONG WATCH · сбор');assert.equal($('topWatches').children.length,0);
+  Date.now=realNow;$('overview').onclick();complete(requests.splice(0),'BTCUSDT',100);await tick();
   const item=$('topWatches').children[1];assert.equal(item.tag,'button');assert.equal(item.textContent,'ETHUSDT SHORT WATCH');item.onclick();assert.equal(item.attrs['aria-pressed'],'true');const eth=requests.splice(0);assert.equal($('symbol').textContent,'ETHUSDT');assert.equal($('price').textContent,'—');assert.equal($('side').textContent,'—');assert.match($('receiptPanel').children[1].textContent,/ID-ETHUSDT/);
   assert.equal(eth.filter(r=>r.q.get('symbol')==='ETHUSDT').length,2);complete(eth,'ETHUSDT',10);await tick();assert.equal($('price').textContent,'10');assert.equal($('side').textContent,'ETHUSDT');
   buttons[0].onclick();const back=requests.splice(0);complete(back,'BTCUSDT',100);await tick();assert.equal($('price').textContent,'100');assert.equal($('side').textContent,'BTCUSDT');
@@ -40,5 +45,5 @@ test('BingX desktop BTC → ETH → BTC rejects late responses and shows symbol-
   }
   buttons[17].onclick();const closed=requests.splice(0);for(const r of closed)if(r.q.get('mode')==='desktop-tradfi')respond(r,tfResponse('XAU',50,true));else complete([r],'XAU',0);await tick();assert.equal($('price').textContent,'—');assert.equal($('decisionTitle').textContent,'РЫНОК ЗАКРЫТ');assert.doesNotMatch($('receiptPanel').children[1].textContent,/TF-CSCO/);
   buttons[18].onclick();const lateTf=requests.splice(0);buttons[16].onclick();complete(requests.splice(0),'XAUTUSDT',100);await tick();for(const r of lateTf)if(r.q.get('mode')==='desktop-tradfi')respond(r,tfResponse('XAG',99));else complete([r],'XAG',0);await tick();assert.equal($('symbol').textContent,'XAUTUSDT');assert.equal($('price').textContent,'100');assert.doesNotMatch($('receiptPanel').children[1].textContent,/TF-XAG/);
- }finally{Object.assign(globalThis,originals)}
+ }finally{Date.now=realNow;Object.assign(globalThis,originals)}
 });
