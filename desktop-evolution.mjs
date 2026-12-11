@@ -17,6 +17,10 @@ export function renderEvolution(root,data){
  root.append(el('small','Только исследование. Рабочие сигналы NTFY не изменены. Результаты условные, не реальные сделки.'));
  if(!data||!['FRESH','STALE'].includes(data.state))return;
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
+ if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
+ const news=data.news;
+ root.append(el('p','NEWS · '+(news?label(news.state):'Нет сохранённого сбора'),'evo-heading'));
+ if(news){root.append(el('small','Обнаружено: '+fmt(news.discovered)+' · проверено: '+fmt(news.verified)+' · источники: '+fmt(news.availableSources)+' / '+fmt(news.sourceCount)+' · '+local(news.checkedAt),news.fresh?'muted':'neutral'));root.append(el('small','Непроверенные RSS-события: контекст, не направление сделки.'));}
  const p=data.pro;
  if(p){root.append(el('p','PRO · '+label(p.phase)+' · '+fmt(p.pending)+' ожидают результата','evo-heading'));
  const rows=p.cohorts??[];

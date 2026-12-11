@@ -19,6 +19,8 @@ export default async function handler(req,res){
    for(const [key,v] of Object.entries(pro.cohorts??{}))if(v.metrics.D0.expected>0)console.info('WEEX_PRO_COHORT '+JSON.stringify({key,slot:result.slot,phase:pro.phase,selected:v.selected,frozen:v.frozen,arms:Object.fromEntries(Object.entries(v.metrics).map(([k,m])=>[k,[m.trades,m.net,m.stress,m.advantage,m.meanMae,m.maxMae]]))}));
   }
   if(result.journalDue){const j=result.journalEvolution??{};console.info('WEEX_JOURNAL_EVOLUTION '+JSON.stringify({state:j.state??'UNAVAILABLE',slot:result.slot,frozenAt:j.frozenAt,endAt:j.endAt,cohorts:Object.fromEntries(Object.entries(j.cohorts??{}).map(([k,v])=>[k,{status:v.status,nomination:v.historical.nomination?.delay??null,trainN:v.historical.baseline.n,trainLift:v.historical.nomination?.liftBps??null,forwardN:v.forward?.n??0,forwardNet:v.forward?.netBps??null}])),strongStatus:j.strong?.status??null,notTrade:true,ordersSent:0}));}
+  if(result.newsDue)console.info('WEEX_NEWS_MEMORY '+JSON.stringify(result.newsMemory??{state:'UNAVAILABLE'}));
+  if(result.state==='SAVED')console.info('WEEX_MEMORY_COVERAGE '+JSON.stringify({slot:result.slot,recorded:result.recorded,universe:result.universe,missing:result.missingMarkets??[]}));
   return res.status(['STORAGE_UNAVAILABLE','NO_VALID_SAMPLES'].includes(result.state)?503:200).json(result);
  }catch{console.warn('WEEX_MEMORY_CRON_UNAVAILABLE');return res.status(503).json({state:'UNAVAILABLE',ordersSent:0,changesLiveSignals:false})}
 }
