@@ -112,3 +112,28 @@ test('V5-only cohort is isolated from trade orders, ntfy, new cron and live prom
  assert.equal(POLICY.noNewPush,true);
  assert.equal(POLICY.ordersSent,0);
 });
+
+
+test('prospective filter audit preserves pre-outcome alternatives, counts skipped opportunities and costs',()=>{
+ const d=snapshot(sample[0],'MIXED','SHORT_BIAS');
+ d.timeframes[0].direction='SHORT_BIAS';d.timeframes[1].direction='SHORT_BIAS';
+ d.filterOverlapStudy={available:true,decisions:{emaRsi:'SHORT_BIAS',emaBollinger:'MIXED',fiveMinutePriority:'LONG_BIAS'}};
+ const a=freezeV5Independent(d,now,{gate:'MIXED_OR_INVALID_CONTEXT'});
+ assert.equal(a.filterAudit.actualGates,'MIXED');
+ assert.equal(a.filterAudit.oneFive,'SHORT_BIAS');
+ const old=freezeV5Independent(snapshot(sample[1]),now);
+ assert.equal(old.filterAudit,undefined);
+ const env={NTFY_TOPIC:'a'.repeat(32),PUSH_CRON_KEY:'b'.repeat(40)};
+ const stored=decryptJournalArchive(encryptJournal([],env,[],[],[],[],[],[a,old]),env).v5IndependentRows;
+ const scored=mergeV5Independent(stored,[],new Map([[sample[0],after(99.4)],[sample[1],after(99.4)]]),late);
+ const q=summarizeV5Independent(scored.rows,late).filterAudit;
+ assert.equal(q.totalFrozen,1);assert.equal(q.legacyWithoutAudit,1);
+ assert.equal(q.at15m.models.actualGates.observed,0);
+ assert.equal(q.at15m.models.emaRsi.strong50,1);
+ assert.equal(q.at15m.models.emaRsi.newlyAdmitted.meanNetProxyBps,34);
+ assert.equal(q.at15m.models.fiveMinutePriority.adverse50,1);
+ assert.equal(q.at15m.models.fiveMinutePriority.meanNetProxyBps,-86);
+ assert.equal(q.readyForPromotion,false);
+ const missing=mergeV5Independent([],[a],null,now+126*M);
+ assert.equal(summarizeV5Independent(missing.rows,now+126*M).filterAudit.at15m.models.emaRsi.observed,0);
+});
