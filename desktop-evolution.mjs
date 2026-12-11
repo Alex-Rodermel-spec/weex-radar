@@ -23,10 +23,10 @@ export function renderEvolution(root,data){
  if(at){const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';
   root.append(el('p','AUTO TRADER PRO · 72H · '+label(at.state),'evo-heading'));
   root.append(el('small','Только виртуально. '+local(at.startAt)+' → '+local(at.endAt)+' · циклы '+fmt(at.cycles)+' · пропущено '+fmt(at.missingCycles)+' · кандидаты '+fmt(at.opportunities)));
-  root.append(table(['Счёт','Баланс','Нетто','Закрыто','Позиция / статус'],at.accounts.map(a=>['X'+a.leverage,eur(a.balance),eur(a.net),fmt(a.trades),a.halt??a.blocked??(a.position?a.position.symbol+' '+a.position.direction:a.pending?'Ожидает '+a.pending.symbol:'Нет позиции')])));
+  root.append(table(['Счёт','Маржа','Баланс','Нетто','Закрыто','Позиция / статус'],at.accounts.map(a=>['X'+a.leverage,eur(a.marginEur??at.marginEur),eur(a.balance),eur(a.net),fmt(a.trades),a.halt??a.blocked??(a.position?a.position.symbol+' '+a.position.direction:a.pending?'Ожидает '+a.pending.symbol:'Нет позиции')])));
   const d=details('AUTO TRADER · история и риск');
-  d.append(el('small','Маржа 5 €, максимум 20 входов на счёт за 24 часа, расчётный риск 0,50 €, лимиты потерь 2 / 5 €. Гэп может превысить стоп. X50 не проходит лимит затрат. Модель минутных свечей, не исполнение биржи; funding и точные правила ликвидации не проверены.'));
-  for(const a of at.accounts){const x=details('X'+a.leverage+' · просадка '+eur(a.maxDrawdown)+' · неразрешённые '+fmt(a.unresolved));x.append(table(['Вход','Символ','Сторона','Результат','Причина'],a.history.map(h=>[local(h.entryAt),h.symbol,h.direction,eur(h.netEur),h.reason])));d.append(x);}
+  d.append(el('small','Маржа 5 € (X50: 1,80 €), максимум 20 входов на счёт за 24 часа, расчётный риск 0,50 €, лимиты потерь 2 / 5 €. Гэп может превысить стоп. X50: меньшая маржа, тот же лимит риска; сравнение не при равной марже. Модель минутных свечей, не исполнение биржи; funding и точные правила ликвидации не проверены.'));
+  for(const a of at.accounts){const x=details('X'+a.leverage+' · просадка '+eur(a.maxDrawdown)+' · неразрешённые '+fmt(a.unresolved));x.append(table(['Вход','Символ','Сторона','Маржа','Результат','Причина'],a.history.map(h=>[local(h.entryAt),h.symbol,h.direction,eur(h.marginEur??5),eur(h.netEur),h.reason])));d.append(x);}
   root.append(d);
  }
  const u=data.unified;
