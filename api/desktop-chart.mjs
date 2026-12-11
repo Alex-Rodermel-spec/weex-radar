@@ -1,5 +1,5 @@
 import {normalizeBook} from '../desktop-book-study.mjs';
-import {normalizeTicker24h} from '../desktop-ticker.mjs';
+import {normalizeTicker24h,candleTicker24h} from '../desktop-ticker.mjs';
 import {restLiveBar} from '../desktop-live.mjs';
 import {chartFib} from '../lib/fib-context.mjs';
 import {patternSnapshot} from '../lib/pattern-confluence.mjs';
@@ -69,14 +69,25 @@ export default async function handler(req,res,{fetchImpl=fetch,now=Date.now()}={
  const {symbol,interval}=req.query??{},extended=req.query?.overlays==='1',liveOnly=req.query?.live==='1';
  if(typeof symbol!=='string'||!MARKETS.has(symbol)||typeof interval!=='string'||!Object.hasOwn(INTERVALS,interval))return res.status(400).json({error:'Unsupported market or interval'});
  if(req.query?.ticker==='1'){
+  let primaryFailure='UNAVAILABLE';
+  async function getTickerData(path,timeout,limit){
+   const r=await fetchImpl('https://api-contract.weex.com/capi/v3/market/'+path,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(timeout),headers:{Accept:'application/json'}});
+   if(!r.ok)throw Error('HTTP_'+r.status);
+   if(Number(r.headers?.get?.('content-length')||0)>limit)throw Error('SIZE');
+   const body=await r.text();if(body.length>limit)throw Error('SIZE');return JSON.parse(body);
+  }
   try{
-   const r=await fetchImpl('https://api-contract.weex.com/capi/v3/market/ticker/24hr?symbol='+encodeURIComponent(symbol),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
-   if(!r.ok||Number(r.headers?.get?.('content-length')||0)>100000)throw Error('FEED');
-   const body=await r.text();if(body.length>100000)throw Error('SIZE');
-   const ticker=normalizeTicker24h(JSON.parse(body),symbol,now);
+   const raw=await getTickerData('ticker/24hr?symbol='+encodeURIComponent(symbol),2500,100000);
+   const ticker=normalizeTicker24h(raw,symbol,now);
    if(!ticker)throw Error('STALE_OR_INVALID');
    return res.status(200).json({symbol,exchange:'WEEX',available:true,ticker,notTrade:true,ordersSent:0});
-  }catch{return res.status(503).json({symbol,exchange:'WEEX',available:false,notTrade:true,ordersSent:0,error:'24h ticker unavailable'});}
+  }catch(e){primaryFailure=/^(HTTP_\d{3}|SIZE|STALE_OR_INVALID)$/.test(e?.message)?e.message:'UNAVAILABLE';}
+  try{
+   const raw=await getTickerData('klines?symbol='+encodeURIComponent(symbol)+'&interval=5m&limit=300',5000,220000);
+   const ticker=candleTicker24h(raw,symbol,now);
+   if(!ticker)throw Error('INCOMPLETE_24H_PATH');
+   return res.status(200).json({symbol,exchange:'WEEX',available:true,ticker,primaryFailure,notTrade:true,ordersSent:0});
+  }catch{return res.status(503).json({symbol,exchange:'WEEX',available:false,primaryFailure,notTrade:true,ordersSent:0,error:'24h ticker and closed 5m reference unavailable'});}
  }
  if(req.query?.book==='1'){
   try{
