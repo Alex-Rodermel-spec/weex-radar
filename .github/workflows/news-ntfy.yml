@@ -23,4 +23,4 @@ jobs:
           set -euo pipefail
           jwt="$(curl --fail --silent --show-error --max-time 15 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=weex-news-ntfy" | jq -er '.value')"
           echo "::add-mask::$jwt"
-          curl --fail --silent --show-error --max-time 30 -X POST -H "Authorization: Bearer $jwt" https://weex-radar.vercel.app/api/news-ntfy
+          curl --fail --silent --show-error --max-time 50 -X POST -H "Authorization: Bearer $jwt" https://weex-radar.vercel.app/api/news-ntfy

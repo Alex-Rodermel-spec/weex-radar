@@ -24,3 +24,16 @@ test('verified ALGO and other covered crypto assets can pass delivery validation
  for(const asset of ['ALGO','ADA','LINK','SUI','AVAX','SHIB','PEPE'])assert.equal(selectNews([comment({assets:[asset]})],now).length,1,asset);
  assert.equal(selectNews([comment({assets:['UNKNOWN']})],now).length,0);
 });
+
+test('official publication is visibly distinct, sent at most once per relay history',async()=>{
+ const topic='private-test-topic-example',official={sequenceId:'official-1234567890',url:'https://www.sec.gov/example',summary:'Официальная публикация. Влияние не подтверждено.',publishedAt:now-60000,assets:['BTC'],officialPublication:true};
+ let sent=[];
+ const r=await dispatchNews({topic,now,officialCandidates:[official,official],fetchImpl:async(url,options)=>{
+  if(url.includes('github'))return {ok:true,text:async()=>'[]'};
+  if(options.method==='POST'){sent.push(JSON.parse(options.body));return {ok:true}}
+  return {ok:true,text:async()=>''};
+ }});
+ assert.equal(r.sent,1);assert.equal(sent.length,1);
+ assert.match(sent[0].title,/ОФИЦИАЛЬНАЯ ПУБЛИКАЦИЯ/);
+ assert.match(sent[0].message,/Не торговый сигнал/);
+});
