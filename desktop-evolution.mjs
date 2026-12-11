@@ -58,6 +58,19 @@ export function renderEvolution(root,data){
  root.append(d);
  const n=details('NEWS REACTION · ожидают '+fmt(ir.newsPending));n.append(el('small','Движение после обнаружения, не причина движения. 1/5/10/15/30м; ограниченная выборка. Пропущено при лимите: '+fmt(ir.newsSkipped)));
  n.append(table(['Источник/минуты','Измерено','Нет данных','Среднее движение','Амплитуда'],ir.newsResults.map(x=>[x.key,fmt(x.measured),fmt(x.missing),pct(x.meanMoveBps),pct(x.meanAbsBps)])));root.append(n);}
+ const research=data.entryExitStudy;
+ if(research){
+ const e=research.early,d=details('EARLY ENTRY · ожидают '+fmt(e.pending));
+ d.append(el('small','Параллельное исследование: безопасный кандидат / всплеск объёма 2×, агрессивная сторона ≥70%, движение ≥5 bps. Каждый вход — собственные 15м; строгий допуск в течение 15м. Нет совпадения: отдельный счётчик. Никаких изменений рабочего входа. Пропущено при лимите: '+fmt(e.overflow)));
+ d.append(table(['Группа','Ранние','Нетто','Строгие пары','Нетто строгих','Парный прирост','Минут раньше','Нет пары / данных'],e.cohorts.map(x=>[x.key,fmt(x.early.n),pct(x.early.meanNetBps),fmt(x.strict.n),pct(x.strict.meanNetBps),pct(x.meanPairedLiftBps),fmt(x.meanLeadMinutes),fmt(x.unmatched)+' / '+fmt(x.missing)])));
+ root.append(d);
+ const p=research.protection,h=details('PROFIT PROTECTION · ожидают '+fmt(p.pending));h.append(el('small','После закрытия свечи с нетто ≥0,25%: безубыток после расходов либо сохранение половины максимального подтверждённого нетто. Стоп действует со следующей свечи; исходный SL/TP сохраняются. Сравнение только при совпадении базового воспроизведения с журналом. Нет данных / расхождение: '+fmt(p.missing)));
+ h.append(table(['Плечо / вариант','Проверено','База €','Вариант €','Прирост €','Лучше / хуже'],p.cohorts.map(x=>[x.key,fmt(x.n),x.actual.toFixed(3),x.alternative.toFixed(3),x.liftEur.toFixed(3),fmt(x.improved)+' / '+fmt(x.worse)])));root.append(h);
+ const c=research.scenario,g=details('SMART SCENARIO VS AUTO TRADER · '+fmt(c.completed)+' сравнений');g.append(el('small','Одна ранее наблюдавшаяся однонаправленная ситуация в пределах 15м, AUTO X20. Разные правила выхода; сравнение наблюдательное, не доказательство превосходства. Без пары '+fmt(c.unmatched)+' · ожидают '+fmt(c.pending)+' · неполные '+fmt(c.missing)));
+ g.append(table(['Рынок','Сценарий','AUTO','Сценарий нетто','AUTO нетто'],c.recent.map(x=>[x.symbol+' '+x.direction,local(x.scenarioFirst),local(x.autoFirst),pct(x.scenarioNetBps),pct(x.autoNetBps)])));root.append(g);
+ const m=research.missed,j=details('MISSED PROFIT LEARNING · '+fmt(m.n)+' ситуаций');j.append(el('small','Один вход, X20 при наличии. Пик OHLC — верхняя граница, не исполненная прибыль. Возврат прибыли измерен по завершённым свечам до выхода. Из плюса в минус: '+fmt(m.positiveToLoss)+' · нет данных '+fmt(m.missing)));
+ j.append(table(['Рынок','Вход','Нетто','Лучшее закрытие до выхода','Пик (не исполнение)','Отдано от закрытия'],m.recent.map(x=>[x.symbol+' '+x.direction,local(x.first),pct(x.actualBps),pct(x.bestPreExitCloseNetBps),pct(x.upperBoundMfeNetBps),pct(x.givebackBps)])));root.append(j);
+ }
  const rec=data.autoRecovery;
  if(rec){const d=details('AUTO TRADER · восстановление архива · '+rec.state);d.append(el('small','Только архив на '+local(rec.slot)+'; не возобновление эксперимента и не текущий баланс.'));
  if(rec.archive)d.append(table(['Счёт','Последний баланс €','Закрытые'],rec.archive.accounts.map(a=>['X'+a.leverage,a.balance.toFixed(2),fmt(a.trades)])));root.append(d);}
