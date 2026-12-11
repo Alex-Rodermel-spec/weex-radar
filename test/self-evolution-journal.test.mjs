@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {freezeJournalPrior,evaluateJournalPrior,refreshJournalPrior,validPrior} from '../lib/self-evolution-journal.mjs';
+const M=60000,DAY=1440*M,T=Date.parse('2026-12-11T18:00:00Z');
+const make=(sentAt,side='LONG',best=9,good=true)=>({symbol:'BTCUSDT',sentAt,direction:side,watchType:'PRE_BREAK',pullbackStudy:{version:1,condition:'NO_CONFIRMATION',conditional:null,fixed:[0,5,9,10,15].map(minute=>({minute,held15:good&&minute===best?85:0,deadline30:0,best15:good&&minute===best?85:0,worst15:0,firstStrong:null,firstAdverse:null}))}});
+const history=Array.from({length:60},(_,i)=>make(T-6*DAY+i*120*M));
+const future=Array.from({length:72},(_,i)=>make(T+2*M+i*120*M));
+const journal=earlyRows=>({exists:true,earlyRows,forecastRows:[],confirmedAuditRows:[],leadLagRows:[]});
+test('historical results nominate a source-specific delay, not prospective evidence',()=>{
+ const seed=freezeJournalPrior(journal([...history,...future]),T);
+ assert.equal(seed.candidates.PRE_BREAK_LONG.nomination.delay,9);
+ assert.equal(seed.candidates.PRE_BREAK_LONG.baseline.n,60);
+ assert.equal(seed.candidates.PRE_BREAK_SHORT.nomination,null);
+ assert.ok(validPrior(seed,seed.epoch));
+ const report=evaluateJournalPrior(journal(history),seed,T);
+ assert.equal(report.cohorts.PRE_BREAK_LONG.forward.n,0);
+ assert.equal(report.cohorts.PRE_BREAK_LONG.status,'FORWARD_COLLECTING');
+ assert.equal(report.changesLiveSignals,false);
+});
+test('fresh paired observations can establish research advantage only after trial ends',()=>{
+ const seed=freezeJournalPrior(journal(history),T);
+ const report=evaluateJournalPrior(journal([...history,...future]),seed,T+7*DAY+37*M);
+ assert.equal(report.cohorts.PRE_BREAK_LONG.forward.n,72);
+ assert.equal(report.cohorts.PRE_BREAK_LONG.status,'RESEARCH_ADVANTAGE');
+ assert.equal(report.cohorts.PRE_BREAK_LONG.liveEligible,false);
+ const early=evaluateJournalPrior(journal([...history,...future]),seed,T+6*DAY);
+ assert.equal(early.cohorts.PRE_BREAK_LONG.status,'FORWARD_COLLECTING');
+ const bad=evaluateJournalPrior(journal([...history,...future.map(r=>make(r.sentAt,'LONG',9,false))]),seed,T+7*DAY+37*M);
+ assert.equal(bad.cohorts.PRE_BREAK_LONG.status,'REJECTED');
+});
+test('immutable seed is reused; missing outcomes and storage failures do not promote',async()=>{
+ let saved=null,writes=0;
+ const read=async()=>saved?{stream:new Response(saved).body}:null;
+ const write=async(_path,data)=>{assert.equal(saved,null);saved=data;writes++;};
+ const a=await refreshJournalPrior({now:T,read,write,load:async()=>journal(history)});
+ const b=await refreshJournalPrior({now:T+DAY,read,write,load:async()=>journal([...history,...future])});
+ assert.equal(writes,1);assert.equal(a.frozenAt,b.frozenAt);assert.equal(b.cohorts.PRE_BREAK_LONG.historical.nomination.delay,9);
+ const missing=await refreshJournalPrior({now:T+DAY,read:async()=>{throw Error('offline')},write,load:async()=>journal(history)});
+ assert.equal(missing.state,'UNAVAILABLE');assert.equal(writes,1);
+});
