@@ -1,0 +1,47 @@
+// Desktop-only renderer. All values come from saved server aggregates.
+const GROUP={CRYPTO:'Крипто',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
+const LABEL={TRAIN:'Обучение',HOLDOUT:'Независимая проверка',MONITOR:'Контроль',ACTIVE:'Активен',FRESH:'Сохранено',STALE:'Устарело',NO_DATA:'Нет свежих данных',DISABLED:'Выключено',UNAVAILABLE:'Недоступно',FORWARD_COLLECTING:'Проверяется',NO_HISTORICAL_NOMINATION:'Нет кандидата',RESEARCH_ADVANTAGE:'Исследовательское преимущество',REJECTED:'Отклонён',INSUFFICIENT_FORWARD:'Мало данных',INSUFFICIENT_FORWARD_SAMPLE:'Мало данных',COLLECTING:'Сбор данных',PAPER_CHALLENGER_SELECTED:'Выбран в исследовании',HOLDOUT_REJECTED:'Отклонён на проверке',RESEARCH_SELECTED:'Выбран в исследовании',TRAIN_FROZEN:'Зафиксирован кандидат'};
+const fmt=n=>typeof n==='number'&&Number.isFinite(n)?String(n):'—';
+const pct=n=>typeof n==='number'&&Number.isFinite(n)?(n>0?'+':'')+(n/100).toFixed(3)+'%':'—';
+const local=n=>Number.isFinite(n)?new Date(n).toLocaleString('ru-RU',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'—';
+const label=x=>LABEL[x]??x??'—';
+const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
+function table(headers,rows){const wrap=el('div',undefined,'evo-scroll'),t=el('table',undefined,'evo-table'),head=el('thead'),hr=el('tr');for(const h of headers)hr.append(el('th',h));head.append(hr);t.append(head);const body=el('tbody');for(const r of rows){const tr=el('tr');for(const cell of r)tr.append(el('td',cell));body.append(tr);}t.append(body);wrap.append(t);return wrap;}
+function details(title){const d=el('details',undefined,'brain-detail');d.append(el('summary',title));return d;}
+function groupName(key){const i=key.lastIndexOf('_');return (GROUP[key.slice(0,i)]??key.slice(0,i))+' '+key.slice(i+1);}
+export function renderEvolution(root,data){
+ root.replaceChildren();
+ const fresh=data?.state==='FRESH'&&Number.isFinite(data.completedAt)&&Date.now()-data.completedAt<=180000;
+ root.append(el('b',fresh?'СЕРВЕР · ДАННЫЕ СВЕЖИЕ':data?.state==='FRESH'?'ДАННЫЕ УСТАРЕЛИ':label(data?.state),fresh?'green':'neutral'));
+ root.append(el('p','Версия: '+(data?.commit??'—')+' · '+(data?.continuous?'бессрочный режим':'срок ограничен / неизвестен')+' · '+local(data?.completedAt),'muted'));
+ root.append(el('small','Только исследование. Рабочие сигналы NTFY не изменены. Результаты условные, не реальные сделки.'));
+ if(!data||!['FRESH','STALE'].includes(data.state))return;
+ root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
+ const p=data.pro;
+ if(p){root.append(el('p','PRO · '+label(p.phase)+' · '+fmt(p.pending)+' ожидают результата','evo-heading'));
+ const rows=p.cohorts??[];
+ root.append(table(['Группа','Проверено','Выбор'],rows.map(r=>[groupName(r.key),fmt(r.measured)+' / '+fmt(r.expected),r.frozen?'Кандидат '+r.frozen:r.selected==='D0'?'База D0':r.selected])));
+ const d=details('PRO · результаты 13 вариантов (15 мин)');
+ d.append(el('small','Средняя условная доходность после 0,26% расходов; стресс 0,36%. MAE — среднее неблагоприятное движение.'));
+ for(const r of rows){const h=details(groupName(r.key)+' · '+fmt(r.measured)+' наблюдений');h.append(table(['Вариант','Входы','Нетто','Стресс','MAE'],r.arms.map(a=>[a.arm,fmt(a.trades),pct(a.meanNetBps),pct(a.meanStressBps),pct(a.meanMaeBps)])));d.append(h);}root.append(d);
+ }else root.append(el('p','PRO · нет сохранённого состояния','neutral'));
+ const j=data.journal;
+ root.append(el('p','JOURNAL LEARNING · '+(j?label(j.state):'Нет сохранённого импорта'),'evo-heading'));
+ if(j){root.append(el('small','Обновлено: '+local(j.checkedAt)+(j.fresh?'':' · УСТАРЕЛО')+' · До '+local(j.endAt),j.fresh?'muted':'neutral'));const d=details('Исторические гипотезы и новые проверки');d.open=true;
+ d.append(table(['Источник','Вход','История','Новые'],(j.cohorts??[]).map(r=>[r.key.replace('PRE_BREAK','PRE-BREAK').replace(/_(LONG|SHORT)$/,' $1'),r.delay===null?'—':r.delay+'м',fmt(r.historicalN),fmt(r.forwardN)])));
+ for(const r of j.cohorts??[]){if(r.delay===null)continue;d.append(el('small',r.key+' · '+label(r.status)+' · прирост истории '+pct(r.historicalLiftBps)+' · новое нетто '+pct(r.forwardNetBps)));}
+ d.append(el('small','Сильные движения: '+label(j.strongStatus)));root.append(d);}
+ if(data.groups){const d=details('SELF EVOLUTION · 4 рынка');d.append(table(['Группа','Фаза','Измерено','Выбор'],data.groups.map(g=>[GROUP[g.group]??g.group,label(g.phase),fmt(g.measured)+' / '+fmt(g.expected),g.selected??'—'])));root.append(d);}
+}
+export function attachEvolutionPanel(root,button){
+ if(!root||!button)return;
+ let busy=false;
+ async function refresh(){if(busy)return;busy=true;button.disabled=true;
+ try{const r=await fetch('/api/signals?mode=evolution-status',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('status');renderEvolution(root,await r.json());}
+ catch{root.replaceChildren(el('p','SELF EVOLUTION · серверные данные недоступны','neutral'));}
+ finally{busy=false;button.disabled=false;}
+ }
+ button.addEventListener('click',refresh);refresh();
+ setInterval(()=>{if(!document.hidden)refresh();},120000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+}
