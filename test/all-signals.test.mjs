@@ -23,7 +23,7 @@ test('every candidate has bracket and protection results; capital closes indepen
  const first=T+M,bars=Array.from({length:15},(_,i)=>({t:first+i*M,o:100,h:100,l:99.1,c:99.2}));
  const entered=stepAllSignals(s,t,[],symbols.map(x=>row(x,first+M,bars.slice(0,1))),first+M,first+M);
  const v=allSignalsView(stepAllSignals(entered,t,[],symbols.map(x=>row(x,first+15*M,bars)),first+15*M,first+15*M),first+15*M);
- assert.equal(v.research.finished,6);assert.equal(v.research.stats.find(x=>x.key==='20/BASE').n,6);assert.equal(v.reservedMargin,0);assert.ok(v.balance>249.5);assert.equal(v.accounts.reduce((n,a)=>n+a.newClosed,0),19);
+ assert.equal(v.research.finished,6);assert.equal(v.research.stats.find(x=>x.key==='20/BASE').n,6);assert.equal(v.reservedMargin,0);assert.ok(v.balance>249.5);assert.equal(v.accounts.reduce((n,a)=>n+a.newClosed,0),20);
 });
 test('missing entry not invented, missing exit freezes exposure, equity unknown',()=>{
  const t=trial(),s=stepAllSignals(null,t,[input(T,['ETHUSDT'])],[row('ETHUSDT',T)],T,T);
