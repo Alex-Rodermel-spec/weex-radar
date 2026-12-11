@@ -29,6 +29,25 @@ export function renderEvolution(root,data){
   for(const a of at.accounts){const x=details('X'+a.leverage+' · просадка '+eur(a.maxDrawdown)+' · неразрешённые '+fmt(a.unresolved));x.append(table(['Вход','Символ','Сторона','Маржа','Результат','Причина'],a.history.map(h=>[local(h.entryAt),h.symbol,h.direction,eur(h.marginEur??5),eur(h.netEur),h.reason])));d.append(x);}
   root.append(d);
  }
+ const diag=at?.diagnostics;
+ if(diag){const d=details('AUTO TRADER · причины отклонения · '+fmt(diag.anchors)+' ситуаций');
+ d.append(el('small','С '+local(diag.since)+' · входных пакетов '+fmt(diag.inputs)+' · исходных записей '+fmt(diag.rawRows)+' · конфликтов '+fmt(diag.conflicts)+' · допущено '+fmt(diag.eligible)+' · не выбрано по приоритету '+fmt(diag.unselected)+'. Причины могут пересекаться.'));
+ d.append(table(['Причина','Количество'],Object.entries(diag.reasons).sort((a,b)=>b[1]-a[1])));
+ d.append(table(['Время','Рынок','Сторона','Результат'],diag.latest.slice().reverse().map(x=>[local(x.at),x.symbol,x.direction,x.reasons.join(', ')||'Допущен к выбору'])));
+ for(const a of at.accounts){if(Object.keys(a.skips??{}).length)d.append(el('small','X'+a.leverage+' · '+Object.entries(a.skips).map(([k,v])=>k+': '+v).join(' · ')));}
+ root.append(d);}
+ const audit=data.entryAudit;
+ if(audit){const d=details('ENTRY AUDIT · давление / расходы · '+fmt(audit.measured)+' / '+fmt(audit.expected));
+ d.append(el('small','Отдельное наблюдение: одинаковый будущий вход и выход через 15м, не сделки AUTO TRADER. Без смены фильтров. С '+local(audit.since)+' · ожидают '+fmt(audit.pending)+' · пропуски '+fmt(audit.missing)+' · переполнение '+fmt(audit.overflow)));
+ for(const c of audit.cohorts){const g=details(groupName(c.key));g.append(table(['Вариант','Входы','Нетто','Стресс +10 bps','Спред + стресс','MAE'],c.arms.map(a=>[a.arm,fmt(a.n),pct(a.meanNetBps),pct(a.meanStressBps),pct(a.meanSpreadStressBps),pct(a.meanMaeBps)])));d.append(g);}
+ d.append(el('small','Новости: совпадение контекста и движения, не доказательство причинности.'));
+ d.append(table(['Контекст','Ситуации','Нетто'],audit.news.map(a=>[a.key,fmt(a.n),pct(a.meanNetBps)])));root.append(d);}
+ const review=data.tradeReview;
+ if(review){const d=details('AUTO TRADER · анализ ошибок · '+fmt(review.closed)+' сделок');d.append(el('small',review.closed?'Группы по плечу / направлению / маршруту / причине выхода. Один сигнал на нескольких счетах не независимые результаты.':'Нет завершённых сделок для обучения.'));
+ d.append(table(['Группа','Сделки','Плюсовые','Нетто €','Расходы €'],review.groups.map(x=>[x.key,fmt(x.n),fmt(x.wins),x.net.toFixed(2),x.modeledCost.toFixed(2)])));root.append(d);}
+ const rec=data.autoRecovery;
+ if(rec){const d=details('AUTO TRADER · восстановление архива · '+rec.state);d.append(el('small','Только архив на '+local(rec.slot)+'; не возобновление эксперимента и не текущий баланс.'));
+ if(rec.archive)d.append(table(['Счёт','Последний баланс €','Закрытые'],rec.archive.accounts.map(a=>['X'+a.leverage,a.balance.toFixed(2),fmt(a.trades)])));root.append(d);}
  const u=data.unified;
  if(u){root.append(el('p','UNIFIED ENTRY · '+label(u.phase)+' · '+fmt(u.pending)+' ожидают результата','evo-heading'));
  const d=details('Независимые входы без обязательного Fibonacci');
@@ -39,7 +58,7 @@ export function renderEvolution(root,data){
  root.append(d);}
  const news=data.news;
  root.append(el('p','NEWS · '+(news?label(news.state):'Нет сохранённого сбора'),'evo-heading'));
- if(news){root.append(el('small','Обнаружено: '+fmt(news.discovered)+' · проверено: '+fmt(news.verified)+' · источники: '+fmt(news.availableSources)+' / '+fmt(news.sourceCount)+' · '+local(news.checkedAt),news.fresh?'muted':'neutral'));root.append(el('small','Непроверенные RSS-события: контекст, не направление сделки.'));}
+ if(news){root.append(el('small','Обнаружено: '+fmt(news.discovered)+' · проверено: '+fmt(news.verified)+' · источники: '+fmt(news.availableSources)+' / '+fmt(news.sourceCount)+' · '+local(news.checkedAt),news.fresh?'muted':'neutral'));root.append(el('small','Официальные ссылки: '+fmt(news.officialFeedLinks)+' · страницы доступны: '+fmt(news.officialPageReached)+' · время публикации совпало: '+fmt(news.publicationTimesMatched)));root.append(el('small','Проверка публикации не подтверждает время события или направление сделки.'));}
  const p=data.pro;
  if(p){root.append(el('p','PRO · '+label(p.phase)+' · '+fmt(p.pending)+' ожидают результата','evo-heading'));
  const rows=p.cohorts??[];
