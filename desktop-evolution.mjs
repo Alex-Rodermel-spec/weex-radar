@@ -19,6 +19,21 @@ export function renderEvolution(root,data){
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
  for(const p of data.partialMarkets??[])root.append(el('small',p.symbol+' · цена доступна, стакан не пригоден · спред '+pct(p.spreadBps),'neutral'));
+ const all=data.allSignals;
+ if(all){root.append(el('p','ALL SIGNALS · MULTI AUTO TRADER · '+label(all.state),'evo-heading'));
+ const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';
+ if(all.accounts){
+ root.append(el('small','Альтернативная виртуальная ветка исходных 250 €. Перенесены текущие балансы и позиции; не складывать с контрольными счетами. Без лимита 1/3; капитал и риск ограничены.'));
+ root.append(table(['Старт','Баланс','Эквити','Открытый PnL','Маржа','Свободно','Риск план'],[[eur(all.initialEur),eur(all.balance),eur(all.equity),eur(all.unrealized),eur(all.reservedMargin),eur(all.freeMargin),eur(all.reservedRisk)]]));
+ root.append(table(['Счёт','Баланс','Свободно','Маржа','Позиции','Закрыто'],all.accounts.map(a=>['X'+a.leverage,eur(a.balance),eur(a.freeMargin),eur(a.reservedMargin),fmt(a.positions.length),fmt(a.closed)])));
+ const d=details('MULTI · позиции / лимиты');for(const a of all.accounts){d.append(el('small','X'+a.leverage+' · '+(a.halt??'ACTIVE')+' · '+Object.entries(a.skips).map(([k,v])=>k+': '+v).join(' · ')));
+ d.append(table(['Рынок','Статус','Вход','Цена','PnL','Маржа'],a.positions.map(p=>[p.symbol+' '+p.direction,p.state,fmt(p.entry),fmt(p.mark),eur(p.netEur),eur(p.margin)])));
+ d.append(table(['Рынок','Время','Причина','Нетто'],a.recent.map(p=>[p.symbol+' '+p.direction,local(p.exitAt),p.reason,eur(p.netEur)])));}root.append(d);
+ const r=all.research,q=details('ALL SIGNALS · исследование · '+fmt(r.admitted)+' кандидатов');
+ q.append(el('small','Все допущенные рынки отдельно, даже если на счёте не хватает средств. Повторы одного активного рынка не дублируются. Результаты исследования не являются балансом. Допуск '+fmt(r.eligible)+' · повторы '+fmt(r.duplicates)+' · завершено '+fmt(r.finished)+' · пропуски '+fmt(r.missing)+' · ожидают '+fmt(r.pending)));
+ q.append(table(['Плечо / выход','Закрыто','Нетто среднее','Плюсовые','Парный прирост €'],r.stats.map(x=>[x.key,fmt(x.n),pct(x.meanNetBps),fmt(x.wins),x.paired?eur(x.pairedLift):'—'])));
+ q.append(table(['Рынок','Вход','Цена'],r.active.map(p=>[p.symbol+' '+p.direction,local(p.first),fmt(p.entry)])));root.append(q);
+ }else root.append(el('small','Нет подтверждённого состояния; не перезапускать и не пополнять счета.','neutral'));}
  const at=data.autoTrader;
  if(at){const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';
   root.append(el('p','AUTO TRADER PRO · 72H · '+label(at.state),'evo-heading'));
