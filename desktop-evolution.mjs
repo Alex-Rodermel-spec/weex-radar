@@ -19,6 +19,16 @@ export function renderEvolution(root,data){
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
  for(const p of data.partialMarkets??[])root.append(el('small',p.symbol+' · цена доступна, стакан не пригоден · спред '+pct(p.spreadBps),'neutral'));
+ const at=data.autoTrader;
+ if(at){const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';
+  root.append(el('p','AUTO TRADER PRO · 72H · '+label(at.state),'evo-heading'));
+  root.append(el('small','Только виртуально. '+local(at.startAt)+' → '+local(at.endAt)+' · циклы '+fmt(at.cycles)+' · пропущено '+fmt(at.missingCycles)+' · кандидаты '+fmt(at.opportunities)));
+  root.append(table(['Счёт','Баланс','Нетто','Закрыто','Позиция / статус'],at.accounts.map(a=>['X'+a.leverage,eur(a.balance),eur(a.net),fmt(a.trades),a.halt??a.blocked??(a.position?a.position.symbol+' '+a.position.direction:a.pending?'Ожидает '+a.pending.symbol:'Нет позиции')])));
+  const d=details('AUTO TRADER · история и риск');
+  d.append(el('small','Маржа 5 €, максимум 20 входов на счёт за 24 часа, расчётный риск 0,50 €, лимиты потерь 2 / 5 €. Гэп может превысить стоп. X50 не проходит лимит затрат. Модель минутных свечей, не исполнение биржи; funding и точные правила ликвидации не проверены.'));
+  for(const a of at.accounts){const x=details('X'+a.leverage+' · просадка '+eur(a.maxDrawdown)+' · неразрешённые '+fmt(a.unresolved));x.append(table(['Вход','Символ','Сторона','Результат','Причина'],a.history.map(h=>[local(h.entryAt),h.symbol,h.direction,eur(h.netEur),h.reason])));d.append(x);}
+  root.append(d);
+ }
  const u=data.unified;
  if(u){root.append(el('p','UNIFIED ENTRY · '+label(u.phase)+' · '+fmt(u.pending)+' ожидают результата','evo-heading'));
  const d=details('Независимые входы без обязательного Fibonacci');
