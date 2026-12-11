@@ -16,7 +16,7 @@
 <script type="module" src="./desktop-evolution-init.mjs"></script>
 <script type="module">
 import {openMemory,saveMemory,readMemory,memoryRecord} from './desktop-memory.mjs';
-import {tickerDisplay} from './desktop-ticker.mjs';
+import {tickerDisplay,parseTickerMessage} from './desktop-ticker.mjs';
 import {jointBookContext} from './desktop-book-study.mjs';
 import {synchronizedPressure,pressureDelta} from './desktop-pressure-sync.mjs';
 import {LIVE_WS,LIVE_INTERVALS,parseLiveMessage,freshLive,displayRows,preferLive} from './desktop-live.mjs';
@@ -56,18 +56,18 @@ let ticker24=null,tickerSymbol='',tickerAttempt=0,tickerCtl=null;
 function paintTicker(){
  const d=tickerDisplay(ticker24,selected,Date.now()),node=$('change24h');
  node.textContent=d.text;node.className='change24h '+d.tone;
- node.title=d.at===null?'Нет свежих данных WEEX за 24 часа':'WEEX · изменение за 24 часа · снимок '+clock(d.at)+' (Берлин)';
+ node.title=d.at===null?'Нет свежих данных WEEX за 24 часа':(ticker24?.source==='WEEX_24H_CLOSED_5M'?'WEEX · изменение за 24 часа между закрытиями 5М':'WEEX · изменение за 24 часа · тикер')+' · '+clock(d.at)+' (Берлин)';
 }
 async function pollTicker(){
  const s=selected,now=Date.now();
  if(tickerSymbol!==s){tickerCtl?.abort();tickerCtl=null;tickerSymbol=s;ticker24=null;tickerAttempt=0;}
  paintTicker();
- if(document.hidden||(document.documentElement.classList.contains('mobile-brain')&&document.body.dataset.mbView!=='chart')||tickerCtl||now-tickerAttempt<60000)return;
+ if(document.hidden||(document.documentElement.classList.contains('mobile-brain')&&document.body.dataset.mbView!=='chart')||tickerCtl||now-tickerAttempt<60000||(ticker24?.source==='WEEX_24H_TICKER'&&ticker24.symbol===s&&now-ticker24.at<60000))return;
  const ctl=new AbortController();tickerCtl=ctl;tickerAttempt=now;
- try{const r=await fetch('/api/desktop-chart?ticker=1&symbol='+encodeURIComponent(s)+'&interval=1m',{cache:'no-store',signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(8000)])});if(!r.ok)throw Error('TICKER');
+ try{const r=await fetch('/api/desktop-chart?ticker=1&symbol='+encodeURIComponent(s)+'&interval=1m',{cache:'no-store',signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(10500)])});if(!r.ok)throw Error('TICKER');
  const d=await r.json();if(tickerCtl!==ctl||selected!==s)return;
- ticker24=d.symbol===s&&d.exchange==='WEEX'&&d.available===true&&d.notTrade===true?d.ticker:null;
- }catch{if(tickerCtl===ctl&&selected===s)ticker24=null;}
+ if(!(ticker24?.source==='WEEX_24H_TICKER'&&ticker24.symbol===s&&Date.now()-ticker24.at<60000))ticker24=d.symbol===s&&d.exchange==='WEEX'&&d.available===true&&d.notTrade===true?d.ticker:null;
+ }catch{if(tickerCtl===ctl&&selected===s&&tickerDisplay(ticker24,s,Date.now()).at===null)ticker24=null;}
  finally{if(tickerCtl===ctl){tickerCtl=null;paintTicker();}}
 }
 function clear(){$('syncClosed').textContent='Закрытая свеча: —';$('syncLive').textContent='LIVE: —';$('syncDelta').textContent='Новый объём: —';decisionEarly=decisionForecast=decisionPressure=null;chartRows=null;structure=null;rawStructure=null;$('structureStatus').textContent='Загрузка структуры…';cursor=null;earlyExpires=oiAt=0;$('ohlc').textContent=chartHint;chartAt=forecastAt=pressureAt=0;$('chart').hidden=true;$('chartEmpty').hidden=false;$('price').textContent='—';$('early').textContent='Раннее наблюдение: —';$('forecast').hidden=true;$('pressure').hidden=true;for(const id of ['chartStatus','forecastStatus','pressureStatus'])$(id).textContent='Загрузка '+selected+'…'}
@@ -158,8 +158,8 @@ function openLive(){
  wsRetryAt=Date.now()+15000;
  try{
   const ws=new WebSocket(LIVE_WS);liveSocket=ws;wsOpenedAt=Date.now();wsDataAt=0;
-  ws.onopen=()=>{if(liveSocket===ws&&epoch===liveEpoch)ws.send(JSON.stringify({method:'SUBSCRIBE',params:[s+'@kline_'+tf+'_LAST_PRICE'],id:4}))};
-  ws.onmessage=e=>{if(liveSocket!==ws||epoch!==liveEpoch||typeof e.data!=='string'||e.data.length>100000)return;try{const m=JSON.parse(e.data);if(m.event==='ping'||m.type==='ping'){ws.send(JSON.stringify({method:'PONG',id:1}));return}const v=parseLiveMessage(m,s,tf,Date.now());if(v){wsDataAt=Date.now();liveValue=preferLive(liveValue,v);paintLive()}}catch{}};
+  ws.onopen=()=>{if(liveSocket===ws&&epoch===liveEpoch)ws.send(JSON.stringify({method:'SUBSCRIBE',params:[s+'@kline_'+tf+'_LAST_PRICE',s+'@ticker'],id:4}))};
+  ws.onmessage=e=>{if(liveSocket!==ws||epoch!==liveEpoch||typeof e.data!=='string'||e.data.length>100000)return;try{const m=JSON.parse(e.data);if(m.event==='ping'||m.type==='ping'){ws.send(JSON.stringify({method:'PONG',id:1}));return}const tick=parseTickerMessage(m,s,Date.now());if(tick){if(tickerSymbol!==s){tickerCtl?.abort();tickerCtl=null;tickerSymbol=s;tickerAttempt=0;}if(ticker24?.source!=='WEEX_24H_TICKER'||ticker24.symbol!==s||tick.at>=ticker24.at){ticker24=tick;paintTicker();}return;}const v=parseLiveMessage(m,s,tf,Date.now());if(v){wsDataAt=Date.now();liveValue=preferLive(liveValue,v);paintLive()}}catch{}};
   ws.onclose=()=>{if(liveSocket===ws){liveSocket=null;wsRetryAt=Date.now()+15000}};
   ws.onerror=()=>{if(liveSocket===ws){stopSocket();wsRetryAt=Date.now()+15000}};
  }catch{liveSocket=null}
