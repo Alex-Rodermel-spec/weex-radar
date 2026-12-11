@@ -7,6 +7,9 @@ const book={lastUpdateId:17,bids:[[99.99,10],[99.89,1]],asks:[[100.01,1],[100.11
 const k={raw:candles,receivedAt:now,requestMs:100},b={raw:book,receivedAt:now,requestMs:100};
 test('explicit expiry and synchronized same-minute pressure and book',()=>{
  assert.equal(memoryEnabled(env,now),true);
+ assert.equal(memoryEnabled({...env,WEEX_MEMORY_UNTIL:'CONTINUOUS'},now+365*86400000),true);
+ assert.equal(memoryEnabled({...env,WEEX_MEMORY_UNTIL:'CONTINUOUS',WEEX_MEMORY_ENABLED:'false'},now),false);
+ assert.equal(memoryEnabled({...env,WEEX_MEMORY_UNTIL:'invalid'},now),false);
  assert.equal(memoryEnabled(env,now+M),false);
  assert.equal(memoryEnabled({...env,WEEX_MEMORY_UNTIL:new Date(now+8*86400000).toISOString()},now),false);
  assert.equal(normalizeMemoryPair('ALGOUSDT',k,b,now).closedPressure.at,t);
