@@ -18,6 +18,15 @@ export function renderEvolution(root,data){
  if(!data||!['FRESH','STALE'].includes(data.state))return;
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
+ for(const p of data.partialMarkets??[])root.append(el('small',p.symbol+' · цена доступна, стакан не пригоден · спред '+pct(p.spreadBps),'neutral'));
+ const u=data.unified;
+ if(u){root.append(el('p','UNIFIED ENTRY · '+label(u.phase)+' · '+fmt(u.pending)+' ожидают результата','evo-heading'));
+ const d=details('Независимые входы без обязательного Fibonacci');
+ d.append(el('small','Сравнение с D0 и строгим FIB_MASTER. Автовыбор и откат только в эксперименте; рабочие NTFY не изменены.'));
+ d.append(table(['Группа','Кандидат','Тестовый выбор','Решение'],u.cohorts.map(c=>[groupName(c.key),c.frozen??'—',c.selected??'—',label(c.decision)])));
+ for(const c of u.cohorts){const g=details(groupName(c.key));g.append(table(['Вариант','Входы','Нетто','Стресс','Прирост/ситуацию'],c.arms.map(a=>[a.arm,fmt(a.trades),pct(a.meanNetBps),pct(a.meanStressBps),pct(a.advantagePerAnchorBps)])));d.append(g);}
+ for(const p of u.preview??[])d.append(el('small','ТЕСТ · '+p.symbol+' '+p.direction+' · '+p.arm+' · не торговый вход'));
+ root.append(d);}
  const news=data.news;
  root.append(el('p','NEWS · '+(news?label(news.state):'Нет сохранённого сбора'),'evo-heading'));
  if(news){root.append(el('small','Обнаружено: '+fmt(news.discovered)+' · проверено: '+fmt(news.verified)+' · источники: '+fmt(news.availableSources)+' / '+fmt(news.sourceCount)+' · '+local(news.checkedAt),news.fresh?'muted':'neutral'));root.append(el('small','Непроверенные RSS-события: контекст, не направление сделки.'));}
