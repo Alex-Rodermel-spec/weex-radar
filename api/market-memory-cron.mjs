@@ -14,6 +14,10 @@ export default async function handler(req,res){
   const result=await collectMarketMemory();
   console.info('WEEX_MEMORY_CRON '+JSON.stringify(result));
   for(const [group,summary] of Object.entries(result.selfEvolution?.groups??{}))console.info('WEEX_SELF_EVOLUTION_GROUP '+JSON.stringify({group,slot:result.slot,state:result.state,...summary}));
+  const pro=result.selfEvolutionPro;
+  if(pro){console.info('WEEX_SELF_EVOLUTION_PRO '+JSON.stringify({state:pro.state,slot:result.slot,epoch:pro.epoch,phase:pro.phase,pending:pro.pending,conflicts:pro.conflicts,late:pro.late,skippedSession:pro.skippedSession,cohorts:Object.fromEntries(Object.entries(pro.cohorts??{}).map(([k,v])=>[k,{selected:v.selected,frozen:v.frozen,expected:v.metrics.D0.expected,measured:v.metrics.D0.measured,newsKnown:v.metrics.D0.newsKnown,newsUnknown:v.metrics.D0.newsUnknown}])),notTrade:true,ordersSent:0}));
+   for(const [key,v] of Object.entries(pro.cohorts??{}))if(v.metrics.D0.expected>0)console.info('WEEX_PRO_COHORT '+JSON.stringify({key,slot:result.slot,phase:pro.phase,selected:v.selected,frozen:v.frozen,arms:Object.fromEntries(Object.entries(v.metrics).map(([k,m])=>[k,[m.trades,m.net,m.stress,m.advantage,m.meanMae,m.maxMae]]))}));
+  }
   return res.status(['STORAGE_UNAVAILABLE','NO_VALID_SAMPLES'].includes(result.state)?503:200).json(result);
  }catch{console.warn('WEEX_MEMORY_CRON_UNAVAILABLE');return res.status(503).json({state:'UNAVAILABLE',ordersSent:0,changesLiveSignals:false})}
 }
