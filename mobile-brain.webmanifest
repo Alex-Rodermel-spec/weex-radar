@@ -1,0 +1,19 @@
+{
+  "id": "/mobile-brain",
+  "name": "WEEX · MEGA PRO BRAIN",
+  "short_name": "MEGA BRAIN",
+  "lang": "ru",
+  "start_url": "/desktop.html?mobile=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b111a",
+  "theme_color": "#0b111a",
+  "icons": [
+    {
+      "src": "/mobile-brain-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

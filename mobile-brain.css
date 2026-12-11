@@ -1,0 +1,45 @@
+/* Opt-in full terminal mobile layout; no CSS applies to normal desktop. */
+html.mobile-brain{background:#0b111a;color-scheme:dark;font:15px system-ui,sans-serif}
+html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px + env(safe-area-inset-bottom));overflow-x:hidden}
+.mobile-brain header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;margin:0 0 12px;padding:4px 0}
+.mobile-brain .mb-brand h1{font-size:19px;letter-spacing:.03em;color:#e5edf7}
+.mobile-brain .mb-brand small{color:#66dcb0;letter-spacing:.08em;font-size:11px}
+.mobile-brain .mb-header-tools{display:flex;align-items:center;gap:6px;flex-direction:column}
+.mobile-brain .mb-status{font-size:11px;font-weight:800;white-space:nowrap}
+.mobile-brain .mb-install{font-size:12px;padding:6px 9px;min-height:32px}
+.mobile-brain .mb-old-head,.mobile-brain .mb-old-controls{display:none}
+.mobile-brain body[data-mb-view="chart"] .mb-old-controls{display:flex;grid-column:1/-1}
+.mobile-brain .mb-old-controls>a,.mobile-brain .mb-old-controls>label{display:none}
+.mobile-brain .mb-help{grid-column:1/-1;margin:0;font-size:13px;color:#eec980}
+.mobile-brain .layout,.mobile-brain .layout>main,.mobile-brain .layout>.right{display:contents}
+.mobile-brain .mb-hidden{display:none!important}
+.mobile-brain .panel{border-radius:16px;margin:0 0 12px;padding:14px;background:#142230;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.mobile-brain .panel h2{color:#adbed1;font-size:13px;letter-spacing:.05em}
+.mobile-brain .mb-card{background:linear-gradient(145deg,#172b3b,#121e2c);border-color:#3a596e}
+.mobile-brain .mb-balance{font-size:40px;font-weight:800;letter-spacing:-.035em;margin:8px 0;color:#e5edf7;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-card small{display:block;margin:7px 0}
+.mobile-brain .mb-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid #29394c;padding:9px 0;font-size:14px}
+.mobile-brain .mb-line span{color:#a7bacd}.mobile-brain .mb-line b{text-align:right;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:13px 0}
+.mobile-brain .mb-tile{background:#0e1b28;border:1px solid #29394c;border-radius:12px;padding:10px}
+.mobile-brain .mb-tile b{display:block;font-size:22px;margin-top:3px}
+.mobile-brain .mb-action{width:100%;text-align:left;margin:5px 0;padding:13px;border-radius:11px;color:#dcebf6}
+.mobile-brain .mb-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,680px);z-index:90;background:#0e1a26;border-top:1px solid #355069;padding:7px 3px calc(7px + env(safe-area-inset-bottom))}
+.mobile-brain .mb-nav button{background:transparent;border:0;border-radius:9px;display:grid;justify-items:center;gap:3px;min-width:0;padding:6px 0;color:#9aaec3;font-size:11px}
+.mobile-brain .mb-nav button[aria-current="page"]{color:#66dcb0;background:#1a303c;font-weight:750}
+.mobile-brain .mb-nav-icon{font-size:23px;line-height:1}
+.mobile-brain #markets{display:grid;grid-template-columns:1fr;max-height:none;overflow:visible}
+.mobile-brain #markets button{min-height:44px;font-size:15px}
+.mobile-brain .market-label{font-size:12px}
+.mobile-brain .top-panel .links{max-height:none;grid-template-columns:1fr}
+.mobile-brain .chart{height:clamp(240px,45vh,420px)}
+.mobile-brain #overlays{gap:7px;justify-content:flex-start;font-size:12px}
+.mobile-brain #overlays label{min-height:30px}
+.mobile-brain .tf button{min-height:36px}
+.mobile-brain .mb-account{padding:10px;background:#0e1b28;border:1px solid #344961;border-radius:10px;margin:8px 0}
+.mobile-brain .mb-account summary{cursor:pointer;font-weight:750;padding:5px 0}
+.mobile-brain .mb-position{background:#0e1b28;border:1px solid #344961;border-radius:10px;padding:10px;margin:8px 0}
+.mobile-brain .mb-position small{margin:4px 0}
+.mobile-brain .evo-scroll{overflow:auto;max-width:100%}
+.mobile-brain .evo-table{font-size:12px}
+.mobile-brain details summary{min-height:28px;cursor:pointer}
