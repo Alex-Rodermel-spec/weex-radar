@@ -45,6 +45,19 @@ export function renderEvolution(root,data){
  const review=data.tradeReview;
  if(review){const d=details('AUTO TRADER · анализ ошибок · '+fmt(review.closed)+' сделок');d.append(el('small',review.closed?'Группы по плечу / направлению / маршруту / причине выхода. Один сигнал на нескольких счетах не независимые результаты.':'Нет завершённых сделок для обучения.'));
  d.append(table(['Группа','Сделки','Плюсовые','Нетто €','Расходы €'],review.groups.map(x=>[x.key,fmt(x.n),fmt(x.wins),x.net.toFixed(2),x.modeledCost.toFixed(2)])));root.append(d);}
+ const cr=data.costReference;
+ if(cr){const d=details('WEEX · комиссии и funding · '+fmt(cr.contracts.filter(x=>x.contractFresh).length)+' / '+fmt(cr.contracts.length));
+ d.append(el('small','Публичные параметры контракта, не индивидуальные комиссии. API taker отдельно от ручного. Funding — прогноз, не списание. Правила текущего теста не изменены.'));
+ d.append(table(['Рынок','API maker','API taker','Ручной taker','Макс. X','Мин. объём','Funding прогноз','Расчёт'],cr.contracts.map(x=>[x.symbol,pct(x.apiMakerBps),pct(x.apiTakerBps),pct(x.manualTakerBps),fmt(x.maxLeverage),fmt(x.minOrderSize),pct(x.fundingForecastBps),local(x.nextFundingAt)])));root.append(d);}
+ const ir=data.independentReview;
+ if(ir){const d=details('AUTO REVIEW · '+fmt(ir.uniqueSignals)+' независимых входов / '+fmt(ir.closedAccounts)+' закрытий');
+ d.append(el('small','Одинаковый вход на пяти счетах — одна ситуация рынка. Альтернативный выход по закрытию 5/10/15м без стопа и тейка: исследование, не фактическая сделка.'));
+ d.append(table(['Минуты','Измерено','Нет данных','Движение','MAE','MFE'],ir.horizons.map(x=>[fmt(x.minutes),fmt(x.n),fmt(x.missing),pct(x.meanGrossBps),pct(x.meanMaeBps),pct(x.meanMfeBps)])));
+ d.append(table(['Плечо/выход','Закрыто','Грязный PnL €','Нетто €','Расходы модели €','Плюс до затрат, минус после'],ir.exits.map(x=>[x.key,fmt(x.n),x.gross.toFixed(3),x.net.toFixed(3),x.costKnown===x.n?x.cost.toFixed(3):'—',fmt(x.costDrag)])));
+ for(const f of ir.fundingHistory){d.append(el('small',f.symbol+' · '+local(f.entryAt)+' · funding '+f.status+' · записей '+fmt(f.records.length)));d.append(table(['Счёт','Расчёт funding €','Неясная граница'],f.accounts.map(x=>['X'+x.leverage,x.estimatedFundingEur===null?'—':x.estimatedFundingEur.toFixed(5),x.boundaryAmbiguous?'Да':'Нет'])));}
+ root.append(d);
+ const n=details('NEWS REACTION · ожидают '+fmt(ir.newsPending));n.append(el('small','Движение после обнаружения, не причина движения. 1/5/10/15/30м; ограниченная выборка. Пропущено при лимите: '+fmt(ir.newsSkipped)));
+ n.append(table(['Источник/минуты','Измерено','Нет данных','Среднее движение','Амплитуда'],ir.newsResults.map(x=>[x.key,fmt(x.measured),fmt(x.missing),pct(x.meanMoveBps),pct(x.meanAbsBps)])));root.append(n);}
  const rec=data.autoRecovery;
  if(rec){const d=details('AUTO TRADER · восстановление архива · '+rec.state);d.append(el('small','Только архив на '+local(rec.slot)+'; не возобновление эксперимента и не текущий баланс.'));
  if(rec.archive)d.append(table(['Счёт','Последний баланс €','Закрытые'],rec.archive.accounts.map(a=>['X'+a.leverage,a.balance.toFixed(2),fmt(a.trades)])));root.append(d);}
