@@ -13,6 +13,7 @@ export default async function handler(req,res){
  try{
   const result=await collectMarketMemory();
   console.info('WEEX_MEMORY_CRON '+JSON.stringify(result));
+  for(const [group,summary] of Object.entries(result.selfEvolution?.groups??{}))console.info('WEEX_SELF_EVOLUTION_GROUP '+JSON.stringify({group,slot:result.slot,state:result.state,...summary}));
   return res.status(['STORAGE_UNAVAILABLE','NO_VALID_SAMPLES'].includes(result.state)?503:200).json(result);
  }catch{console.warn('WEEX_MEMORY_CRON_UNAVAILABLE');return res.status(503).json({state:'UNAVAILABLE',ordersSent:0,changesLiveSignals:false})}
 }
