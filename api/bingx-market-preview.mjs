@@ -268,7 +268,7 @@ async function brain(s,symbol,at,fetchPublic=get,{desktop=false}={}){
  radar:{direction:a.direction,level:a.level,stage:a.filterDiagnostic?.stage,reason:a.reason,indicators:a.indicators,expiresAt:a.expiresAt,...(a.direction&&mid!==null?{entrySnapshot:{direction:a.direction,candleCloseTime:a.candleCloseTime,entry:a.livePrice,stop:a.stop,target:a.take,bid:book.bid,ask:book.ask,quoteAt:book.exchangeTime}}:{})},
  forecast:{available:f.available,reason:f.reason??null,direction:f.combinedDirection??null,alignment:f.alignment??null,timeframes:f.timeframes?.map(x=>({minutes:x.intervalMinutes,direction:x.direction,closedAt:x.closedAt}))??[],v5:f.forecastV5??null},
  early:{state:e.state,reason:e.reason??null,direction:e.direction??null,method:e.method??null,flowConfirmation:null},
- ...(desktop?{displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY',minuteReference:{symbol,bars:one.slice(-18).map(b=>({at:b.closeTime,close:b.close}))}}:{}),
+ ...(desktop?{paperClosedMinutes:{exchange:'BingX',symbol,through:one.at(-1).closeTime,bars:tailAt(data['1m'].bars,1,at).slice(-45).map(({t,o,h,l,c,v})=>({t,o,h,l,c,v}))},displayFrames:bingxDisplayFrames(data,one.at(-1).closeTime),displayFrameSource:'BINGX_CLOSED_PRICE_ONLY',minuteReference:{symbol,bars:one.slice(-18).map(b=>({at:b.closeTime,close:b.close}))}}:{}),
  timer:bingxTimer(data,at,now),flow:{closedTakerVolume:'UNAVAILABLE',usedForEntry:false},notTrade:true,readyForPromotion:false,ordersSent:0};
 }
 

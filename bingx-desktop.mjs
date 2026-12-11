@@ -1,4 +1,6 @@
 import {displayRows,LIVE_INTERVALS,freshLive} from './desktop-live.mjs';
+import {createBingxPaper} from './bingx-paper-scenario.mjs';
+let paperStorage=null;try{paperStorage=globalThis.localStorage;}catch{}const paper=createBingxPaper(paperStorage);
 import {entryCardState,entryPreview} from './bingx-entry-card.mjs';
 import {priceMoves,signedPct,boardState,renderEntryCard,freshQuote,boardContext,boardEmpty,boardPlacement,readTerminal,recordTerminal,TERMINAL_KEY} from './bingx-entry-board.mjs';
 import {createMicroStream,createLocalMicroMemory,synchronizedMicro} from './bingx-desktop-micro.mjs';
@@ -166,11 +168,21 @@ function renderDecision(){
  $('decisionTitle').className='decision-head '+(active?(d.direction==='LONG'?'green':'red'):'neutral');
  msg('decisionSource','BingX #301 · '+selected+' · журнал '+clock(d?.expectedClose??currentSlot)+' · расчёт 5m '+clock(fresh?b.evidence?.five?.closeTime:null)+' · график '+clock(chartAt||null)+(d?.id?' · ID '+d.id:'')+(d?.ntfyId?' · ntfy '+d.ntfyId:d?.journalVerified?' · без нового пуша':''));
  msg('decisionReason',(d?.reason??'Нет свежей записи')+(agree&&b.radar?.reason?' · '+b.radar.reason:'')+(agree?' · совпали 5m и цена':fresh?' · расчёт и журнал относятся к разным контекстам / нет сверки':' · расчёт не получен или устарел'));
- const p=fresh&&b.timer?.expiresAt>now?b.timer:null;const panel=$('dynamicPlanPanel');panel.replaceChildren(el('p',p?('SMART ENTRY · НАБЛЮДЕНИЕ · БЕЗ ВХОДА · '+p.state+' · '+(p.direction??'—')):'SMART ENTRY · '+(fresh?(b.timer?.reason??'нет свежего плана'):brainReason),'brain-status'));
+ const p=fresh&&b.timer?.expiresAt>now?b.timer:null, model=paper.view(selected,now),s=model?.scenario,panel=$('dynamicPlanPanel');
+ const modelLabel={WAIT_TRIGGER:'ожидание пробоя',WAIT_ENTRY:'проверка модельного входа',ACTIVE:'модельная позиция · сопровождение',EXIT:'модельный выход',COMPLETE:'модельный сценарий завершён',CANCELLED:'модельный сценарий отменён'};
+ panel.replaceChildren(el('p',s?'SMART ENTRY · '+s.direction+' · '+(modelLabel[s.state]??'модель')+' · не вход':p?('SMART ENTRY · НАБЛЮДЕНИЕ · БЕЗ ВХОДА · '+p.state+' · '+(p.direction??'—')):'SMART ENTRY · '+(fresh?(b.timer?.reason??'нет свежего плана'):brainReason),'brain-status'));
 
  const grid=el('div','','brain-tf');for(const n of [240,60,30,15,5,3,1])appendFrame(grid,n,b?.displayFrames?.[n],now,fresh);appendRightLive(grid);panel.append(grid);paintRightLive();
- const levels=el('div','','brain-levels');for(const [k,v] of [['ENTRY · условный',p?.entry],['ENTRY · модельный',null],['TP1 · отметка',p?.take1],['TP2 · цель',p?.take2],['SL',p?.stop],['EXIT · модельный',null]])levels.append(el('span',k),el('b',fmt(v)));panel.append(levels,el('small','7 TF: закрытые свечи, направление по цене, без FLOW. Уровни условные; без подтверждения журнала нет входа или пуша. FOLLOWER/NEWS не доказаны.','brain-note'));
- const sc=$('scenarioStatus');sc.replaceChildren(el('p',p?'НАБЛЮДЕНИЕ · БЕЗ ВХОДА · '+p.state+' · '+p.reason:'Нет свежего сценария'),el('small','7 TF: контекст по закрытой цене. План наблюдения, не прогноз времени входа; сохранённое сопровождение MEMORY пока не подключено.'));
+ if(s)panel.append(el('small','Зафиксированный модельный план BingX · '+clock(s.createdAt)+(s.entryAt?' · вход '+clock(s.entryAt):''),'brain-note'));
+ const levels=el('div','','brain-levels');for(const [k,v,cls] of [['ENTRY · условный',s?.entry??p?.entry,''],['ENTRY · модельный',s?.paperEntry,''],['TP1 · отметка'+(s?.tp1Reached?' ✓':''),s?.take1??p?.take1,'green'],['TP2 · цель',s?.take2??p?.take2,'green'],['SL',s?.stop??p?.stop,'red'],['EXIT · модельный',s?.exit,'']])levels.append(el('span',k,cls),el('b',fmt(v),cls));panel.append(levels);
+ if(s){
+  const next=s.state==='WAIT_ENTRY'?s.first:model.nextCheckAt;
+  if(['WAIT_TRIGGER','WAIT_ENTRY','ACTIVE'].includes(s.state))panel.append(el('p','TIMER · '+clock(next)+' · проверка 1М','brain-timer'));
+  if(Number.isFinite(s.netBps??s.markNetBps)){const net=(s.netBps??s.markNetBps)/100;panel.append(el('p',(s.state==='ACTIVE'?'Модельный результат':'Модельный итог')+': '+(net>=0?'+':'')+fmt(net)+'%',net>=0?'green':'red'));}
+  if(s.reason)panel.append(el('small',({TARGET:'Достигнута TP2',STOP:'Достигнут стоп',STOP_GAP:'Стоп с разрывом цены',TIME:'Модельный выход по времени',OBSERVATION_GAP:'Пропущена минутная проверка',MISSING_EXIT_PATH:'Не хватает свечей для расчёта выхода',MISSING_ENTRY_BAR:'Не хватает свечей для модельного входа',PLAN_INVALID_BEFORE_FILL:'План отменён до входа',TRIGGER_EXPIRED:'Время проверки истекло'})[s.reason]??'Обновление на закрытых свечах BingX','brain-note'));
+ }
+ panel.append(el('small','Модель: издержки 0,26%, только в этом браузере. Не сделка, не подтверждение и не пуш. FLOW, NEWS и FOLLOWER не участвуют.','brain-note'));
+ const sc=$('scenarioStatus');sc.replaceChildren(el('p',p?'НАБЛЮДЕНИЕ · БЕЗ ВХОДА · '+p.state+' · '+p.reason:'Нет свежего сценария'),el('small','7 TF: контекст по закрытой цене. План наблюдения, не прогноз времени входа. Модельное сопровождение сохраняется на этом устройстве.'));
  msg('decisionEntry',fmt(c?.entry));msg('decisionTake',fmt(c?.target));msg('decisionStop',fmt(c?.stop));msg('decisionRR',c?.costs?.targetNetPct!=null&&c.costs.stopLossPct>0?fmt(c.costs.targetNetPct/c.costs.stopLossPct)+' (после затрат)':'—');
  msg('decisionQuote',fresh&&b.quoteFresh?fmt((b.book.bid+b.book.ask)/2):'—');msg('decisionTimer',timerText(now));
  const ctx=$('decisionContext');ctx.replaceChildren();for(const [k,v] of [['RADAR',fresh?(b.radar.stage??b.confirmation.gate):'—'],['EARLY',fresh?b.early.state:'—'],['FORECAST',fresh?b.forecast.direction:'—'],['PRESSURE',microKey===selected&&micro.snapshot(now).flow?'WS · полученные сделки':'НЕТ СВЕЖЕГО ПОТОКА'],['STRUCTURE',structure?.market?.bias??'—']]){const a=el('div','');a.append(el('small',k),el('b',v??'—'));ctx.append(a)}
@@ -208,7 +220,7 @@ function renderTradfi(d){
 }
 function renderBrain(b){
  if(b.exchange!=='BingX'||b.symbol!==selected||b.notTrade!==true||!b.evidence?.sameExchangeTimeframeCloseMatched||!b.evidence?.closedOnly)throw Error('WRONG_SOURCE');
- lastBrain=b;brainReason='Расчёт получен';msg('early','EARLY · '+(b.early?.state??'—')+' · '+(b.early?.reason??'')+' · не вход');
+ paper.update(b,selected);lastBrain=b;brainReason='Расчёт получен';msg('early','EARLY · '+(b.early?.state??'—')+' · '+(b.early?.reason??'')+' · не вход');
  const f=b.forecast;$('forecast').hidden=!f?.available;msg('forecastStatus',f?.available?'BingX · '+clock(b.observedAt)+' · '+f.alignment:'Нет данных · '+(f?.reason??''));
  if(f?.available){msg('side',f.direction??'—');msg('score','—');msg('entry','—');$('frames').replaceChildren();for(const q of f.timeframes??[]){const tile=el('div','','tile');tile.append(el('small',q.minutes+'М · '+clock(q.closedAt)),el('b',q.direction,q.direction==='LONG_BIAS'?'green':q.direction==='SHORT_BIAS'?'red':'neutral'));$('frames').append(tile)}}
  paintTradeSample();if(!$('bookEnabled').checked)msg('bookStatus',b.quoteFresh?'Разовый снимок BingX: BID '+fmt(b.book.bid)+' · ASK '+fmt(b.book.ask)+' · '+fmt(b.book.spreadBps)+' bps':'Нет свежего снимка стакана');
