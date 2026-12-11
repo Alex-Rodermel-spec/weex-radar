@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BingX #301 · 17 рынков</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#19222d;--text:#e9eef4;--muted:#a9b8c7;--line:#354351;--green:#62d5a5;--red:#ff9292;--amber:#e8b96d}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:20px}h1{font-size:clamp(23px,4vw,32px);margin:0}h2{font-size:19px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:16px 0}.notice{border-left:3px solid var(--amber);padding-left:12px}.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}button{font:inherit;border:1px solid #53697c;background:#202e3d;color:var(--text);border-radius:6px;padding:8px;cursor:pointer}button:disabled{opacity:.5;cursor:default}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}.long{color:var(--green)}.short,.error{color:var(--red)}.warn{color:var(--amber)}a{color:#8fcbff}nav{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}#coverage{font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head>
+<body><main><div class="flex"><div><h1>BINGX #301 · RADAR 5m</h1><div class="muted">17 основных рынков · экспериментальный пилот · только ручные ордера</div></div><button id="refresh">Обновить</button></div>
+<nav><strong>Текущий статус</strong><a href="/bingx-history.html">История подтверждений</a><a href="/bingx-retest.html">Тест возврата · журнал</a></nav>
+<p class="notice">Нет сигнала = проверенная свеча, условия входа не выполнены. Нет данных = решение не подтверждено журналом. Ожидание цикла не является торговым сигналом. Пилот до 09.12.2026 20:00 Berlin, WEEX остаётся резервом.</p>
+<section class="panel"><div class="flex"><div><button id="live">Текущий цикл</button> <button id="btc">BTC · 01:00</button> <button id="algo">ALGO · 00:35</button></div><span id="coverage">Читаю…</span></div>
+<p id="state" role="status">Загрузка…</p><p id="timing" class="muted"></p><div class="tablewrap"><table><thead><tr><th>Рынок</th><th>Ожидаемая свеча Berlin</th><th>Последняя проверенная свеча</th><th>Решение</th><th>Причина / код журнала</th><th>Цена</th><th>ID решения</th><th>ntfy</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">Причина — сохранённый результат рабочего фильтра. NOT_DIRECTIONAL означает отсутствие подтверждённого направления; подробный этап (например, пробой или RSI) в старом журнале не сохранён. Последняя проверенная свеча ищется в предыдущих шести циклах. Не подставляем старую цену при ошибке.</p><a id="raw" href="/api/bingx-market-preview?mode=pc-status">Исходная запись JSON</a></section>
+<section class="panel"><h2>TradFi · отдельно, 13 рынков наблюдения</h2><p id="tradState">Читаю журнал…</p><div class="tablewrap"><table><thead><tr><th>Актив</th><th>Контракт</th><th>Закрытие Berlin</th><th>Статус</th></tr></thead><tbody id="tradRows"></tbody></table></div></section>
+<p class="muted">Эта страница только читает сохранённые результаты. Не запускает сканирование, не отправляет ntfy, не создаёт ордера. Исторический тест и эксперименты не отображаются как сигналы.</p>
+</main><script type="module">
+const api='/api/bingx-market-preview',el=id=>document.getElementById(id),F=300000,END=1796842800000;
+const symbols='BTC ETH XRP ALGO SOL BNB DOGE HYPE 1000SHIB ZEC 1000PEPE ADA LINK SUI AVAX TRX XAUT'.split(' ').map(s=>s+'USDT');
+let selected=null,busy=false,generation=0;
+const time=t=>Number.isFinite(t)&&t>0?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(t):'—';
+const txt=(tr,v,cls)=>{const td=document.createElement('td');td.textContent=v??'—';if(cls)td.className=cls;tr.append(td);};
+const reasons={NOT_DIRECTIONAL:'Нет подтверждённого направления',PHONE_LONG_SHORT:'Подтверждён фильтрами RADAR 5m',NOT_REVIEW_APPROVED:'Проверка допуска не пройдена',NO_FRESH_QUOTE:'Нет свежей котировки',ENTRY_RISK:'Риск входа',COST_RISK:'Расходы / R:R',FAILED_RETEST:'Неудачный возврат',WEAK_VOLUME:'Недостаточный объём',WEAK_OR_OPPOSING_ADX_DI:'ADX/DI не подтверждает',VWAP_OPPOSING:'VWAP против направления',EXTENDED_UNCONFIRMED:'Движение уже растянуто',STALE_CANDLE:'Устаревшая свеча',EXPIRED:'Истекло',EXCHANGE_OR_DATA:'Ошибка данных',GATE_NOT_RECORDED:'Причина не сохранена'};
+function render(v){
+ const body=el('rows');body.replaceChildren();const map=new Map(v.rows.map(r=>[r.symbol,r]));
+ for(const s of symbols){const r=map.get(s)??{symbol:s,expectedClose:v.slot,decision:'NO_DATA',reason:'DECISION_MISSING'};const tr=document.createElement('tr');txt(tr,s);txt(tr,time(r.expectedClose));txt(tr,time(r.lastVerifiedClose));
+ const d=r.decision,cls=d==='NO_DATA'?'error':d==='WAIT_CYCLE'||d==='EXPIRED_CONFIRMATION'?'warn':d==='CONFIRMED'?(r.direction==='LONG'?'long':'short'):'muted';
+ txt(tr,d==='NO_DATA'?'НЕТ ДАННЫХ':d==='WAIT_CYCLE'?'ОЖИДАНИЕ ЦИКЛА':d==='CONFIRMED'?r.direction+' · ПОДТВЕРЖДЁН':d==='EXPIRED_CONFIRMATION'?r.direction+' · ИСТЁК (ИСТОРИЯ)':'НЕТ СИГНАЛА',cls);
+ txt(tr,(reasons[r.reason]?reasons[r.reason]+' · ':'')+(r.reason??'—'),d==='NO_DATA'?'error':'');
+ txt(tr,r.journalVerified?String(r.price??'—'):'—');txt(tr,r.id);txt(tr,r.ntfyId?(r.delivery+' · '+r.ntfyId+(r.ownerPhoneConfirmed?' · телефон подтверждён':'')):r.delivery==='NOT_ENABLED'?'—':r.delivery);body.append(tr);}
+ el('coverage').textContent=v.verified+' / 17 записей · '+v.manifestCount+'/6 групп';
+ el('state').textContent=v.archived?'Архив цикла '+time(v.slot):v.pending?'Текущий цикл '+time(v.slot)+' · сбор может ещё идти':'Текущий цикл '+time(v.slot)+' · журнал проверен';
+ el('timing').textContent=v.observedAt>=END?'Пилот остановлен. Новых сигналов не ожидается.':v.archived?'Архивный режим — не текущий вход.':'Следующее закрытие 5m: '+time(v.slot+F)+' · сервер '+time(v.observedAt);
+}
+async function refresh(){if(busy)return;busy=true;const g=generation;el('refresh').disabled=true;const url=api+'?mode=pc-status'+(selected===null?'':'&slot='+selected);el('raw').href=url;
+ try{const x=await fetch(url,{cache:'no-store'}),v=await x.json();if(!x.ok||v.scope!=='BINGX_301_PC_STATUS'||!Array.isArray(v.rows))throw Error(v.error??'HTTP '+x.status);if(g===generation)render(v);}
+ catch(e){if(g===generation){render({rows:[],slot:selected??Math.floor(Date.now()/F)*F,verified:0,manifestCount:0,archived:selected!==null,observedAt:Date.now()});el('state').textContent='НЕТ ДАННЫХ · ошибка чтения журнала: '+String(e.message);}}
+ finally{busy=false;el('refresh').disabled=false;if(g!==generation)refresh();}
+}
+function choose(t){selected=t;generation++;refresh();}
+el('live').onclick=()=>choose(null);el('btc').onclick=()=>choose(1796774400000);el('algo').onclick=()=>choose(1796772900000);el('refresh').onclick=refresh;
+async function trad(){try{const x=await fetch(api+'?mode=tradfi-journal',{cache:'no-store'}),v=await x.json();if(!x.ok)throw Error(v.error??'HTTP '+x.status);const rows=v.latest?.rows??[];el('tradState').textContent=v.latest?v.latest.freshCount+'/13 проверенных на момент цикла '+time(v.latest.slot)+' · только наблюдение':'Нет свежего цикла TradFi';el('tradRows').replaceChildren();for(const r of rows){const tr=document.createElement('tr');txt(tr,r.key);txt(tr,r.symbol);txt(tr,time(r.latestClose));txt(tr,r.status==='OBSERVATION'?'Наблюдение · не сигнал':r.error??r.status);el('tradRows').append(tr);}}catch(e){el('tradRows').replaceChildren();el('tradState').textContent='НЕТ ДАННЫХ · '+String(e.message);}}
+refresh();trad();setInterval(()=>{if(!document.hidden&&selected===null)refresh();},15000);setInterval(()=>{if(!document.hidden)trad();},60000);
+</script></body></html>
