@@ -116,15 +116,15 @@ export function renderEvolution(root,data){
  d.append(el('small','Сильные движения: '+label(j.strongStatus)));root.append(d);}
  if(data.groups){const d=details('SELF EVOLUTION · 4 рынка');d.append(table(['Группа','Фаза','Измерено','Выбор'],data.groups.map(g=>[GROUP[g.group]??g.group,label(g.phase),fmt(g.measured)+' / '+fmt(g.expected),g.selected??'—'])));root.append(d);}
 }
-export function attachEvolutionPanel(root,button){
+export function attachEvolutionPanel(root,button,{onData,onError,intervalMs=120000}={}){
  if(!root||!button)return;
  let busy=false;
  async function refresh(){if(busy)return;busy=true;button.disabled=true;
- try{const r=await fetch('/api/signals?mode=evolution-status',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('status');renderEvolution(root,await r.json());}
- catch{root.replaceChildren(el('p','SELF EVOLUTION · серверные данные недоступны','neutral'));}
+ try{const r=await fetch('/api/signals?mode=evolution-status',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('status');const data=await r.json();onData?.(data);renderEvolution(root,data);}
+ catch{onError?.();root.replaceChildren(el('p','SELF EVOLUTION · серверные данные недоступны','neutral'));}
  finally{busy=false;button.disabled=false;}
  }
  button.addEventListener('click',refresh);refresh();
- setInterval(()=>{if(!document.hidden)refresh();},120000);
+ setInterval(()=>{if(!document.hidden)refresh();},intervalMs);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 }
