@@ -74,3 +74,28 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain body[data-mb-view="home"] .compact-brain .brain-detail{margin-top:5px;padding-top:5px}
 .mobile-brain body[data-mb-view="home"] .compact-brain .brain-detail summary{font-size:12px}
 @media(max-width:350px){.mobile-brain .mb-dashboard .mb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mobile-brain body[data-mb-view="home"] .mb-header-tools{flex-direction:column;gap:4px}}
+
+/* Mobile trades: compact, expandable account ledger and history. */
+.mobile-brain body[data-mb-view="trades"] .panel{border-radius:12px;padding:11px}
+.mobile-brain .mb-trade-meta{font-size:11px;margin:3px 0!important}
+.mobile-brain .mb-trade-finance{border-top:1px solid #29394c;border-bottom:1px solid #29394c;margin:5px 0 12px}
+.mobile-brain .mb-trade-finance summary{font-size:12px;padding:8px 0;color:#b9cddd;min-height:36px}
+.mobile-brain .mb-trade-heading{margin:12px 0 5px!important;font-size:12px}
+.mobile-brain .mb-account-grid{display:grid;grid-template-columns: minmax(32px,.65fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(23px,.55fr);align-items:center;gap:4px;text-align:right;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-account-grid>:first-child{text-align:left}
+.mobile-brain .mb-account-labels{font-size:11px;color:#a7bacd;padding:4px 8px}
+.mobile-brain .mb-compact-account{margin:3px 0;padding:0 8px;border-radius:7px}
+.mobile-brain .mb-compact-account summary{list-style:none;font-size:12px;min-height:42px;padding:7px 0;cursor:pointer}
+.mobile-brain .mb-compact-account summary::-webkit-details-marker,.mobile-brain .mb-history-summary::-webkit-details-marker{display:none}
+.mobile-brain .mb-compact-account summary>:first-child::before{content:'›';margin-right:4px;color:#9aaec3}
+.mobile-brain .mb-compact-account[open] summary>:first-child::before{content:'⌄'}
+.mobile-brain .mb-compact-account .mb-line,.mobile-brain .mb-history-row .mb-line{padding:6px 0;font-size:12px}
+.mobile-brain .mb-history-head{display:flex;align-items:center;justify-content:space-between;margin:13px 0 5px;gap:8px}
+.mobile-brain .mb-history-head h2{margin:0!important}
+.mobile-brain .mb-history-filter{font-size:12px;padding:6px 8px;min-height:36px;max-width:48%}
+.mobile-brain .mb-history-row{background:#0e1b28;border:1px solid #29394c;border-radius:8px;padding:0 8px;margin:4px 0}
+.mobile-brain .mb-history-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;list-style:none;padding:7px 0;min-height:46px;font-size:12px}
+.mobile-brain .mb-history-summary small{display:block;font-size:10px;margin:3px 0 0;line-height:1.2}
+.mobile-brain .mb-history-result{text-align:right;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-history-row[open] .mb-history-summary{border-bottom:1px solid #344961}
+@media(max-width:350px){.mobile-brain .mb-account-grid{gap:3px}.mobile-brain .mb-compact-account summary{font-size:11px}.mobile-brain .mb-history-summary{font-size:11px}}
