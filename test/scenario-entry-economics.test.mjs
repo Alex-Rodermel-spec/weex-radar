@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compareScenarioEconomics,seedScenarioEconomics,stepScenarioEconomics,scenarioEconomicsView} from '../lib/scenario-entry-economics.mjs';
+const M=60000,T=1800000000000;
+const p={d:1,first:T,checkFrom:T-M,level:100,stop:99.5,take1:100.5,target:101,cost:30,atrRatio:.6};
+const bar=(t,o=100.1,h=100.2,l=100.05,c=100.1)=>({t,o,h,l,c});
+const pre=[bar(T-M)],bars=Array.from({length:30},(_,i)=>bar(T+i*M));
+test('same future path: gross/net cost, RR and ATR decisions; retest is next open',()=>{
+ const a=structuredClone(bars);a[1]=bar(T+M,100.1,100.2,99.99,100.05);a[2]=bar(T+2*M,100.02,100.2,100.01,100.1);a[4]=bar(T+4*M,100.1,101.1,100.05,100.8);
+ const r=compareScenarioEconomics(p,pre,a);
+ assert.equal(r.BASE.reason,'TARGET');assert.equal(r.BASE.grossBps-r.BASE.netBps,30);
+ assert.equal(r.ATR_COST.skipped,true);assert.equal(r.RETEST_5.entry,100.02);assert.ok(r.RETEST_5.netBps>r.BASE.netBps);
+ assert.equal(compareScenarioEconomics({...p,cost:null},pre,a).BASE,null);
+ assert.equal(compareScenarioEconomics({...p,cost:70},pre,a).COST_RR.skipped,true);
+ assert.equal(compareScenarioEconomics(p,pre,a.slice(1)),null);
+ const bad=[bar(T-M,100.1,100.6,100.05,100.2)];
+ assert.ok(Object.values(compareScenarioEconomics(p,bad,a)).every(x=>x.skipped));
+ const extended=structuredClone(a);extended[0]=bar(T,100.1,100.6,100.05,100.3);
+ assert.equal(compareScenarioEconomics(p,pre,extended).RETEST_5.skipped,true);
+});
+test('fresh triggers distinguish missing journal inputs from no matching symbol and never backfill',()=>{
+ const now=T-M+1000,slot=T-M,scenario={state:'WAIT_ENTRY',triggerObservedAt:now,first:T,checkFrom:slot,d:1,entry:100,stop:99.5,take1:100.5,take2:101};
+ const row={symbol:'ETHUSDT',group:'CRYPTO',at:now,book:{spreadBps:4},closedBars:[],lifecycle:{available:true,observedAt:now,scenario}};
+ assert.equal(seedScenarioEconomics(row,[],slot,now).receipt,'NO_FRESH_MASTER_INPUT');
+ assert.equal(seedScenarioEconomics(row,[{slot,observedAt:now,rows:[]}],slot,now).receipt,'NO_SYMBOL_IN_MASTER_INPUT');
+ assert.equal(seedScenarioEconomics({...row,lifecycle:{...row.lifecycle,scenario:{...scenario,triggerObservedAt:now-M}}},[],slot,now),null);
+ const s=stepScenarioEconomics(null,[row],[],slot,now);
+ assert.equal(s.pending.length,1);assert.equal(stepScenarioEconomics(s,[row],[],slot,now),s);
+ assert.equal(scenarioEconomicsView(s).ordersSent,0);assert.equal(scenarioEconomicsView(s).automaticPromotion,false);
+});
