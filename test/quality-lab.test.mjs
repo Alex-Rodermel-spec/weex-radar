@@ -48,3 +48,24 @@ test('official links survive media flood; publication diagnostics do not imply v
  const a=mergeNewsMemory(null,{status:'FETCHED',candidates:[event(url,source.id,source.kind,T-M),...Array.from({length:110},(_,i)=>event('https://example.com/'+i,'MEDIA','MEDIA_DISCOVERY',T))]},T);
  assert.equal(a.events.length,100);const v=newsMemorySummary(a,T);assert.equal(v.officialFeedLinks,1);assert.equal(v.publicationDiagnostics.NOT_CHECKED,1);assert.equal(v.verified,0);assert.equal(v.eventVerificationState,'NOT_IMPLEMENTED');
 });
+
+test('extended holds are opt-in and retain frozen bracket',()=>{
+ const bars=Array.from({length:30},(_,i)=>bar(T+i*M,100,100+(i+1)*.02));
+ assert.equal(replayProtection(plan,bars,'BASE').exitAt,T+15*M);
+ assert.equal(replayProtection(plan,bars,'BASE',{hold:20}).exitAt,T+20*M);
+ assert.equal(replayProtection(plan,bars,'BASE',{hold:30}).exitAt,T+30*M);
+ assert.equal(replayProtection(plan,bars,'BASE',{hold:31}),null);
+ const stopped=bars.map((b,i)=>i===17?bar(b.t,100,100,100,97):b);
+ assert.equal(replayProtection(plan,stopped,'BASE',{hold:30}).reason,'STOP');
+});
+test('paired horizons require complete 30m path, preserve original cohort, and never promote',()=>{
+ const slot=T,now=slot+1000,first=T+M;
+ const past=Array.from({length:20},(_,i)=>bar(T+(i-20)*M,100,100,100.1,99.9));
+ const row={symbol:'ETHUSDT',group:'CRYPTO',at:now,live:{time:slot},sessionPreference:'IN_MODEL_SESSION',book:{spreadBps:1},closedBars:past,lifecycle:{scenario:{state:'WAIT_ENTRY',triggerObservedAt:now,checkFrom:slot,first:first+M,d:1,entry:99.9,stop:98,take1:102}}};
+ const s=stepQualityLab(null,[],[row],slot,now);
+ const future=Array.from({length:33},(_,i)=>bar(T+i*M,100,100.1,100.2,100));
+ const run=(prior,bars,end)=>stepQualityLab(prior,[],[{symbol:'ETHUSDT',closedBars:[...past,...bars]}],end,end);
+ const mid=run(s,future.slice(0,17),first+16*M);assert.equal(mid.horizons.pending.length,1);assert.equal(qualityLabView(mid).cohorts[0].arms.length,13);
+ const v=qualityLabView(run(mid,future,first+30*M));assert.equal(v.horizons.pending,0);assert.equal(v.horizons.cohorts[0].arms.length,3);assert.ok(v.horizons.cohorts[0].arms.every(a=>a.entered===1));assert.equal(v.horizons.cohorts[0].arms[1].paired,1);assert.equal(v.automaticPromotion,false);
+ const missing=qualityLabView(run(mid,future.filter(b=>b.t!==first+25*M),first+33*M));assert.ok(missing.horizons.cohorts[0].arms.every(a=>a.missing===1&&a.entered===0));
+});
