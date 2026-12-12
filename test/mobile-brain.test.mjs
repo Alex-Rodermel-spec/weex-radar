@@ -101,3 +101,8 @@ test('actual inline terminal bootstrap auto-selects phone layout and respects ex
   ['?mobile=1','Windows',false,false,true],
  ]) assert.deepEqual(detect(search,ua,touch,hint),{mobile:expected,manifest:expected});
 });
+
+test('mobile renderer is a valid importable ES module, not only source text',async()=>{
+ const mobile=await import('../mobile-brain.mjs');
+ assert.equal(typeof mobile.mountMobileBrain,'function');
+});
