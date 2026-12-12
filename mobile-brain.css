@@ -111,3 +111,14 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain .mb-open-grid>div{min-width:0;font-variant-numeric:tabular-nums}
 .mobile-brain .mb-open-position small{display:block;color:#a7bacd;font-size:10px;margin:2px 0}
 .mobile-brain .mb-open-grid b{font-size:12px;overflow-wrap:anywhere}
+
+/* Closed history: one compact disclosure, incremental rows, no new requests. */
+.mobile-brain .mb-closed-history{margin-top:12px;border-top:1px solid #29394c;padding-top:5px}
+.mobile-brain .mb-closed-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;padding:8px 0;min-height:44px;font-size:12px;color:#b9cddd}
+.mobile-brain .mb-closed-summary::-webkit-details-marker{display:none}
+.mobile-brain .mb-closed-summary small{display:block;font-size:10px;margin:4px 0 0;font-weight:400}
+.mobile-brain .mb-closed-arrow{font-size:20px;line-height:1;transition:transform .15s}
+.mobile-brain .mb-closed-history[open]>.mb-closed-summary .mb-closed-arrow{transform:rotate(180deg)}
+.mobile-brain .mb-closed-history .mb-history-head{margin:5px 0}
+.mobile-brain .mb-history-count{font-size:11px}
+.mobile-brain .mb-history-more{width:100%;min-height:40px;margin:6px 0 2px;font-size:12px}

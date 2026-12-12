@@ -66,3 +66,18 @@ test('open position panel is before history and labels stale data and pending en
  for(const label of ['ОТКРЫТЫЕ ПОЗИЦИИ','Нет открытых позиций','ещё не открыты','данные устарели','Цена на снимке'])assert.ok(js.includes(label));
  assert.ok(js.includes('elapsedText(x.elapsed)'));
 });
+
+test('closed history defaults to collapsed with progressive ten-row batches and retained filters',()=>{
+ const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../mobile-brain.css',import.meta.url),'utf8');
+ assert.ok(js.includes("historyExpanded=false,historyLimit=10"));
+ assert.ok(js.includes("historyExpanded=tradeContent.querySelector('.mb-closed-history')?.open??historyExpanded"));
+ assert.ok(js.includes('closedHistory.open=historyExpanded'));
+ assert.ok(js.includes('filteredHistory.slice(0,historyLimit)'));
+ assert.ok(js.includes('historyLimit+=10;render();'));
+ assert.ok(js.includes('historyFilter=select.value;historyLimit=10;render();'));
+ assert.ok(js.includes('history.length<filteredHistory.length'));
+ assert.ok(js.includes('доступно записей: '));
+ assert.ok(js.indexOf('tradeContent.append(activePanel)')<js.indexOf('tradeContent.append(closedHistory)'));
+ assert.ok(css.includes('.mobile-brain .mb-closed-history[open]'));
+});
