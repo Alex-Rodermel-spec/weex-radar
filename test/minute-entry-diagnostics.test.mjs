@@ -52,3 +52,30 @@ test('valid slow context is reused and failed context has bounded retries',()=>{
  assert.equal(nextLongContextSymbol({BTCUSDT:{checkedAt:T,day:null,week:null}},[row(T)],T+59*M),null);
  assert.equal(nextLongContextSymbol({BTCUSDT:{checkedAt:T,day:null,week:null}},[row(T)],T+60*M),'BTCUSDT');
 });
+
+test('forensics preserves exact directional prices and minute evidence without treating a move as a fill',()=>{
+ let s=null;const first=T+2*M,end=first+15*M;
+ const all=Array.from({length:18},(_,i)=>candle(T+i*M,100,i>=16?99:100));
+ for(let slot=T;slot<=end;slot+=M){
+  const r={symbol:'BTCUSDT',at:slot+1000,live:{time:slot},closedBars:slot===T?[candle(T-M)]:all.filter(b=>b.t<slot),fib:{}};
+  s=stepEntryDiagnostics(s,[r],[],slot,slot+2000,{});
+ }
+ const f=entryDiagnosticsSummary(s,'BTCUSDT').moveAudit.forensics;
+ assert.equal(f.largeMoves,1);const x=f.recent[0];
+ assert.equal(x.direction,'SHORT');assert.equal(x.startPrice,100);assert.equal(x.endPrice,99);
+ assert.equal(x.first,first);assert.equal(x.end,end);assert.equal(x.checked,15);
+ assert.equal(x.match,'NO_MATCH_OBSERVED');assert.equal(x.modelEntryPrice,null);assert.equal(x.modelNetBps,null);
+ assert.equal(x.minutes.length,15);assert.equal(x.reasons.NO_FRESH_FIB_TOUCH,15);
+ assert.equal(entryDiagnosticsSummary(s).moveAudit.withoutMatchingObservation,1);
+ assert.equal(entryDiagnosticsSummary(s).moveAudit.forensics.recent[0].minutes,undefined);
+});
+test('existing incomplete legacy window finishes without invented forensic record',()=>{
+ let s=stepEntryDiagnostics(null,[row(T)],[],T,T+2000,{});
+ const a=s.symbols.BTCUSDT.moveAudit.active;delete a.evidence;delete s.symbols.BTCUSDT.moveAudit.forensics;
+ const end=a.end;
+ for(let slot=a.first;slot<=end;slot+=M){
+  const r={symbol:'BTCUSDT',at:slot+1000,live:{time:slot},closedBars:Array.from({length:(slot-a.first)/M+1},(_,i)=>candle(a.first-M+i*M,100,101)),fib:{}};
+  s=stepEntryDiagnostics(s,[r],[],slot,slot+2000,{});
+ }
+ const v=entryDiagnosticsSummary(s,'BTCUSDT');assert.equal(v.moveAudit.largeMoves,1);assert.equal(v.moveAudit.forensics.largeMoves,0);assert.equal(v.moveAudit.forensics.recent.length,0);
+});
