@@ -31,3 +31,15 @@ test('mobile home retains all portfolio values behind a persistent disclosure an
  assert.ok(css.includes('.mobile-brain .mb-dashboard .mb-grid{grid-template-columns:repeat(4,minmax(0,1fr))'));
  assert.ok(css.includes('@media(max-width:350px)'));
 });
+
+test('mobile trades retains separate account balances and filterable expandable history',()=>{
+ const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../mobile-brain.css',import.meta.url),'utf8');
+ for(const key of ['a.balance','a.net','a.closed','a.freeMargin','a.reservedMargin','h.first','h.entry','h.exitAt','h.netEur','h.source'])assert.ok(js.includes(key));
+ assert.ok(js.includes("historyFilter==='ALL'||String(h.leverage)===historyFilter"));
+ assert.ok(js.includes('accountOpen.get(c.dataset.account)'));
+ assert.ok(js.includes('historyOpen.has(c.dataset.history)'));
+ assert.ok(js.includes('number(h.exit??h.exitPrice)'));
+ assert.ok(css.includes('.mobile-brain .mb-account-grid{display:grid;'));
+ assert.ok(css.includes('.mobile-brain .mb-history-summary{display:grid;'));
+});
