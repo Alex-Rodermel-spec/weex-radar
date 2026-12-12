@@ -2,6 +2,8 @@
 import {weex,configured,requireSameOrigin,liveEnabled} from '../lib/weex-order.mjs';
 import {authenticatedTradeSession} from '../lib/trade-session.mjs';
 import {TRADE_LIMITS} from '../lib/trade-plan.mjs';
+import {MEMORY_SYMBOLS} from '../memory-universe.mjs';
+import {commissionView} from '../lib/account-commission.mjs';
 import {readOwnedPortfolio} from '../lib/trade-ownership.mjs';
 // Translate numeric WEEX codes into safe guidance. Never forward raw response text.
 export function describeConnectionFailure(err){
@@ -37,6 +39,10 @@ export default async function handler(req,res){
   if(!requireSameOrigin(req))return res.status(403).json({error:'Open official WEEX RADAR'});
   if(!authenticatedTradeSession(req))return res.status(401).json({error:'Сессия RADAR истекла. Войди ещё раз.'});
   if(!configured())return res.status(503).json({error:'WEEX keys missing'});
+  if(req.body?.action==='commission'){
+    const symbol=req.body?.symbol;if(!MEMORY_SYMBOLS.includes(symbol))return res.status(400).json({error:'Unsupported symbol'});
+    try{const raw=await weex.commission(symbol),v=commissionView(raw,symbol,Date.now());return v?res.status(200).json(v):res.status(502).json({ok:false,error:'Неполный ответ комиссии WEEX',ordersSent:0});}catch(err){const d=describeConnectionFailure(err);return res.status(502).json({ok:false,error:d.message,ordersSent:0});}
+  }
   // Separate the account and positions check so users see where the
   // read-only connection failed; never return secret details or balances.
   let account;

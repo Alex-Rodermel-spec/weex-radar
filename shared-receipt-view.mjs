@@ -21,11 +21,13 @@ export function mountReceiptPanel(root){
  const el=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n};
  const heading=el('h2','MEGA BRAIN · уведомления телефона'),status=el('p','Нажми «Проверить» для сверки с ntfy.'),button=el('button','Проверить ntfy'),list=el('div',''),note=el('small','Только опубликованные уведомления. Не разрешение на сделку. Срок — из исходного сообщения. SMART ENTRY / EXIT ещё исследуются.');
  status.setAttribute('role','status');button.type='button';root.append(heading,status,button,list,note);
- let data=null;
+ let data=null,ack=null;
+ const ackText=el('small','Публикация ntfy ≠ доставка на телефон.');root.append(ackText);
  function paint(){
  const v=receiptView(data,Date.now());
  list.replaceChildren();
  status.textContent=v.state==='UNAVAILABLE'?'Нет свежей сверки — не считать отсутствием сигналов':v.state==='CHECK'?'Есть опубликованный кандидат — только проверка, не подтверждение входа':'Нет действующих кандидатов в доступном журнале';
+ const latest=v.recent[0];if(latest){const k=latest.symbol+' '+latest.direction+' '+clock(latest.sentAt);const b=el('button',ack===k?'Подтверждено тобой на этом устройстве':'Я вижу это сообщение в ntfy: '+k);b.type='button';b.disabled=ack===k;b.onclick=()=>{ack=k;ackText.textContent='Ручная сверка: '+k+' · не автоматическое подтверждение доставки.';paint()};list.append(b);}
  for(const a of [...v.active,...v.recent.filter(x=>x.state!=='CHECK').slice(0,5)]){
  const line=el('p',a.symbol+' · '+a.direction+' · '+({CHECK:'ПРОВЕРИТЬ',EXPIRED:'СРОК ИСТЁК',BLOCKED:'НЕ ВХОДИ',UNKNOWN_DEADLINE:'СРОК НЕИЗВЕСТЕН',UNKNOWN_DECISION:'СТАТУС НЕИЗВЕСТЕН'}[a.state]));
  line.append(el('small',' · '+clock(a.sentAt)+(a.expiresAt?' · до '+clock(a.expiresAt):'')+' · '+a.entry));
