@@ -144,7 +144,7 @@ export function mountMobileBrain(){
    title.append(info,e('span','⌄','mb-closed-arrow'));section.append(title);
    section.append(e('small','Результаты в процентах. Не входят в баланс ALL SIGNALS. Проверка допуска, без новых счетов и ордеров.'));
    if(!v.fresh||!bridge||!finite(bridge.slot)||Date.now()-bridge.slot>180000)section.append(e('small','Нет свежего состояния проверки','neutral'));
-   const labels={NOT_CHECKED_AT_TRIGGER:'Не проверялось в момент сигнала',NO_MATCHING_COMMON_RECEIPT:'Нет совпадающего общего сигнала',DIRECTION_CONFLICT:'Конфликт направления',DIFFERENT_ENTRY_TIME:'Разное время входа',COMMON_GATE_REJECTED:'Общий фильтр отклонил',COMMON_GATE_PASSED:'Общий фильтр пройден · не ордер',RISK_PLAN_UNAVAILABLE:'Риск не допускает',PORTFOLIO_UNAVAILABLE:'Портфель недоступен'};
+   const scenarioLabels={NOT_CHECKED_AT_TRIGGER:'Не проверялось в момент сигнала',NO_MATCHING_COMMON_RECEIPT:'Нет совпадающего общего сигнала',DIRECTION_CONFLICT:'Конфликт направления',DIFFERENT_ENTRY_TIME:'Разное время входа',COMMON_GATE_REJECTED:'Общий фильтр отклонил',COMMON_GATE_PASSED:'Общий фильтр пройден · не ордер',RISK_PLAN_UNAVAILABLE:'Риск не допускает',PORTFOLIO_UNAVAILABLE:'Портфель недоступен'};
    for(const r of (bridge?.records??[]).filter(r=>r.state==='CLOSED'||r.state==='OPEN'||r.state==='WAIT_ENTRY').slice(0,20)){
     const c=e('div',undefined,'mb-open-position'),h=e('div',undefined,'mb-open-head');
     const net=r.state==='CLOSED'?r.netBps:r.markNetBps;
@@ -152,7 +152,7 @@ export function mountMobileBrain(){
     c.append(e('small',(r.state==='CLOSED'?'Закрыта':r.state==='OPEN'?'Модель открыта':'Ожидает входа')+' · '+stamp(r.entryAt)+(r.fresh?'':' · сохранённая запись')));
     c.append(line('Вход',number(r.entry)),line(r.state==='CLOSED'?'Выход':'Цена на снимке',number(r.state==='CLOSED'?r.exit:r.mark)));
     if(r.exitAt)c.append(line('Время выхода',stamp(r.exitAt)));
-    c.append(e('small',labels[r.audit?.status]??'Проверка недоступна'));
+    c.append(e('small',scenarioLabels[r.audit?.status]??'Проверка недоступна'));
     if(r.audit?.reasons?.length)c.append(e('small',r.audit.reasons.join(' · ')));
     c.append(e('small',Array.isArray(r.linkedLeverages)?r.linkedLeverages.length?'Совпадение в портфеле: '+r.linkedLeverages.map(x=>'X'+x).join(', '):'Совпадений в доступном журнале счетов нет':'Проверка счетов недоступна'));
     section.append(c);
