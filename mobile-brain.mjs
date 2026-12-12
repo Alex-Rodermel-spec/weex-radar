@@ -9,12 +9,12 @@ function card(title){const n=e('section',undefined,'panel mb-card');n.append(e('
 export function mountMobileBrain(){
  const body=document.body,layout=document.querySelector('.layout'),main=layout.querySelector('main'),left=layout.querySelector('aside'),right=layout.querySelector('.right');
  const tag=(node,tabs)=>{if(node)node.dataset.mbTabs=tabs;};
- const dashboard=card('ВИРТУАЛЬНЫЙ ПОРТФЕЛЬ'),trade=card('ALL SIGNALS · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
+ const dashboard=card('ПОРТФЕЛЬ · ALL SIGNALS'),trade=card('ALL SIGNALS · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
  const home=e('div'),tradeContent=e('div'),brainContent=e('div');dashboard.append(home);trade.append(tradeContent);brain.append(brainContent);
- tag(dashboard,'home');tag(trade,'trades');tag(brain,'brain');
- const top=main.querySelector('.top-panel'),chart=$('chart').closest('.panel'),evolution=$('evolutionPanel'),modules=main.lastElementChild;
+ dashboard.classList.add('mb-dashboard');tag(dashboard,'home');tag(trade,'trades');tag(brain,'brain');
+ const top=main.querySelector('.top-panel'),chart=$('chart').closest('.panel'),evolution=$('evolutionPanel'),modules=main.lastElementChild,decision=right.querySelector('.decision-panel');
  tag(left,'markets');tag(top,'home markets');tag(chart,'chart');tag(evolution,'brain');tag(modules,'brain');
- tag(right.querySelector('.decision-panel'),'home chart');
+ tag(decision,'home chart');
  tag($('scenarioStatus').closest('details'),'chart');
  tag($('receiptPanel').closest('details'),'brain');
  tag($('forecastStatus').closest('details'),'chart');
@@ -29,7 +29,7 @@ export function mountMobileBrain(){
  const nav=e('nav',undefined,'mb-nav');nav.setAttribute('aria-label','Разделы MEGA PRO BRAIN');
  const items=[['home','⌂','Главная'],['markets','≋','Рынки'],['chart','▥','График'],['trades','▤','Сделки'],['brain','◎','Мозг']];
  const buttons={};for(const [id,icon,label] of items){const b=e('button');b.type='button';b.append(e('span',icon,'mb-nav-icon'),e('span',label));b.onclick=()=>show(id);buttons[id]=b;nav.append(b);}
- body.append(nav);let view='home',last=null,installEvent=null;
+ body.append(nav);let view='home',last=null,installEvent=null,financeOpen=false;
  const auto=$('auto'),autoMarket=$('autoMarket'),live=$('liveEnabled'),book=$('bookEnabled'),memory=$('memoryEnabled');
  function show(id){
   if(!buttons[id])return;view=id;body.dataset.mbView=id;
@@ -54,17 +54,20 @@ export function mountMobileBrain(){
  if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)install.hidden=true;
  install.onclick=async()=>{if(!installEvent){help.hidden=!help.hidden;return;}try{await installEvent.prompt();await installEvent.userChoice;}catch{help.hidden=false;}finally{installEvent=null;}};
  if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{help.hidden=false;});
- const action=(label,target)=>{const b=e('button',label,'mb-action');b.onclick=()=>show(target);return b;};
  function render(){
   const v=mobileView(last,Date.now()),p=v.portfolio;status.textContent=v.fresh?'● ONLINE':v.available?'● УСТАРЕЛО':'● НЕТ ДАННЫХ';status.className='mb-status '+(v.fresh?'green':'neutral');
+  financeOpen=home.querySelector('.mb-finance')?.open??financeOpen;
   home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();
   if(!v.available){for(const node of [home,tradeContent,brainContent])node.append(e('p','Серверные данные недоступны.','neutral'));return;}
-  home.append(e('small','Обновлено: '+stamp(v.completedAt)+' · Берлин · '+(v.commit??'—')));
+  const meta=e('small',stamp(v.completedAt)+' · Берлин · '+(v.commit??'—'),'mb-meta');home.append(meta);
   if(!v.fresh)home.append(e('p','Последний сохранённый снимок, не актуальное состояние.','neutral'));
-  home.append(e('small','Общий закрытый баланс · ALL SIGNALS'),e('div',euro(p?.balance),'mb-balance'),e('b',signedEuro(p?.net)+' · с начала теста',tone(p?.net)));
-  home.append(line('Стартовый капитал',euro(p?.initialEur)),line('Эквити',euro(p?.equity)),line('Открытый PnL',signedEuro(p?.unrealized),tone(p?.unrealized)),line('Свободная маржа',euro(p?.freeMargin)),line('Занятая маржа',euro(p?.reservedMargin)));
-  const grid=e('div',undefined,'mb-grid');grid.append(tile('Рынки',number(v.recorded)+' / '+number(v.configured)),tile('Открытые позиции',p?number(v.positions.filter(x=>x.state==='OPEN').length):'—'),tile('Циклы контроля',number(v.cycles)),tile('Ранние наблюдения',number(v.early)));home.append(grid);
-  home.append(action('Сделки · все пять счетов','trades'),action('График и SMART SCENARIO','chart'),action('Самообучение и NEWS RADAR','brain'));
+  const hero=e('div',undefined,'mb-hero'),balance=e('div'),delta=e('div',undefined,'mb-delta');
+  balance.append(e('small','Закрытый баланс'),e('div',euro(p?.balance),'mb-balance'));
+  delta.append(e('small','С начала теста'),e('b',signedEuro(p?.net),tone(p?.net)));
+  hero.append(balance,delta);home.append(hero);
+  const grid=e('div',undefined,'mb-grid');grid.append(tile('Рынки',number(v.recorded)+' / '+number(v.configured)),tile('Позиции',p?number(v.positions.filter(x=>x.state==='OPEN').length):'—'),tile('Циклы',number(v.cycles)),tile('Ранние',number(v.early)));home.append(grid);
+  const finance=e('details',undefined,'mb-finance');finance.open=financeOpen;
+  finance.append(e('summary','Баланс и маржа'),line('Стартовый капитал',euro(p?.initialEur)),line('Эквити',euro(p?.equity)),line('Открытый PnL',signedEuro(p?.unrealized),tone(p?.unrealized)),line('Свободная маржа',euro(p?.freeMargin)),line('Занятая маржа',euro(p?.reservedMargin)));home.append(finance);
   if(!p)home.append(e('p','ALL SIGNALS: состояние недоступно. Контрольный баланс не подменяет портфель.','neutral'));
   tradeContent.append(e('small','Альтернативная ветка 250 €. Не складывать с контрольными счетами. Только виртуальные сделки.'));
   if(p){

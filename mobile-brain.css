@@ -43,3 +43,34 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain .evo-scroll{overflow:auto;max-width:100%}
 .mobile-brain .evo-table{font-size:12px}
 .mobile-brain details summary{min-height:28px;cursor:pointer}
+
+/* Mobile home: dense, readable, no duplicate navigation. Desktop is untouched. */
+.mobile-brain body[data-mb-view="home"]{padding-top:8px}
+.mobile-brain body[data-mb-view="home"] header{margin-bottom:8px;padding:2px 0}
+.mobile-brain body[data-mb-view="home"] .mb-header-tools{flex-direction:row;gap:8px}
+.mobile-brain body[data-mb-view="home"] .mb-brand h1{font-size:17px}
+.mobile-brain body[data-mb-view="home"] .mb-brand small{font-size:10px}
+.mobile-brain body[data-mb-view="home"] .panel{border-radius:12px;padding:11px;margin-bottom:8px}
+.mobile-brain .mb-dashboard{background:linear-gradient(155deg,#15283a,#0e1926);border-color:#355067}
+.mobile-brain .mb-dashboard h2{margin:0 0 3px;font-size:12px}
+.mobile-brain .mb-dashboard .mb-meta{margin:0;color:#9aaec3;font-size:11px}
+.mobile-brain .mb-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:9px 0 10px}
+.mobile-brain .mb-hero>div{min-width:0}
+.mobile-brain .mb-hero small{margin:0 0 3px;color:#a7bacd;font-size:11px}
+.mobile-brain .mb-hero .mb-balance{font-size:clamp(24px,8vw,36px);line-height:1.08;letter-spacing:-.035em;margin:0;white-space:nowrap}
+.mobile-brain .mb-delta{text-align:right;font-size:15px;font-variant-numeric:tabular-nums;padding-bottom:2px;white-space:nowrap}
+.mobile-brain .mb-dashboard .mb-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+.mobile-brain .mb-dashboard .mb-tile{padding:7px 5px;border-radius:8px;background:#0d1926;min-width:0}
+.mobile-brain .mb-dashboard .mb-tile small{font-size:10px;margin:0;line-height:1.25;color:#a7bacd}
+.mobile-brain .mb-dashboard .mb-tile b{font-size:clamp(13px,4vw,18px);line-height:1.2;white-space:nowrap;margin-top:3px;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-finance{border-top:1px solid #29394c;margin-top:4px}
+.mobile-brain .mb-finance summary{font-size:12px;color:#b9cddd;min-height:36px;padding:9px 0 4px;cursor:pointer}
+.mobile-brain .mb-finance .mb-line{padding:6px 0;font-size:13px}
+.mobile-brain body[data-mb-view="home"] .top-panel h2{margin:0 0 5px;font-size:12px}
+.mobile-brain body[data-mb-view="home"] .top-panel small{display:block;font-size:11px;line-height:1.4;margin-top:5px}
+.mobile-brain body[data-mb-view="home"] .compact-brain .decision-head{font-size:16px;line-height:1.25}
+.mobile-brain body[data-mb-view="home"] .compact-brain .brain-tf{margin:5px 0 7px;gap:3px}
+.mobile-brain body[data-mb-view="home"] .compact-brain .brain-tf div{padding:4px 1px}
+.mobile-brain body[data-mb-view="home"] .compact-brain .brain-detail{margin-top:5px;padding-top:5px}
+.mobile-brain body[data-mb-view="home"] .compact-brain .brain-detail summary{font-size:12px}
+@media(max-width:350px){.mobile-brain .mb-dashboard .mb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mobile-brain body[data-mb-view="home"] .mb-header-tools{flex-direction:column;gap:4px}}

@@ -18,3 +18,16 @@ test('mobile manifest opens complete terminal, desktop remains opt-in and same r
  const init=readFileSync(new URL('../desktop-evolution-init.mjs',import.meta.url),'utf8');assert.ok(init.includes('intervalMs:60000'));assert.ok(init.includes("else attachEvolutionPanel"));
  const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');assert.ok(!js.includes('fetch('));assert.ok(js.includes("register('/sw.js'"));
 });
+
+test('mobile home retains all portfolio values behind a persistent disclosure and avoids duplicate navigation',()=>{
+ const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../mobile-brain.css',import.meta.url),'utf8');
+ assert.ok(js.includes("home.querySelector('.mb-finance')?.open??financeOpen"));
+ assert.ok(js.includes('finance.open=financeOpen'));
+ for(const key of ['initialEur','equity','unrealized','freeMargin','reservedMargin'])assert.ok(js.includes('p?.'+key));
+ assert.ok(js.includes("tile('Позиции',p?number(v.positions.filter(x=>x.state==='OPEN').length):'—')"));
+ assert.ok(!js.includes("home.append(action("));
+ for(const name of ["['home'","['markets'","['chart'","['trades'","['brain'"])assert.ok(js.includes(name));
+ assert.ok(css.includes('.mobile-brain .mb-dashboard .mb-grid{grid-template-columns:repeat(4,minmax(0,1fr))'));
+ assert.ok(css.includes('@media(max-width:350px)'));
+});
