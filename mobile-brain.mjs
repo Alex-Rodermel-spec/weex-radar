@@ -1,4 +1,4 @@
-import {mobileView,euro,signedEuro,number} from './mobile-brain-view.mjs';
+import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number} from './mobile-brain-view.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -91,7 +91,26 @@ export function mountMobileBrain(){
     for(const x of a.positions??[]){const pos=e('div',undefined,'mb-position');pos.append(e('b',x.symbol+' · '+x.direction,x.direction==='LONG'?'green':'red'),line('Статус',x.state),line('Вход',number(x.entry)),line('Цена',number(x.mark)),line('PnL',signedEuro(x.netEur),tone(x.netEur)),line('Маржа',euro(x.margin)));c.append(pos);}
     c.open=accountOpen.get(c.dataset.account)??((a.positions?.length??0)>0);tradeContent.append(c);
    }
-   const historyHead=e('div',undefined,'mb-history-head');historyHead.append(e('h2','ИСТОРИЯ','mb-trade-heading'));
+   const active=openPositionsView(v),activePanel=e('section',undefined,'mb-open-panel'),activeHead=e('div',undefined,'mb-open-head');
+   activeHead.append(e('h2','ОТКРЫТЫЕ ПОЗИЦИИ','mb-trade-heading'),e('b',active.available?number(active.open.length):'—','mb-open-count'));activePanel.append(activeHead);
+   if(!v.fresh)activePanel.append(e('small','Последний сохранённый снимок · данные устарели','neutral'));
+   if(!active.available)activePanel.append(e('p','Состояние позиций недоступно.','muted'));
+   else {
+    if(!active.open.length)activePanel.append(e('p',v.fresh?'Нет открытых позиций':'В сохранённом снимке нет открытых позиций','mb-open-empty'));
+    else activePanel.append(line('PnL открытых позиций · расчётный',signedEuro(active.net),tone(active.net)));
+    if(active.pending)activePanel.append(e('small','Ожидают входа: '+number(active.pending)+' · ещё не открыты','neutral'));
+    for(const x of active.open){
+     const c=e('article',undefined,'mb-open-position'),head=e('div',undefined,'mb-open-head');
+     head.append(e('b',x.symbol+' · '+x.direction+' · X'+x.leverage,x.direction==='LONG'?'green':'red'),e('b',signedEuro(x.netEur),tone(x.netEur)));c.append(head);
+     const prices=e('div',undefined,'mb-open-grid');
+     for(const [label,value] of [['Вход',number(x.entry)],['Цена на снимке',number(x.mark)],['Вход · время',stamp(x.entryAt)],['В позиции',elapsedText(x.elapsed)]]){
+      const cell=e('div');cell.append(e('small',label),e('b',value));prices.append(cell);
+     }
+     c.append(prices,e('small','Котировка: '+stamp(x.markAt)+' · виртуально'));activePanel.append(c);
+    }
+   }
+   tradeContent.append(activePanel);
+   const historyHead=e('div',undefined,'mb-history-head');historyHead.append(e('h2','ИСТОРИЯ ЗАКРЫТЫХ','mb-trade-heading'));
    const select=e('select',undefined,'mb-history-filter');select.setAttribute('aria-label','Фильтр истории по плечу');
    for(const [k,label] of [['ALL','Все счета'],...[2,5,10,20,50].map(x=>[String(x),'X'+x])]){const opt=e('option',label);opt.value=k;select.append(opt);}
    select.value=historyFilter;select.onchange=()=>{historyFilter=select.value;render();};historyHead.append(select);tradeContent.append(historyHead);
