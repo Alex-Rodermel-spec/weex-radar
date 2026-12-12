@@ -29,7 +29,7 @@ export function mountMobileBrain(){
  const nav=e('nav',undefined,'mb-nav');nav.setAttribute('aria-label','Разделы MEGA PRO BRAIN');
  const items=[['home','⌂','Главная'],['markets','≋','Рынки'],['chart','▥','График'],['trades','▤','Сделки'],['brain','◎','Мозг']];
  const buttons={};for(const [id,icon,label] of items){const b=e('button');b.type='button';b.append(e('span',icon,'mb-nav-icon'),e('span',label));b.onclick=()=>show(id);buttons[id]=b;nav.append(b);}
- body.append(nav);let view='home',last=null,installEvent=null,financeOpen=false,tradeFinanceOpen=false,historyFilter='ALL',historyExpanded=false,historyLimit=10;
+ body.append(nav);let view='home',last=null,installEvent=null,financeOpen=false,tradeFinanceOpen=false,historyFilter='ALL',historyExpanded=false,historyLimit=10,scenarioExpanded=false;
  const accountOpen=new Map(),historyOpen=new Set();
  const auto=$('auto'),autoMarket=$('autoMarket'),live=$('liveEnabled'),book=$('bookEnabled'),memory=$('memoryEnabled');
  function show(id){
@@ -60,6 +60,7 @@ export function mountMobileBrain(){
   financeOpen=home.querySelector('.mb-finance')?.open??financeOpen;
   tradeFinanceOpen=tradeContent.querySelector('.mb-trade-finance')?.open??tradeFinanceOpen;
   historyExpanded=tradeContent.querySelector('.mb-closed-history')?.open??historyExpanded;
+  scenarioExpanded=tradeContent.querySelector('.mb-scenario-bridge')?.open??scenarioExpanded;
   for(const d of tradeContent.querySelectorAll('details[data-account]'))accountOpen.set(d.dataset.account,d.open);
   for(const d of tradeContent.querySelectorAll('details[data-history]')){if(d.open)historyOpen.add(d.dataset.history);else historyOpen.delete(d.dataset.history);}
   home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();
@@ -137,6 +138,26 @@ export function mountMobileBrain(){
     more.type='button';more.onclick=()=>{historyLimit+=10;render();};closedHistory.append(more);
    }
    tradeContent.append(closedHistory);
+   const bridge=last?.scenarioBridge,section=e('details',undefined,'mb-closed-history mb-scenario-bridge');section.open=scenarioExpanded;
+   const title=e('summary',undefined,'mb-closed-summary'),info=e('div');
+   info.append(e('b','SMART SCENARIO · ИССЛЕДОВАНИЕ'),e('small',bridge?'Модельных закрытий: '+number(bridge.closedCount)+' · открыто: '+number(bridge.openCount):'Журнал ещё не инициализирован'));
+   title.append(info,e('span','⌄','mb-closed-arrow'));section.append(title);
+   section.append(e('small','Результаты в процентах. Не входят в баланс ALL SIGNALS. Проверка допуска, без новых счетов и ордеров.'));
+   if(!v.fresh||!bridge||!finite(bridge.slot)||Date.now()-bridge.slot>180000)section.append(e('small','Нет свежего состояния проверки','neutral'));
+   const labels={NOT_CHECKED_AT_TRIGGER:'Не проверялось в момент сигнала',NO_MATCHING_COMMON_RECEIPT:'Нет совпадающего общего сигнала',DIRECTION_CONFLICT:'Конфликт направления',DIFFERENT_ENTRY_TIME:'Разное время входа',COMMON_GATE_REJECTED:'Общий фильтр отклонил',COMMON_GATE_PASSED:'Общий фильтр пройден · не ордер',RISK_PLAN_UNAVAILABLE:'Риск не допускает',PORTFOLIO_UNAVAILABLE:'Портфель недоступен'};
+   for(const r of (bridge?.records??[]).filter(r=>r.state==='CLOSED'||r.state==='OPEN'||r.state==='WAIT_ENTRY').slice(0,20)){
+    const c=e('div',undefined,'mb-open-position'),h=e('div',undefined,'mb-open-head');
+    const net=r.state==='CLOSED'?r.netBps:r.markNetBps;
+    h.append(e('b',r.symbol+' · '+r.direction,r.direction==='LONG'?'green':'red'),e('b',finite(net)?(net>0?'+':'')+(net/100).toFixed(3)+'%':'—',tone(net)));c.append(h);
+    c.append(e('small',(r.state==='CLOSED'?'Закрыта':r.state==='OPEN'?'Модель открыта':'Ожидает входа')+' · '+stamp(r.entryAt)+(r.fresh?'':' · сохранённая запись')));
+    c.append(line('Вход',number(r.entry)),line(r.state==='CLOSED'?'Выход':'Цена на снимке',number(r.state==='CLOSED'?r.exit:r.mark)));
+    if(r.exitAt)c.append(line('Время выхода',stamp(r.exitAt)));
+    c.append(e('small',labels[r.audit?.status]??'Проверка недоступна'));
+    if(r.audit?.reasons?.length)c.append(e('small',r.audit.reasons.join(' · ')));
+    c.append(e('small',Array.isArray(r.linkedLeverages)?r.linkedLeverages.length?'Совпадение в портфеле: '+r.linkedLeverages.map(x=>'X'+x).join(', '):'Совпадений в доступном журнале счетов нет':'Проверка счетов недоступна'));
+    section.append(c);
+   }
+   tradeContent.append(section);
   }else tradeContent.append(e('p','Нет подтверждённого состояния ALL SIGNALS.','neutral'));
   brainContent.append(line('ALL SIGNALS · допущено',number(v.research?.admitted)),line('Завершено исследований',number(v.research?.finished)),line('Ранние наблюдения',number(v.early)),line('Упущенная прибыль · анализ',number(v.missed)),line('NEWS · найдено',number(v.news?.discovered)),line('NEWS · подтверждено',number(v.news?.verified)),line('Пропуски циклов контроля',number(v.missingCycles)),line('Контрольный баланс (отдельно)',euro(v.controlBalance)));
   brainContent.append(e('small','Подробные модули, фильтры, сравнения и журнал — ниже. Новые исследования не изменяют рабочие сигналы автоматически.'));

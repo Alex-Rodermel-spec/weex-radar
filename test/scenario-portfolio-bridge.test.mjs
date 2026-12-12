@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {stepScenarioBridge,scenarioBridgeView} from '../lib/scenario-portfolio-bridge.mjs';
+const M=60000,T=1800000000000,now=T+1000,first=T+2*M;
+const plan={direction:'SHORT',d:-1,first,triggerObservedAt:now,state:'WAIT_ENTRY',costWarning:true};
+const portfolio={state:'RUNNING',endAt:T+60*M,accounts:[2,5,10,20,50].map(leverage=>({leverage,active:{},recent:[]}))};
+const row=(p=plan,at=now,lastOutcome=null)=>({symbol:'ETHUSDT',at,sessionPreference:'IN_MODEL_SESSION',book:{spreadBps:2},lifecycle:{available:true,observedAt:at,scenario:p,lastOutcome}});
+const input=(direction='SHORT',entryAt=first)=>({slot:T,observedAt:now,rows:[{symbol:'ETHUSDT',direction,id:'real-receipt',source:'RADAR',at:now,decisionAt:now,entryAt,book:true,sessionPreference:'IN_MODEL_SESSION'}]});
+test('fresh scenario trigger uses existing common gate and never mutates portfolio',()=>{
+ const before=structuredClone(portfolio);
+ const s=stepScenarioBridge(null,[row()],[input()],T,now,portfolio),v=scenarioBridgeView(s,now);
+ assert.equal(v.forwardCount,1);assert.equal(v.records[0].audit.status,'COMMON_GATE_PASSED');
+ assert.equal(v.records[0].state,'WAIT_ENTRY');assert.equal(v.changesPortfolio,false);assert.deepEqual(portfolio,before);
+ assert.equal(stepScenarioBridge(s,[row()],[input()],T,now,portfolio),s);
+ const no=stepScenarioBridge(null,[row()],[],T,now,portfolio);
+ assert.equal(scenarioBridgeView(no,now).records[0].audit.status,'NO_MATCHING_COMMON_RECEIPT');
+ const opposite=stepScenarioBridge(null,[row()],[input('LONG')],T,now,portfolio);
+ assert.equal(scenarioBridgeView(opposite,now).records[0].audit.status,'DIRECTION_CONFLICT');
+ const different=stepScenarioBridge(null,[row({...plan,first:first+M})],[input()],T,now,portfolio);
+ assert.equal(scenarioBridgeView(different,now).records[0].audit.status,'DIFFERENT_ENTRY_TIME');
+});
+test('closed scenario stays separate, linked account evidence is not an added trade',()=>{
+ const s=stepScenarioBridge(null,[row()],[],T,now,portfolio);
+ const p={...plan,state:'EXIT',entryAt:first,paperEntry:1469.21,exit:1464.5,exitAt:first+16*M,netBps:6.058};
+ const t=p.exitAt+1000;
+ const a=structuredClone(portfolio);a.accounts[0].recent.push({symbol:'ETHUSDT',direction:'SHORT',first});
+ const q=stepScenarioBridge(s,[row(p,t,p)],[],p.exitAt,t,a),v=scenarioBridgeView(q,t);
+ assert.equal(v.records.length,1);assert.equal(v.closedCount,1);assert.equal(v.records[0].netBps,6.058);
+ assert.equal(v.records[0].audit.status,'NO_MATCHING_COMMON_RECEIPT');assert.deepEqual(v.records[0].linkedLeverages,[2]);
+ assert.equal(v.ordersSent,0);assert.equal(v.notificationsSent,0);
+ const old=scenarioBridgeView(stepScenarioBridge(null,[row(p,t,p)],[],p.exitAt,t,a),t);
+ assert.equal(old.forwardCount,0);assert.equal(old.records[0].audit.status,'NOT_CHECKED_AT_TRIGGER');
+ assert.equal(old.records[0].historicalSnapshot,true);
+});
