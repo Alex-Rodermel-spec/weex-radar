@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {mobileView,euro,openPositionsView,elapsedText} from '../mobile-brain-view.mjs';
 const now=1797019680000;
 const accounts=[2,5,10,20,50].map(leverage=>({leverage,balance:49,positions:[],recent:[]}));
@@ -14,7 +15,7 @@ test('unknown or stale data is not presented as live or as zero',()=>{
 test('mobile manifest opens complete terminal, desktop remains opt-in and same renderer',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../mobile-brain.webmanifest',import.meta.url),'utf8'));
  assert.equal(manifest.display,'standalone');assert.equal(manifest.start_url,'/desktop.html?mobile=1');
- const html=readFileSync(new URL('../desktop.html',import.meta.url),'utf8');assert.ok(html.includes('get("mobile")==="1"'));assert.ok(html.includes('desktop-evolution-init.mjs'));assert.ok(html.includes('id="chart"'));assert.ok(html.includes('id="evolutionPanel"'));
+ const html=readFileSync(new URL('../desktop.html',import.meta.url),'utf8');assert.ok(html.includes('get("mobile")'));assert.ok(html.includes('desktop-evolution-init.mjs'));assert.ok(html.includes('id="chart"'));assert.ok(html.includes('id="evolutionPanel"'));
  const init=readFileSync(new URL('../desktop-evolution-init.mjs',import.meta.url),'utf8');assert.ok(init.includes('intervalMs:60000'));assert.ok(init.includes("else attachEvolutionPanel"));
  const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');assert.ok(!js.includes('fetch('));assert.ok(js.includes("register('/sw.js'"));
 });
@@ -80,4 +81,23 @@ test('closed history defaults to collapsed with progressive ten-row batches and 
  assert.ok(js.includes('доступно записей: '));
  assert.ok(js.indexOf('tradeContent.append(activePanel)')<js.indexOf('tradeContent.append(closedHistory)'));
  assert.ok(css.includes('.mobile-brain .mb-closed-history[open]'));
+});
+
+test('actual inline terminal bootstrap auto-selects phone layout and respects explicit overrides',()=>{
+ const html=readFileSync(new URL('../desktop.html',import.meta.url),'utf8');
+ const script=html.match(/<script>([^]*?)<\/script>/)[1];
+ function detect(search,userAgent,narrowTouch=false,mobile=false){
+  const classes=[],links=[];
+  runInNewContext(script,{URLSearchParams,location:{search},navigator:{userAgent,userAgentData:{mobile}},matchMedia:()=>({matches:narrowTouch}),document:{documentElement:{classList:{add:x=>classes.push(x)}},head:{append:x=>links.push(x)},createElement:()=>({})}});
+  return {mobile:classes.includes('mobile-brain'),manifest:links.some(x=>x.href==='/mobile-brain.webmanifest')};
+ }
+ for(const [search,ua,touch,hint,expected] of [
+  ['', 'Mozilla/5.0 (Linux; Android 13; SM-G780G) Mobile SamsungBrowser',true,false,true],
+  ['', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)',false,false,true],
+  ['', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',false,false,false],
+  ['', 'Mozilla/5.0',true,false,true],
+  ['', 'Mozilla/5.0',false,true,true],
+  ['?mobile=0','Android',true,true,false],
+  ['?mobile=1','Windows',false,false,true],
+ ]) assert.deepEqual(detect(search,ua,touch,hint),{mobile:expected,manifest:expected});
 });
