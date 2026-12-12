@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mobileView,euro} from '../mobile-brain-view.mjs';
+import {mobileView,euro,openPositionsView,elapsedText} from '../mobile-brain-view.mjs';
 const now=1797019680000;
 const accounts=[2,5,10,20,50].map(leverage=>({leverage,balance:49,positions:[],recent:[]}));
 const data={state:'FRESH',completedAt:now,autoTrader:{cycles:110,accounts:accounts.map(a=>({...a,balance:48,history:[{exitAt:now-120000,symbol:'BTCUSDT'},{exitAt:now,symbol:'ETHUSDT'}]}))},allSignals:{notTrade:true,initialEur:250,since:now-60000,balance:245,accounts}};
@@ -42,4 +42,27 @@ test('mobile trades retains separate account balances and filterable expandable 
  assert.ok(js.includes('number(h.exit??h.exitPrice)'));
  assert.ok(css.includes('.mobile-brain .mb-account-grid{display:grid;'));
  assert.ok(css.includes('.mobile-brain .mb-history-summary{display:grid;'));
+});
+
+test('mobile open positions combines only filled virtual accounts, not pending or control',()=>{
+ const d=structuredClone(data);
+ d.allSignals.accounts[0].positions=[{symbol:'ETHUSDT',state:'OPEN',entryAt:now-125000,netEur:.4,entry:100,mark:101},{symbol:'BTCUSDT',state:'PENDING',entryAt:now+60000,netEur:null}];
+ d.allSignals.accounts[1].positions=[{symbol:'ALGOUSDT',state:'OPEN',entryAt:now-60000,netEur:-.1}];
+ d.autoTrader.accounts[0].positions=[{symbol:'CONTROL',state:'OPEN'}];
+ const p=openPositionsView(mobileView(d,now));
+ assert.equal(p.available,true);assert.equal(p.pending,1);assert.equal(p.open.length,2);
+ assert.deepEqual(p.open.map(x=>[x.symbol,x.leverage]),[['ALGOUSDT',5],['ETHUSDT',2]]);
+ assert.ok(Math.abs(p.net-.3)<1e-8);assert.equal(elapsedText(p.open[1].elapsed),'02:05');
+ d.allSignals.accounts[1].positions[0].netEur=null;
+ assert.equal(openPositionsView(mobileView(d,now)).net,null);
+ assert.equal(openPositionsView(mobileView(data,now)).open.length,0);
+ assert.equal(openPositionsView(mobileView({...data,allSignals:null},now)).available,false);
+ assert.equal(elapsedText(null),'—');
+ assert.equal(elapsedText(3661),'1:01:01');
+});
+test('open position panel is before history and labels stale data and pending entries',()=>{
+ const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');
+ assert.ok(js.indexOf('tradeContent.append(activePanel)')<js.indexOf('const historyHead='));
+ for(const label of ['ОТКРЫТЫЕ ПОЗИЦИИ','Нет открытых позиций','ещё не открыты','данные устарели','Цена на снимке'])assert.ok(js.includes(label));
+ assert.ok(js.includes('elapsedText(x.elapsed)'));
 });

@@ -17,3 +17,19 @@ export function mobileView(data,now){
  history.sort((a,b)=>b.exitAt-a.exitAt||a.leverage-b.leverage);
  return {available:true,fresh,completedAt:data.completedAt,commit:data.commit,portfolio,accounts,positions,history,recorded:data.recorded,configured:data.configured,cycles:control?.cycles,missingCycles:control?.missingCycles,research:portfolio?.research,early:data.entryExitStudy?.early?.pending,missed:data.entryExitStudy?.missed?.n,protection:data.entryExitStudy?.protection?.cohorts,news:data.news,controlBalance:Array.isArray(control?.accounts)&&control.accounts.every(a=>finite(a.balance))?control.accounts.reduce((n,a)=>n+a.balance,0):null};
 }
+
+ // Open positions only: pending plans are not filled trades.
+export function openPositionsView(v){
+ const available=!!v?.portfolio&&Array.isArray(v.accounts)&&v.accounts.length===5&&v.accounts.every(a=>Array.isArray(a.positions));
+ if(!available)return {available:false,open:[],pending:null,net:null};
+ const positions=v.accounts.flatMap(a=>a.positions.map(p=>({...p,leverage:a.leverage})));
+ const open=positions.filter(p=>p.state==='OPEN').sort((a,b)=>(b.entryAt??0)-(a.entryAt??0)||a.leverage-b.leverage).map(p=>({...p,
+  elapsed:finite(v.completedAt)&&finite(p.entryAt)&&v.completedAt>=p.entryAt?Math.floor((v.completedAt-p.entryAt)/1000):null
+ }));
+ return {available:true,open,pending:positions.filter(p=>p.state==='PENDING').length,net:open.every(p=>finite(p.netEur))?open.reduce((n,p)=>n+p.netEur,0):null};
+}
+export function elapsedText(seconds){
+ if(!finite(seconds)||seconds<0)return '—';
+ const n=Math.floor(seconds),m=Math.floor(n/60),h=Math.floor(m/60);
+ return [h?String(h):null,String(m%60).padStart(2,'0'),String(n%60).padStart(2,'0')].filter(x=>x!==null).join(':');
+}
