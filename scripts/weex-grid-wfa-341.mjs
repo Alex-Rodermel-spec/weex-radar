@@ -59,15 +59,22 @@ function simulate(q,arm,data){
 }
 function portfolio(rows,from,to,dir,stress=false){
  let capital=CAP,peak=CAP,dd=0,gp=0,gl=0,busy=from,n=0,orders=0,unknown=0,overlap=0;const curve=[[from,CAP]],journal=[];
- for(const a of rows){if(a.start<from||a.end>to||a.d!==dir)continue;if(a.start<busy){overlap++;continue;}if(a.state==='UNMEASURED'||a.state==='FUNDING_UNCERTAIN'){unknown++;busy=a.end;continue;}busy=a.end;if(a.state!=='MEASURED')continue;
+ for(const a of rows){if(a.start<from||a.start+240*M>to||a.d!==dir)continue;if(a.start<busy){overlap++;continue;}if(a.state==='UNMEASURED'||a.state==='FUNDING_UNCERTAIN'){unknown++;busy=a.end;continue;}busy=a.end;if(a.state!=='MEASURED')continue;
   const pnl=capital*(stress?a.stress:a.net);capital+=pnl;n++;orders+=a.filled;gp+=Math.max(0,pnl);gl+=Math.max(0,-pnl);peak=Math.max(peak,capital);dd=Math.max(dd,(peak-capital)/peak);
   journal.push({symbol:a.symbol,start:a.start,end:a.end,pnl,capital});curve.push([a.end,capital]);
  }
  return {n,orders,netPct:(capital/CAP-1)*100,maxRealizedDDPct:dd*100,pf:gl>0?gp/gl:null,gp,gl,unknown,overlap,curve,journal};
 }
 const files=await walk(process.argv[2]??'history'),byArm=Object.fromEntries(ARMS.map(a=>[a.id,[]]));let min=Infinity,max=-Infinity,anchors=0;
-for(const file of files){const raw=JSON.parse(await fs.readFile(file,'utf8'));if(!Array.isArray(raw.bars)||!raw.bars.length)continue;
- const rows=raw.bars,windows=raw.fundingWindows??[],data={map:new Map(rows.map(b=>[b.t,b])),funding:raw.funding??[],windows};min=Math.min(min,rows[0].t);max=Math.max(max,rows.at(-1).t+M);
+const groups=new Map();
+for(const file of files){const raw=JSON.parse(await fs.readFile(file,'utf8'));if(!Array.isArray(raw.bars)||!raw.bars.length||!raw.symbol)continue;
+ const g=groups.get(raw.symbol)??{symbol:raw.symbol,bars:new Map(),funding:new Map(),windows:[]};
+ for(const bar of raw.bars){const prev=g.bars.get(bar.t);if(prev&&JSON.stringify(prev)!==JSON.stringify(bar))throw Error('CONFLICTING_BAR '+raw.symbol);g.bars.set(bar.t,bar);}
+ for(const fr of raw.funding??[]){const prev=g.funding.get(fr.at);if(prev&&JSON.stringify(prev)!==JSON.stringify(fr))throw Error('CONFLICTING_FUNDING '+raw.symbol);g.funding.set(fr.at,fr);}
+ g.windows.push(...(raw.fundingWindows??[]));groups.set(raw.symbol,g);
+}
+for(const raw of groups.values()){
+ const rows=[...raw.bars.values()].sort((a,b)=>a.t-b.t),windows=raw.windows.sort((a,b)=>a.start-b.start),data={map:raw.bars,funding:[...raw.funding.values()].sort((a,b)=>a.at-b.at),windows};min=Math.min(min,rows[0].t);max=Math.max(max,rows.at(-1).t+M);
  const det=new ATRZigZagClimax();for(const b of aggregates(rows,15)){const q=det.update(b);if(!q)continue;anchors++;
   for(const arm of ARMS){const r=simulate(q,arm,data);if(r)byArm[arm.id].push({...r,symbol:raw.symbol,d:q.d});}
  }
@@ -88,6 +95,6 @@ for(let start=Math.ceil(min/DAY)*DAY;start+28*DAY<=max;start+=7*DAY){
 }
 const split=Date.parse('2026-11-20T00:00:00Z'),seen=Date.parse('2026-12-13T00:00:00Z');
 const holdout=ARMS.flatMap(a=>[1,-1].map(d=>({arm:a.id,d,train:summarize(portfolio(byArm[a.id],min,split,d)),holdout:summarize(portfolio(byArm[a.id],split,seen,d)),stress:summarize(portfolio(byArm[a.id],split,seen,d,true))})));
-const report={policy:'GRID-WFA-341-EXPLORATORY',symbols:files.length,anchors,arms:ARMS,from:min,to:max,notTrade:true,automaticPromotion:false,limitations:'Already seen history, M15 only; 1m OHLC hypothetical maker fill on strict penetration, stop first, gap stop at open, conditional public funding coverage; max drawdown is realized only, no claim of mark-to-market DD. One grid concurrent per direction, separate LONG/SHORT experiments, not combined portfolio; no actual orderbook or account fees. H4 WFA unavailable: insufficient history.',folds,holdout};
+const report={policy:'GRID-WFA-341-EXPLORATORY',symbols:groups.size,sourceFiles:files.length,anchors,arms:ARMS,from:min,to:max,notTrade:true,automaticPromotion:false,limitations:'Already seen history, M15 only; 1m OHLC hypothetical maker fill on strict penetration, stop first, gap stop at open, conditional public funding coverage; max drawdown is realized only, no claim of mark-to-market DD. One grid concurrent per direction, separate LONG/SHORT experiments, not combined portfolio; no actual orderbook or account fees. H4 WFA unavailable: insufficient history.',folds,holdout};
 await fs.writeFile(process.argv[3]??'WEEX341-grid-wfa.json',JSON.stringify(report));
-console.log('GRID341_SUMMARY '+JSON.stringify({symbols:report.symbols,anchors,arms:ARMS.length,folds:folds.map(f=>({d:f.d,start:f.start,selected:f.selected,oos:f.oos?summarize(f.oos):null,stress:f.oosStress?summarize(f.oosStress):null})),holdout}));
+console.log('GRID341_SUMMARY '+JSON.stringify({symbols:report.symbols,sourceFiles:files.length,anchors,arms:ARMS.length,folds:folds.map(f=>({d:f.d,start:f.start,selected:f.selected,oos:f.oos?summarize(f.oos):null,stress:f.oosStress?summarize(f.oosStress):null})),holdout}));
