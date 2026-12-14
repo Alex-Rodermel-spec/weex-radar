@@ -106,3 +106,10 @@ test('mobile renderer is a valid importable ES module, not only source text',asy
  const mobile=await import('../mobile-brain.mjs');
  assert.equal(typeof mobile.mountMobileBrain,'function');
 });
+
+test('new mobile paper cabinet separates actual #347 positions from pending and research; keeps null data honest',async()=>{
+ const {pilotTradeSections}=await import('../mobile-brain-view.mjs');const p={balance:250,positions:[{id:'p',entryAt:now-125000,markNetBeforeFunding:-.56}],pending:[{id:'b',scheduledAt:now+120000},{id:'a',scheduledAt:now+60000}],history:[{id:'old',exitAt:now-10000},{id:'new',exitAt:now}],research:[{id:'ignored'}]};const q=pilotTradeSections(p,now);assert.equal(q.open.length,1);assert.equal(q.open[0].elapsed,125);assert.equal(q.openNet,-.56);assert.deepEqual(q.pending.map(x=>x.id),['a','b']);assert.deepEqual(q.history.map(x=>x.id),['new','old']);assert.equal(pilotTradeSections({...p,positions:[{markNetBeforeFunding:null}]},now).openNet,null);assert.equal(pilotTradeSections(null,now).openNet,null);
+});
+test('paper cabinet preserves disclosure state and uses existing chart selection without new fetches',()=>{
+ const js=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');assert.ok(js.includes('pilotOpen.get(key)??defaultOpen'));assert.ok(js.includes('pilotOpen.set(d.dataset.pilotSection,d.open)'));assert.ok(js.includes("target.click()"));assert.ok(js.includes("prefix+'/positions'"));assert.ok(js.includes("prefix+'/pending'"));assert.ok(js.includes("prefix+'/history'"));assert.ok(js.includes("'trades/research'"));assert.ok(js.includes("'/archives'"));assert.ok(!js.includes('fetch('));
+});

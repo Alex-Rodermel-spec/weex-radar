@@ -122,3 +122,12 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain .mb-closed-history .mb-history-head{margin:5px 0}
 .mobile-brain .mb-history-count{font-size:11px}
 .mobile-brain .mb-history-more{width:100%;min-height:40px;margin:6px 0 2px;font-size:12px}
+
+/* #348 mobile paper cabinet — presentation only, stable disclosure targets. */
+.mobile-brain .mb-pilot-section{margin:9px 0;padding:0 10px 4px;border:1px solid #344961;border-radius:10px;background:#0e1b28}
+.mobile-brain .mb-pilot-section>summary,.mobile-brain .mb-pilot-detail>summary{min-height:44px;padding:12px 0;cursor:pointer;font-weight:700;color:#dcebf6;font-size:13px}
+.mobile-brain .mb-pilot-detail{border-top:1px solid #29394c;margin:5px 0;padding:0 4px}
+.mobile-brain .mb-pilot-position{background:#121f2e;border-color:#416079}
+.mobile-brain .mb-pilot-position .mb-open-head{font-size:14px}
+.mobile-brain .mb-pilot-position .mb-open-grid b{font-size:15px}
+.mobile-brain .mb-pilot-chart{width:100%;min-height:44px;margin:6px 0 2px;font-size:13px;color:#dcebf6;background:#20384d;border:1px solid #42637c;border-radius:8px}
