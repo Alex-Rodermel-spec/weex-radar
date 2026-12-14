@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {stepDynamicDesk,dynamicPaperPolicy,dynamicDeskView,DYNAMIC_POLICY} from '../lib/decision-desk-350.mjs';
-import {createUnifiedPilot,applyOwnerPaperMode,applyDynamicCapacity,applyEntryQuality,stepAdaptivePilot} from '../lib/unified-paper-pilot-347.mjs';
+import {createUnifiedPilot,applyOwnerPaperMode,applyDynamicCapacity,applyEntryQuality,stepAdaptivePilot,unifiedPilotView} from '../lib/unified-paper-pilot-347.mjs';
 const M=60000,D=86400000,t=1800000000000,now=t+2000;
 const p={id:'a',symbol:'BTCUSDT',key:'CRYPTO/LONG',source:'SMART_LINKED',d:1,first:t+2*M,checkFrom:t,observedAt:now,level:100,stop:98,take1:102,target:104,cost:30};
 const life={slot:t,observedAt:now,records:{a:{id:'a',symbol:p.symbol,direction:'LONG',entryAt:p.first,firstSeenAt:now,state:'WAIT_ENTRY_CHECK',commonState:'NO_COMMON_RECEIPT'}}};
@@ -28,8 +28,8 @@ test('363 paper continuation picks qualified dynamic policy only after frozen tr
  let p=applyEntryQuality(applyDynamicCapacity(applyOwnerPaperMode(createUnifiedPilot(t),t),t),t);p={...p,state:'FINISHED',slot:p.endAt,balance:245,equity:245};
  const at=p.endAt+M,desk=qualified(at),n=at+1000;
  let s=stepAdaptivePilot(p,{slot:at,pending:[]},{slot:at,observedAt:n,records:{}},[],at,n,null,desk);
- assert.equal(s.adaptive.active,'DYN_CHASE8');assert.equal(s.balance,245);assert.equal(s.maxConcurrent,31);assert.equal(s.research.maxChaseBps,8);assert.equal(s.ordersSent,0);
+ assert.equal(s.adaptive.active,'DYN_CHASE8');assert.equal(s.balance,245);assert.equal(s.maxConcurrent,31);assert.equal(s.research.maxChaseBps,8);assert.equal(s.ordersSent,0);assert.equal(unifiedPilotView(s).dynamicPaperSelection,true);assert.equal(unifiedPilotView(s).automaticPaperSelection,false);
  s={...s,equity:242};const next=at+M,update={...desk,slot:at};
  s=stepAdaptivePilot(s,{slot:next,pending:[]},{slot:next,observedAt:next+1000,records:{}},[],next,next+1000,null,update);
- assert.equal(s.adaptive.active,'OWNER_DYNAMIC_X20');assert.equal(s.adaptive.blockedGeneration,desk.activatedAt);assert.equal(s.balance,245);
+ assert.equal(s.adaptive.active,'OWNER_DYNAMIC_X20');assert.equal(s.adaptive.blockedGeneration,desk.activatedAt);assert.equal(s.balance,245);assert.equal(unifiedPilotView(s).dynamicPaperSelection,false);
 });
