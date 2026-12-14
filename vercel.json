@@ -20,10 +20,5 @@
       "maxDuration": 40
     }
   },
-  "crons": [
-    {
-      "path": "/api/market-memory-cron",
-      "schedule": "* * * * *"
-    }
-  ]
+  "buildCommand": "node scripts/weex-astra-quant-lab.mjs --preview-smoke"
 }
