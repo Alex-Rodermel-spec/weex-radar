@@ -1,0 +1,43 @@
+name: WEEX 364 Optuna archive bridge
+on:
+  pull_request:
+    paths:
+      - 'scripts/weex-optuna-364.py'
+      - 'scripts/weex-optuna-data-364.mjs'
+      - 'lib/fib-wfo-362.mjs'
+      - '.github/workflows/weex-optuna-364.yml'
+      - 'test/optuna-364.test.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-optuna-364
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'weex-364-optuna-bridge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check optuna==4.8.0
+      - run: node --test test/fib-wfo-362.test.mjs test/optuna-364.test.mjs
+      - run: .venv/bin/python scripts/weex-optuna-364.py history weex364-optuna.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX364-optuna-price-proxy
+          path: weex364-optuna.json
+          retention-days: 7
+          if-no-files-found: error
