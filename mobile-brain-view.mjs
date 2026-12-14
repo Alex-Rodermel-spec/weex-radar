@@ -33,3 +33,12 @@ export function elapsedText(seconds){
  const n=Math.floor(seconds),m=Math.floor(n/60),h=Math.floor(m/60);
  return [h?String(h):null,String(m%60).padStart(2,'0'),String(n%60).padStart(2,'0')].filter(x=>x!==null).join(':');
 }
+
+ // Primary paper epoch is USD. Never substitute the legacy EUR ledger.
+export const usd=n=>finite(n)?new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD'}).format(n):'—';
+export function primaryPaperView(data){
+ const p=data?.megaPaper;
+ if(!p||p.policy!=='weex-mega-paper-341-v1'||p.notTrade!==true||p.ordersSent!==0||p.initial!==250)return null;
+ const balance=finite(p.balanceBeforeFunding)?p.balanceBeforeFunding:null;
+ return {state:p.state,initial:p.initial,balance,net:balance===null?null:balance-p.initial,equity:p.equityBeforeFunding,drawdown:p.maxDrawdownBeforeFunding,cycles:p.cycles,missing:p.missingCycles,trades:p.trades,history:Array.isArray(p.history)?p.history:[],position:p.position??null,pending:p.pending??null,startAt:p.startAt,endAt:p.endAt,fundingBalance:p.balanceWithPublicFundingEstimate,fundingCoverage:p.publicFundingCoverage,ordersSent:p.ordersSent,halt:p.halt};
+}
