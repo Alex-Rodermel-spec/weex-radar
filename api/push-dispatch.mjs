@@ -59,6 +59,7 @@ async function reply(res,source,http,body,markets=null){
  // Run after ntfy delivery has already been accepted and all scan work finished.
  try{await monitorDispatch({source,http,markets,early:body?.early,ntfy:body?.ntfy})}
  catch(e){console.warn('WEEX_RADAR_HEALTH_CHECK_FAILED '+String(e.message||e).slice(0,85))}
+ if(process.env.VERCEL_ENV==='production'&&Date.now()%300000<60000)try{const [{recordScannerEvidence},{put}]=await Promise.all([import('../lib/evidence-360.mjs'),import('@vercel/blob')]);await recordScannerEvidence(http,body,markets,Date.now(),put);}catch{/* diagnostics must not block result */}
  return res.status(http).json(body);
 }
 export default async function handler(req,res){
