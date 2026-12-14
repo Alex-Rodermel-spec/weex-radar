@@ -1,0 +1,36 @@
+name: WEEX 342 contextual replay and WFA
+on:
+  push:
+    branches: [research/weex-five-342]
+    paths: ['scripts/weex-context-342.mjs','.github/workflows/weex-context-342.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: minute-history
+          merge-multiple: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49251913802
+          name: WEEX342-H4-D1-W1
+          path: higher-history
+      - run: node scripts/weex-context-342.mjs minute-history higher-history WEEX342-context.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX342-context
+          path: WEEX342-context.json
+          retention-days: 30
