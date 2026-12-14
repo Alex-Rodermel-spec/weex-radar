@@ -92,7 +92,7 @@ export function mountMobileBrain(){
   scenarioExpanded=tradeContent.querySelector('.mb-scenario-bridge')?.open??scenarioExpanded;
   for(const d of tradeContent.querySelectorAll('details[data-account]'))accountOpen.set(d.dataset.account,d.open);
   for(const d of tradeContent.querySelectorAll('details[data-history]')){if(d.open)historyOpen.add(d.dataset.history);else historyOpen.delete(d.dataset.history);}
-  for(const d of [...home.querySelectorAll('details[data-pilot-section]'),...tradeContent.querySelectorAll('details[data-pilot-section]')])pilotOpen.set(d.dataset.pilotSection,d.open);
+  for(const d of [...home.querySelectorAll('details[data-pilot-section]'),...tradeContent.querySelectorAll('details[data-pilot-section]'),...brainContent.querySelectorAll('details[data-pilot-section]')])pilotOpen.set(d.dataset.pilotSection,d.open);
   home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();marketContent.replaceChildren();
   const marketData=last?.marketDesk,marketFresh=v.fresh&&marketData?.state==='OBSERVED';const marketItems=new Map((marketData?.items??[]).map(x=>[x.symbol,x]));
   const labels={PAPER_OPEN:'Позиция #347',PAPER_PENDING:'Проверка входа',WATCH:'Наблюдение',NO_ENTRY:'Нет входа',OUTSIDE_MODEL_SESSION:'Вне торговой сессии модели',PRICE_ONLY:'Только цена',NO_DATA:'Нет данных',STALE:'Данные устарели'};
@@ -207,7 +207,8 @@ export function mountMobileBrain(){
    if(!history){node.append(e('small',stamp(v.completedAt)+' · Берлин · '+(v.commit??'—'),'mb-meta'));if(!v.fresh)node.append(e('p','Снимок устарел.','neutral'));}
    if(!pilot)node.append(e('p','Единый тест #347: нет подтверждённой записи. Баланс #341 не подставляется.','neutral'));
    else {
-    const hero=e('div',undefined,'mb-hero'),bal=e('div'),delta=e('div',undefined,'mb-delta');bal.append(e('small','Закрытый баланс · до funding'),e('div',usd(pilot.balance),'mb-balance'));delta.append(e('small','С начала теста'),e('b',usd(pilot.net),tone(pilot.net)));hero.append(bal,delta);node.append(hero,e('small',pilot.state+' · X1 · '+stamp(pilot.startAt)+' → '+stamp(pilot.endAt),'mb-meta'),e('small','Экспериментальная стратегия, не доказана прибыльность. Реальные ордера 0.','muted'));
+    const hero=e('div',undefined,'mb-hero'),bal=e('div'),delta=e('div',undefined,'mb-delta');bal.append(e('small','Закрытый баланс · до funding'),e('div',usd(pilot.balance),'mb-balance'));delta.append(e('small','С начала теста'),e('b',usd(pilot.net),tone(pilot.net)));hero.append(bal,delta);node.append(hero,e('small',pilot.adaptive?pilot.state+' · X1 · '+pilot.adaptive.active+' · '+pilot.adaptive.status:pilot.state+' · X1 · '+stamp(pilot.startAt)+' → '+stamp(pilot.endAt),'mb-meta'),e('small','Экспериментальная стратегия, не доказана прибыльность. Реальные ордера 0.','muted'));
+    if(pilot.adaptive)node.append(line('Первый тест #347 · закрытый баланс',usd(pilot.adaptive.frozenTrial.balance)),line('Первый тест завершён',stamp(pilot.adaptive.frozenTrial.endAt)),line('Текущая стратегия',pilot.adaptive.active),line('Макс. позиций',number(pilot.maxConcurrent)));
     const q=pilotTradeSections(pilot,v.completedAt),prefix=history?'trades':'home';
     const g=e('div',undefined,'mb-grid');g.append(tile('Рынки',number(v.recorded)+' / '+number(v.configured)),tile('Открыто',number(q.open.length)),tile('Ожидают',number(q.pending.length)),tile('Закрыто',number(pilot.trades)));node.append(g,line('Эквити до funding',usd(pilot.equityBeforeFunding)),line('Открытый PnL',signedUsd(q.openNet),tone(q.openNet)));
     if(!v.fresh)node.append(e('p','Последний сохранённый снимок. Данные не актуальны.','neutral'));
@@ -247,7 +248,7 @@ export function mountMobileBrain(){
    }
    tradeContent.insertBefore(journalNode,tradeContent.querySelector('[data-pilot-section="trades/archives"]'));
   }
-  const ds=last?.decisionDesk;if(ds){const d=disclosure('brain/decisionDesk','ENTRY OPTIMIZER · '+ds.state,true);d.append(e('small','Сравнение моделей, не отдельные счета. Общий плановый риск 0,5%. Номинант '+(ds.nomination??'ещё не выбран')));for(const [k,a] of Object.entries(ds.arms??{}))d.append(line(k,number(a.trades)+' сделок · '+signedUsd(a.net),tone(a.net)));brainContent.append(d);}
+  const ds=last?.decisionDesk;if(ds){const d=disclosure('brain/decisionDesk','ENTRY OPTIMIZER · '+ds.state,true);d.append(e('small','Сравнение моделей, не отдельные счета. Общий плановый риск 0,5%. Номинант '+(ds.nomination??'ещё не выбран')),line('Активный вариант исследования',ds.governance?.active??'BASE_1'),line('Контроль',ds.governance?.status??'BASELINE'),line('Следующая фаза',stamp(ds.phaseEnd)),e('small','После завершения первого теста только подтверждённые варианты могут применяться к виртуальному счёту; реальные ордера отключены.'));for(const [k,a] of Object.entries(ds.arms??{}))d.append(line(k,number(a.trades)+' сделок · '+signedUsd(a.net),tone(a.net)));brainContent.append(d);}
   brainContent.append(line('ALL SIGNALS · допущено',number(v.research?.admitted)),line('Завершено исследований',number(v.research?.finished)),line('Ранние наблюдения',number(v.early)),line('Упущенная прибыль · анализ',number(v.missed)),line('NEWS · найдено',number(v.news?.discovered)),line('NEWS · подтверждено',number(v.news?.verified)),line('Пропуски циклов контроля',number(v.missingCycles)),line('Контрольный баланс (отдельно)',euro(v.controlBalance)));
   brainContent.append(e('small','Подробные модули, фильтры, сравнения и журнал — ниже. Новые исследования не изменяют рабочие сигналы автоматически.'));
  }
