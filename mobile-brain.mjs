@@ -1,4 +1,5 @@
 import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number,usd,primaryPaperView,unifiedExecutionView,unifiedPilotMobileView,pilotTradeSections} from './mobile-brain-view.mjs';
+import {MEMORY_SYMBOLS,MEMORY_GROUPS,memoryGroup} from './memory-universe.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -10,17 +11,18 @@ export function mountMobileBrain(){
  const body=document.body,layout=document.querySelector('.layout'),main=layout.querySelector('main'),left=layout.querySelector('aside'),right=layout.querySelector('.right');
  const tag=(node,tabs)=>{if(node)node.dataset.mbTabs=tabs;};
  const dashboard=card('ПОРТФЕЛЬ · MEGA #341'),trade=card('MEGA #341 · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
+ const marketPanel=card('ВСЕ 31 РЫНОК · MEGA');const marketContent=e('div');marketPanel.append(marketContent);tag(marketPanel,'markets');
  const home=e('div'),tradeContent=e('div'),brainContent=e('div');dashboard.append(home);trade.append(tradeContent);brain.append(brainContent);
  dashboard.classList.add('mb-dashboard');tag(dashboard,'home');tag(trade,'trades');tag(brain,'brain');
  const top=main.querySelector('.top-panel'),chart=$('chart').closest('.panel'),evolution=$('evolutionPanel'),modules=main.lastElementChild,decision=right.querySelector('.decision-panel');
- tag(left,'markets');tag(top,'home markets');tag(chart,'chart');tag(evolution,'brain');tag(modules,'brain');
+ tag(left,'market-legacy');tag(top,'home markets');tag(chart,'chart');tag(evolution,'brain');tag(modules,'brain');
  tag(decision,'home chart');
  tag($('scenarioStatus').closest('details'),'chart');
  tag($('receiptPanel').closest('details'),'brain');
  tag($('forecastStatus').closest('details'),'chart');
  tag($('pressureStatus').closest('details'),'chart');
  for(const d of right.querySelectorAll(':scope > details'))if(!d.dataset.mbTabs)tag(d,'brain');
- layout.prepend(dashboard,trade,brain);
+ layout.prepend(dashboard,trade,brain,marketPanel);
  const head=body.querySelector('header'),h=e('div',undefined,'mb-brand'),title=e('h1','MEGA PRO BRAIN'),sub=e('small','WEEX · PAPER ONLY');h.append(title,sub);
  const status=e('span','Загрузка…','mb-status muted'),install=e('button','Установить','mb-install'),help=e('p','Chrome: меню ⋮ → «Добавить на главный экран» → «Установить» (если доступно).','mb-help');help.hidden=true;
  install.type='button';const headerTools=e('div',undefined,'mb-header-tools');headerTools.append(status,install);
@@ -91,7 +93,16 @@ export function mountMobileBrain(){
   for(const d of tradeContent.querySelectorAll('details[data-account]'))accountOpen.set(d.dataset.account,d.open);
   for(const d of tradeContent.querySelectorAll('details[data-history]')){if(d.open)historyOpen.add(d.dataset.history);else historyOpen.delete(d.dataset.history);}
   for(const d of [...home.querySelectorAll('details[data-pilot-section]'),...tradeContent.querySelectorAll('details[data-pilot-section]')])pilotOpen.set(d.dataset.pilotSection,d.open);
-  home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();
+  home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();marketContent.replaceChildren();
+  const marketData=last?.marketDesk,marketFresh=v.fresh&&marketData?.state==='OBSERVED';const marketItems=new Map((marketData?.items??[]).map(x=>[x.symbol,x]));
+  const labels={PAPER_OPEN:'Позиция #347',PAPER_PENDING:'Проверка входа',WATCH:'Наблюдение',NO_ENTRY:'Нет входа',OUTSIDE_MODEL_SESSION:'Вне торговой сессии модели',PRICE_ONLY:'Только цена',NO_DATA:'Нет данных',STALE:'Данные устарели'};
+  const groups={CRYPTO:'Криптовалюты',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
+  const reasonLabel=x=>({POSITION_LIMIT:'Лимит открытых позиций',TARGET_BELOW_COST:'Цель не покрывает расходы',INVALIDATED_BEFORE_ENTRY:'План потерял актуальность',NO_COMMON_RECEIPT:'Нет общего кандидата',COMMON_INPUT_MISSING:'Нет свежего общего решения',MISSING_TIMEFRAME:'Не хватает данных таймфрейма',SHADOW_ONLY:'Только наблюдение',BOOK_NO_VOLUME_IN_BAND:'Нет объёма в рабочей зоне стакана',EXECUTED_VOLUME_UNAVAILABLE:'Нет подтверждённого объёма',NO_FRESH_SYNCHRONIZED_FEED:'Нет синхронных свежих данных',SPREAD_OR_BOOK:'Спред или стакан вне условий',DIRECTION_CONFLICT:'Конфликт направлений',DECISION_TOO_LATE:'Решение устарело'})[x]??x;
+  marketContent.append(e('small',marketFresh?'Снимок '+stamp(marketData.slot)+' · Берлин · 31 инструмент · нажми рынок для графика':'Нет свежего общего снимка · список сохранён','mb-meta'));
+  for(const [group,symbols] of Object.entries(MEMORY_GROUPS)){
+   marketContent.append(e('h3',groups[group]+' · '+symbols.length,'mb-trade-heading'));
+   for(const symbol of symbols){const x=marketItems.get(symbol),state=marketFresh?x?.state??'NO_DATA':'STALE',dir=marketFresh?x?.direction:null;const b=chartButton(symbol);b.className='mb-market-row';b.replaceChildren();const l=e('div'),r=e('div');l.append(e('b',symbol),e('small',labels[state]??state));r.append(e('b',dir??'—',dir==='LONG'?'green':dir==='SHORT'?'red':'muted'),e('small',number(x?.price)+(x?.coverage==='PRICE_ONLY'?' · цена':' · M1')));b.append(l,r);if(marketFresh&&(x?.reason||x?.lastRejection))b.append(e('small',x.reason?reasonLabel(x.reason):('Последнее отклонение: '+reasonLabel(x.lastRejection.reason)+' · '+stamp(x.lastRejection.at)),'mb-market-reason'));marketContent.append(b);}
+  }
   if(!v.available){for(const node of [home,tradeContent,brainContent])node.append(e('p','Серверные данные недоступны.','neutral'));return;}
   const meta=e('small',stamp(v.completedAt)+' · Берлин · '+(v.commit??'—'),'mb-meta');home.append(meta);
   if(!v.fresh)home.append(e('p','Последний сохранённый снимок, не актуальное состояние.','neutral'));
@@ -236,6 +247,7 @@ export function mountMobileBrain(){
    }
    tradeContent.insertBefore(journalNode,tradeContent.querySelector('[data-pilot-section="trades/archives"]'));
   }
+  const ds=last?.decisionDesk;if(ds){const d=disclosure('brain/decisionDesk','ENTRY OPTIMIZER · '+ds.state,true);d.append(e('small','Сравнение моделей, не отдельные счета. Общий плановый риск 0,5%. Номинант '+(ds.nomination??'ещё не выбран')));for(const [k,a] of Object.entries(ds.arms??{}))d.append(line(k,number(a.trades)+' сделок · '+signedUsd(a.net),tone(a.net)));brainContent.append(d);}
   brainContent.append(line('ALL SIGNALS · допущено',number(v.research?.admitted)),line('Завершено исследований',number(v.research?.finished)),line('Ранние наблюдения',number(v.early)),line('Упущенная прибыль · анализ',number(v.missed)),line('NEWS · найдено',number(v.news?.discovered)),line('NEWS · подтверждено',number(v.news?.verified)),line('Пропуски циклов контроля',number(v.missingCycles)),line('Контрольный баланс (отдельно)',euro(v.controlBalance)));
   brainContent.append(e('small','Подробные модули, фильтры, сравнения и журнал — ниже. Новые исследования не изменяют рабочие сигналы автоматически.'));
  }
