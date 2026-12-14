@@ -57,3 +57,10 @@ export function unifiedPilotMobileView(data){
  const balance=finite(p.balanceBeforeFunding)?p.balanceBeforeFunding:null;
  return {...p,balance,net:balance===null?null:balance-p.initial,positions:Array.isArray(p.positions)?p.positions:[],pending:Array.isArray(p.pending)?p.pending:[],history:Array.isArray(p.history)?p.history:[]};
 }
+
+// UI only. Never count independent SMART/rehearsal observations as capital positions.
+export function pilotTradeSections(p,completedAt){
+ const arr=x=>Array.isArray(x)?x:[];
+ const open=arr(p?.positions).map(x=>({...x,elapsed:finite(completedAt)&&finite(x.entryAt)&&completedAt>=x.entryAt?Math.floor((completedAt-x.entryAt)/1000):null}));
+ return {open,pending:arr(p?.pending).slice().sort((a,b)=>(a.scheduledAt??Infinity)-(b.scheduledAt??Infinity)),history:arr(p?.history).slice().sort((a,b)=>b.exitAt-a.exitAt),openNet:!p||!finite(p.balance)||!open.every(x=>finite(x.markNetBeforeFunding))?null:open.reduce((n,x)=>n+x.markNetBeforeFunding,0)};
+}
