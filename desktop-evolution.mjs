@@ -20,6 +20,15 @@ export function renderEvolution(root,data){
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
  if(data.marketCoverage)root.append(el('small','Полная запись '+fmt(data.marketCoverage.full)+' · только цена '+fmt(data.marketCoverage.priceOnly)+' · нет данных '+fmt(data.marketCoverage.unavailable)));
  for(const p of data.marketCoverage?.diagnostics??data.partialMarkets??[])root.append(el('small',p.symbol+' · только цена, не вход · '+(p.detail==='SPREAD_EXCEEDS_10BPS_EACH_SIDE'?'спред шире рабочего диапазона ±10 bps':p.detail==='NO_CONFIRMED_EXECUTED_VOLUME'?'нет подтверждённого объёма':p.reason)+' · спред '+pct(p.spreadBps),'neutral'));
+ const cd=data.canonicalDecision,cl=data.canonicalLifecycle,ct=data.canonicalTiming,gate=data.unifiedPaperReview;
+ if(cd||cl||ct||gate){const d=details('MEGA #344 · ОБЩЕЕ ЯДРО · '+(cd?.state??'НЕТ ДАННЫХ'));
+ d.append(el('small','Исследование, не вход. Единый портфель $250: '+(gate?.state??'НЕ ЗАПУЩЕН')+' · старые счета отдельно.'));
+ if(cd)d.append(table(['Рынок','Направление','Статус','Причина','Проверка'],(cd.decisions??[]).map(x=>[x.symbol,x.direction??'—',x.state,(x.reasons??[]).join(' · ')||'—',local(x.nextCheckAt)])));
+ if(cl)d.append(table(['Рынок','Статус','Вход','Выход','Нетто модели','Причина'],(cl.records??[]).slice(0,12).map(x=>[x.symbol+' '+x.direction,x.state,local(x.entryAt),local(x.exitAt),pct(x.netBps),x.exitReason??(x.reasons??[]).join(' · ')])));
+ if(ct){d.append(el('small','Таймер · '+ct.phase+' · ожидание '+fmt(ct.pending)+' · циклы '+fmt(ct.cycles)+' · пропуски '+fmt(ct.missingCycles)));
+ d.append(table(['Группа/фаза','Вариант','Сделок','Нетто*','Стресс*','Прирост*'],(ct.cohorts??[]).flatMap(g=>(g.arms??[]).map(x=>[g.key,x.arm,fmt(x.n),pct(x.meanNetBps),pct(x.meanStressBps),pct(x.meanPairedLiftBps)]))));
+ d.append(el('small','*Модельные значения до funding. Не доказательство доходности.'))}
+ if(gate)d.append(el('small',(gate.reasons??[]).join(' · ')));root.append(d);}
  const mp=data.megaPaper;
  if(mp){
   const usd=x=>Number.isFinite(x)?x.toFixed(2)+' USD':'—';
