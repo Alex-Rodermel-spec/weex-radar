@@ -1,4 +1,4 @@
-import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number,usd,primaryPaperView} from './mobile-brain-view.mjs';
+import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number,usd,primaryPaperView,unifiedExecutionView} from './mobile-brain-view.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -185,6 +185,22 @@ export function mountMobileBrain(){
    while(node.firstChild)old.append(node.firstChild);
    if(!history){node.append(e('small',stamp(v.completedAt)+' · Берлин · '+(v.commit??'—'),'mb-meta'));if(!v.fresh)node.append(e('p','Снимок устарел.','neutral'));}
    renderPrimary(node,primary,v,history);node.append(old);
+  }
+  const journal=unifiedExecutionView(last,Date.now());
+  if(journal){
+   const states={MODEL_ACTIVE:'Сопровождение модели',MODEL_CLOSED:'Модель закрыта',MODEL_SKIPPED:'Модель отклонена',WAIT_ENTRY_CHECK:'Проверка входа',MODEL_DATA_GAP:'Нет полной истории',CANCELLED:'Отменён',ENTRY_UNCONFIRMED:'Вход не подтверждён',MODEL_OUTCOME_UNAVAILABLE:'Нет результата'};
+   const pctBps=x=>finite(x)?(x/100).toFixed(3)+'%':'—';
+   const journalNode=e('section',undefined,'mb-card');journalNode.append(e('h2','MEGA · ОБЩИЙ ЖУРНАЛ МОДЕЛЕЙ'),e('small','Исследование · не позиции счёта #341 · '+(journal.fresh?'свежие данные':'данные устарели')));
+   journalNode.append(line('SMART · активные',number(journal.counts.smartActive)),line('Общее исполнение · активные',number(journal.counts.rehearsalActive)),line('Общее исполнение · закрытые',number(journal.counts.rehearsalClosed)),line('Единый капитал',journal.portfolioState==='NOT_STARTED'?'Не запущен':'Не подтверждён'));
+   for(const r of journal.records.slice(0,12)){
+    const c=e('details',undefined,'mb-account');c.append(e('summary',r.symbol+' '+r.direction+' · '+(states[r.execution?.state??r.smart?.state]??'Наблюдение')));
+    c.append(e('small','ID '+r.id+' · '+(r.sources??[]).join(' / ')),line('Капитал','Не выделен'),line('Общий допуск',r.commonState??'—'));
+    if(r.planRejection)c.append(line('План отклонён',r.planRejection.reason));
+    for(const [label,x] of [['SMART SCENARIO',r.smart],['Общее исполнение · DELAY_0',r.execution]])if(x){c.append(e('h3',label),line('Статус',states[x.state]??x.state),line('Время входа / проверки',stamp(x.entryAt??x.plannedEntryAt??r.plannedEntryAt)),line('Цена входа',number(x.entryPrice)),line('SL',number(x.stop)),line('TP',number(x.target)),line('Выход',number(x.exitPrice)),line('Время выхода',stamp(x.exitAt)),line('Модельный результат',pctBps(x.netBps??x.markNetBps),tone(x.netBps??x.markNetBps)));if(x.reason)c.append(line('Причина',x.reason));}
+    journalNode.append(c);
+   }
+   tradeContent.insertBefore(journalNode,tradeContent.querySelector('.mb-legacy-trade'));
+   home.insertBefore(e('p','Общий журнал: '+number(journal.counts.smartActive)+' SMART / '+number(journal.counts.rehearsalActive)+' общее модельное исполнение · капитал отдельно','mb-meta'),home.querySelector('.mb-legacy-home'));
   }
   brainContent.append(line('ALL SIGNALS · допущено',number(v.research?.admitted)),line('Завершено исследований',number(v.research?.finished)),line('Ранние наблюдения',number(v.early)),line('Упущенная прибыль · анализ',number(v.missed)),line('NEWS · найдено',number(v.news?.discovered)),line('NEWS · подтверждено',number(v.news?.verified)),line('Пропуски циклов контроля',number(v.missingCycles)),line('Контрольный баланс (отдельно)',euro(v.controlBalance)));
   brainContent.append(e('small','Подробные модули, фильтры, сравнения и журнал — ниже. Новые исследования не изменяют рабочие сигналы автоматически.'));

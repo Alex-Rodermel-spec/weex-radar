@@ -42,3 +42,11 @@ export function primaryPaperView(data){
  const balance=finite(p.balanceBeforeFunding)?p.balanceBeforeFunding:null;
  return {state:p.state,initial:p.initial,balance,net:balance===null?null:balance-p.initial,equity:p.equityBeforeFunding,drawdown:p.maxDrawdownBeforeFunding,cycles:p.cycles,missing:p.missingCycles,trades:p.trades,history:Array.isArray(p.history)?p.history:[],position:p.position??null,pending:p.pending??null,startAt:p.startAt,endAt:p.endAt,fundingBalance:p.balanceWithPublicFundingEstimate,fundingCoverage:p.publicFundingCoverage,ordersSent:p.ordersSent,halt:p.halt};
 }
+
+// Read-only journal: never roll model P/L into primaryPaperView.
+export function unifiedExecutionView(data,now){
+ const q=data?.canonicalExecution;
+ if(q?.policy!=='canonical-execution-journal-v1'||q.notTrade!==true||q.ordersSent!==0||q.changesPortfolio!==false||!finite(q.observedAt)||q.observedAt>now||!Array.isArray(q.records))return null;
+ const fresh=q.state==='OBSERVED'&&now-q.observedAt<120000;
+ return {fresh,counts:q.counts??{},portfolioState:q.portfolioState,records:q.records.filter(r=>r.modelOnly===true&&r.portfolioState==='NOT_ALLOCATED'&&typeof r.id==='string')};
+}
