@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {scannerEvidence,scannerView,archiveLedger,fundingEstimate,ledgerEvidence} from '../lib/evidence-360.mjs';
+import {scannerEvidence,scannerView,readScannerEvidence,archiveLedger,fundingEstimate,ledgerEvidence} from '../lib/evidence-360.mjs';
 import {scenarioPivots} from '../lib/video-scenario-study.mjs';
 import {stepFibZones} from '../lib/fib-context.mjs';
 const M=60000,t=1800000000000;
@@ -31,3 +31,5 @@ test('pivot is not visible until both right-side bars close; Fib cannot touch be
  const first=stepFibZones(null,ctx,row);assert.equal(first[30].touchAt,null);assert.equal(first[30].armedAt,at);
  const next=stepFibZones(first,ctx,{live:{time:at+M},closedBars:[{t:at,o:105,h:106,l:99,c:101}]});assert.equal(next[30].touchAt,at+M);
 });
+
+test('reuse heartbeat only when genuine matching time and reachable; never invent fresh sample',()=>{const v=scannerEvidence(200,{},null,t);assert.equal(readScannerEvidence(null,{reachable:true,last:{at:t,scanner:v}},t+M),v);assert.equal(readScannerEvidence(null,{reachable:true,last:{at:t+1,scanner:v}},t+M),null);assert.equal(readScannerEvidence(v,{reachable:false},t+M),v);});
