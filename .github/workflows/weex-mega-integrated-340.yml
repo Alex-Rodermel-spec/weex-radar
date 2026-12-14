@@ -1,0 +1,39 @@
+name: WEEX 340 integrated structure research
+on:
+  push:
+    branches: [research/weex-mega-integrated-340]
+    paths: ['.github/workflows/weex-mega-integrated-340.yml','scripts/weex-mega-integrated-340.mjs','lib/mega-structure-lab.mjs','tests/mega-structure-lab.test.mjs']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-mega-340
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Existing and new unit tests
+        run: npm test
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: |
+          node --check scripts/weex-mega-integrated-340.mjs
+          node scripts/weex-mega-integrated-340.mjs history WEEX340-research.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX340-research
+          path: WEEX340-research.json
+          retention-days: 7
+          if-no-files-found: error
