@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateRealCost,summarizeRealCost} from '../lib/real-cost-engine.mjs';
+import {evaluateRealCost,summarizeRealCost,paperCostSensitivity} from '../lib/real-cost-engine.mjs';
 const base={direction:1,entryReference:100,exitReference:101,entryAt:1000,exitAt:3000,entryRole:'TAKER',exitRole:'TAKER',fillState:'HYPOTHETICAL',fees:{makerBps:2,takerBps:8,source:'PUBLIC_REFERENCE'},execution:{entrySpreadBps:0,exitSpreadBps:0,entrySlippageBps:0,exitSlippageBps:0},funding:{complete:true,from:1000,to:3000,events:[]},legacyCostBps:26};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 test('exact fees on both notionals and paired legacy comparison',()=>{const r=evaluateRealCost(base);near(r.grossBps,100);near(r.feeBps,16.08);near(r.netBps,83.92);near(r.legacyNetBps,74);near(r.pairedLiftBps,9.92);near(r.stressBps,73.92);assert.equal(r.evidence,'RESEARCH_ESTIMATE');});
@@ -16,3 +16,9 @@ test('missing fee or slippage is not zero',()=>{assert.equal(evaluateRealCost({.
 test('unfilled and unmeasured trades are reported separately, no artificial fills',()=>{const s=summarizeRealCost([base,{fillState:'NOT_FILLED'},{...base,funding:null}]);assert.equal(s.expected,3);assert.equal(s.measured,1);assert.equal(s.notFilled,1);assert.equal(s.unmeasured,1);assert.equal(s.paired,1);near(s.meanNetBps,83.92);near(s.meanPerKnownOpportunityBps,41.96);assert.equal(s.automaticPromotion,false);});
 
 test('malformed funding item is classified as unmeasured rather than throwing',()=>{assert.equal(evaluateRealCost({...base,funding:{...base.funding,events:[null]}}).reason,'INVALID_FUNDING_RECORD');});
+
+const paper={signals:{one:{symbol:'ETHUSDT',direction:'LONG',entryAt:1000,entryPrice:100,funding:{state:'PUBLIC_HISTORY',records:[]},accounts:{2:{exitAt:121000,exitPrice:101,net:.74,cost:.26,notional:100}}}}};
+const reference={contracts:[{symbol:'ETHUSDT',contractFresh:true,manualMakerBps:2,manualTakerBps:8}]};
+test('stored trial repricing reproduces baseline without mutating journal',()=>{const before=JSON.stringify(paper),v=paperCostSensitivity(paper,reference);assert.equal(v.measured,1);assert.equal(v.uniqueSignals,1);near(v.cases[0].oldNetEur,.74);near(v.cases[0].netEur,.8392);assert.equal(v.fundingCoverageVerified,false);assert.equal(JSON.stringify(paper),before);});
+test('repricing excludes inconsistent risk adjustment and missing funding',()=>{const p=structuredClone(paper);p.signals.one.accounts[5]={...p.signals.one.accounts[2],net:-1};p.signals.two={...p.signals.one,funding:null,accounts:{2:p.signals.one.accounts[2]}};const v=paperCostSensitivity(p,reference);assert.equal(v.expected,3);assert.equal(v.measured,1);assert.equal(v.reasons.BASELINE_MISMATCH,1);assert.equal(v.reasons.FUNDING_HISTORY_UNKNOWN,1);});
+test('repricing does not guess absent fees or settlement-boundary exposure',()=>{const p=structuredClone(paper);assert.equal(paperCostSensitivity(p,null).reasons.PUBLIC_FEE_UNKNOWN,1);p.signals.one.funding.records=[{time:61000,rate:.0001,mark:100}];assert.equal(paperCostSensitivity(p,reference).reasons.FUNDING_BOUNDARY_AMBIGUOUS,1);});
