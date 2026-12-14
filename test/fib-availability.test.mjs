@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fibAvailabilityView} from '../lib/fib-context.mjs';
+const M=60000,at=1800000000000;
+const base={live:{time:at},closedBars:[{t:at-M}],fib:{30:{state:'UNAVAILABLE'},60:{state:'UNAVAILABLE'},240:{state:'UNAVAILABLE'}}};
+const bars=n=>Array.from({length:n},(_,i)=>({t:at-(n-i)*15*M,o:100,h:101,l:99,c:100,v:10,b:5}));
+test('separate missing data and unconfirmed structure without altering state',()=>{const r={...base,fifteen:bars(100),scenarioContext:{hourBucket:Math.floor(at/(240*M))*240*M,context:null}};const old=JSON.stringify(r),v=fibAvailabilityView([r]);assert.equal(v.frames[30].unavailableReasons.NO_CONFIRMED_IMPULSE,1);assert.equal(v.frames[60].unavailableReasons.NO_CONFIRMED_IMPULSE,1);assert.equal(v.frames[240].unavailableReasons.NO_VALID_FOUR_HOUR_CONTEXT,1);assert.equal(JSON.stringify(r),old);assert.equal(v.changesLiveSignals,false);});
+test('missing history and cached context are not classified as absent trend',()=>{const v=fibAvailabilityView([base]);assert.equal(v.frames[30].unavailableReasons.FIFTEEN_MINUTE_HISTORY_MISSING,1);assert.equal(v.frames[240].unavailableReasons.FOUR_HOUR_CACHE_MISSING,1);});
+test('short history and missing minute have separate reasons',()=>{const v=fibAvailabilityView([{...base,fifteen:bars(4)},{...base,closedBars:[]}]);assert.equal(v.frames[30].unavailableReasons.INSUFFICIENT_CONTIGUOUS_HISTORY,1);assert.equal(v.frames[30].unavailableReasons.LAST_MINUTE_MISSING,1);});
+test('already touched zone is counted without evaluating new history',()=>{const v=fibAvailabilityView([{...base,fib:{30:{state:'TOUCHED'}}}]);assert.equal(v.frames[30].states.TOUCHED,1);assert.deepEqual(v.frames[30].unavailableReasons,{});});
