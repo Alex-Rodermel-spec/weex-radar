@@ -1,4 +1,4 @@
-import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number} from './mobile-brain-view.mjs';
+import {mobileView,openPositionsView,elapsedText,euro,signedEuro,number,usd,primaryPaperView} from './mobile-brain-view.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -9,7 +9,7 @@ function card(title){const n=e('section',undefined,'panel mb-card');n.append(e('
 export function mountMobileBrain(){
  const body=document.body,layout=document.querySelector('.layout'),main=layout.querySelector('main'),left=layout.querySelector('aside'),right=layout.querySelector('.right');
  const tag=(node,tabs)=>{if(node)node.dataset.mbTabs=tabs;};
- const dashboard=card('ПОРТФЕЛЬ · ALL SIGNALS'),trade=card('ALL SIGNALS · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
+ const dashboard=card('ПОРТФЕЛЬ · MEGA #341'),trade=card('MEGA #341 · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
  const home=e('div'),tradeContent=e('div'),brainContent=e('div');dashboard.append(home);trade.append(tradeContent);brain.append(brainContent);
  dashboard.classList.add('mb-dashboard');tag(dashboard,'home');tag(trade,'trades');tag(brain,'brain');
  const top=main.querySelector('.top-panel'),chart=$('chart').closest('.panel'),evolution=$('evolutionPanel'),modules=main.lastElementChild,decision=right.querySelector('.decision-panel');
@@ -29,7 +29,7 @@ export function mountMobileBrain(){
  const nav=e('nav',undefined,'mb-nav');nav.setAttribute('aria-label','Разделы MEGA PRO BRAIN');
  const items=[['home','⌂','Главная'],['markets','≋','Рынки'],['chart','▥','График'],['trades','▤','Сделки'],['brain','◎','Мозг']];
  const buttons={};for(const [id,icon,label] of items){const b=e('button');b.type='button';b.append(e('span',icon,'mb-nav-icon'),e('span',label));b.onclick=()=>show(id);buttons[id]=b;nav.append(b);}
- body.append(nav);let view='home',last=null,installEvent=null,financeOpen=false,tradeFinanceOpen=false,historyFilter='ALL',historyExpanded=false,historyLimit=10,scenarioExpanded=false;
+ body.append(nav);let view='home',last=null,legacyHomeOpen=false,legacyTradeOpen=false,installEvent=null,financeOpen=false,tradeFinanceOpen=false,historyFilter='ALL',historyExpanded=false,historyLimit=10,scenarioExpanded=false;
  const accountOpen=new Map(),historyOpen=new Set();
  const auto=$('auto'),autoMarket=$('autoMarket'),live=$('liveEnabled'),book=$('bookEnabled'),memory=$('memoryEnabled');
  function show(id){
@@ -55,8 +55,27 @@ export function mountMobileBrain(){
  if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)install.hidden=true;
  install.onclick=async()=>{if(!installEvent){help.hidden=!help.hidden;return;}try{await installEvent.prompt();await installEvent.userChoice;}catch{help.hidden=false;}finally{installEvent=null;}};
  if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{help.hidden=false;});
+ function renderPrimary(node,p,v,withHistory){
+  if(!p){node.append(e('p','Новый тест #341 недоступен. Старый баланс не подставляется.','neutral'));return;}
+  const hero=e('div',undefined,'mb-hero'),balance=e('div'),delta=e('div',undefined,'mb-delta');
+  balance.append(e('small','Закрытый баланс · до funding'),e('div',usd(p.balance),'mb-balance'));
+  delta.append(e('small','С начала теста'),e('b',(finite(p.net)&&p.net>0?'+':'')+usd(p.net),tone(p.net)));
+  hero.append(balance,delta);node.append(hero);
+  node.append(e('small',p.state+' · X1 · '+stamp(p.startAt)+' → '+stamp(p.endAt),'mb-meta'));
+  const grid=e('div',undefined,'mb-grid');grid.append(tile('Рынки',number(v.recorded)+' / '+number(v.configured)),tile('Поз.',number(Number(!!p.position))),tile('Циклы',number(p.cycles)),tile('Сделки',number(p.trades)));node.append(grid);
+  const fin=e('details');fin.append(e('summary','Баланс · риск · funding'),line('Старт',usd(p.initial)),line('Эквити до funding',usd(p.equity)),line('Просадка до funding',usd(p.drawdown)),line('Пропуски',number(p.missing)),line('Оценка с funding',usd(p.fundingBalance)),line('Покрытие funding',p.fundingCoverage??'—'),line('Реальные ордера',number(p.ordersSent)));node.append(fin);
+  if(p.halt)node.append(e('p',p.halt,'neutral'));
+  if(p.position){const q=p.position;node.append(line('Открытая модель',q.symbol+' · '+(q.d===1?'LONG':'SHORT')),line('Вход',number(q.entry)),line('Цена',number(q.mark)),line('Стоп',number(q.stop)),line('Время входа',stamp(q.first)));}
+  if(p.pending)node.append(e('small','Ожидает входа: '+p.pending.symbol+' · '+(p.pending.d===1?'LONG':'SHORT'),'neutral'));
+  if(!withHistory)return;
+  node.append(e('h2','ЖУРНАЛ #341','mb-trade-heading'));
+  if(!p.history.length)node.append(e('p','Закрытых сделок пока нет.','muted'));
+  for(const h of p.history.slice().reverse()){const d=e('details',undefined,'mb-history-row');d.append(e('summary',h.symbol+' · '+h.direction+' · '+usd(h.netBeforeFunding)),line('Вход',stamp(h.entryAt)),line('Цена входа',number(h.entryPrice)),line('Выход',stamp(h.exitAt)),line('Цена выхода',number(h.exitPrice)),line('Комиссии',usd(h.fees)),line('Проскальзывание',usd(h.slippage)),line('Funding',h.fundingState??'—'),line('Причина',h.reason??'—'));node.append(d);}
+ }
  function render(){
   const v=mobileView(last,Date.now()),p=v.portfolio;status.textContent=v.fresh?'● ONLINE':v.available?'● УСТАРЕЛО':'● НЕТ ДАННЫХ';status.className='mb-status '+(v.fresh?'green':'neutral');
+  legacyHomeOpen=home.querySelector('.mb-legacy-home')?.open??legacyHomeOpen;
+  legacyTradeOpen=tradeContent.querySelector('.mb-legacy-trade')?.open??legacyTradeOpen;
   financeOpen=home.querySelector('.mb-finance')?.open??financeOpen;
   tradeFinanceOpen=tradeContent.querySelector('.mb-trade-finance')?.open??tradeFinanceOpen;
   historyExpanded=tradeContent.querySelector('.mb-closed-history')?.open??historyExpanded;
@@ -159,6 +178,14 @@ export function mountMobileBrain(){
    }
    tradeContent.append(section);
   }else tradeContent.append(e('p','Нет подтверждённого состояния ALL SIGNALS.','neutral'));
+  // Primary and legacy experiments remain distinct; retain old controls in collapsed details.
+  const primary=primaryPaperView(last);
+  for(const [node,cls,opened,history] of [[home,'mb-legacy-home',legacyHomeOpen,false],[tradeContent,'mb-legacy-trade',legacyTradeOpen,true]]){
+   const old=e('details',undefined,cls);old.open=opened;old.append(e('summary','Предыдущий тест · ALL SIGNALS (EUR)'));
+   while(node.firstChild)old.append(node.firstChild);
+   if(!history){node.append(e('small',stamp(v.completedAt)+' · Берлин · '+(v.commit??'—'),'mb-meta'));if(!v.fresh)node.append(e('p','Снимок устарел.','neutral'));}
+   renderPrimary(node,primary,v,history);node.append(old);
+  }
   brainContent.append(line('ALL SIGNALS · допущено',number(v.research?.admitted)),line('Завершено исследований',number(v.research?.finished)),line('Ранние наблюдения',number(v.early)),line('Упущенная прибыль · анализ',number(v.missed)),line('NEWS · найдено',number(v.news?.discovered)),line('NEWS · подтверждено',number(v.news?.verified)),line('Пропуски циклов контроля',number(v.missingCycles)),line('Контрольный баланс (отдельно)',euro(v.controlBalance)));
   brainContent.append(e('small','Подробные модули, фильтры, сравнения и журнал — ниже. Новые исследования не изменяют рабочие сигналы автоматически.'));
  }
