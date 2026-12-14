@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMegaPaper,stepMegaPaper,runMegaPaper,megaPaperView,reconcileMegaFunding} from '../lib/mega-paper-341.mjs';
+const M=60000,T=1800000000000;
+const bar=(t,o=100,h=101,l=99,c=100)=>({t,o,h,l,c,v:100});
+const pending=(s)=>{s.pending={symbol:'BTCUSDT',d:1,route:'WICK_RECLAIM',confirmedAt:T-15*M,touchAt:T-5*M,reclaimAt:T,first:T+M,origin:90,reference:100,atr:10,fee:.0008,slip:.0003};return s};
+test('new epoch 250 and no real orders',()=>{const v=megaPaperView(createMegaPaper(T));assert.equal(v.initial,250);assert.equal(v.balanceBeforeFunding,250);assert.equal(v.trades,0);assert.equal(v.ordersSent,0);});
+test('no prior entries, idempotent slot, no simulated same minute fill',()=>{let s=pending(createMegaPaper(T));s=stepMegaPaper(s,[],T,T);assert.equal(s.position,null);assert.equal(stepMegaPaper(s,[],T,T),s);s=stepMegaPaper(s,[{symbol:'BTCUSDT',closedBars:[bar(T+M)]}],T+2*M,T+2*M);assert.ok(s.position);assert.ok(s.position.qty*s.position.entry<=250);assert.ok(s.equity<250);});
+test('gap stop uses adverse open; exact net and no reused balance',()=>{let s=pending(createMegaPaper(T));s=stepMegaPaper(s,[{symbol:'BTCUSDT',closedBars:[bar(T+M),bar(T+2*M,85,87,84,86)]}],T+3*M,T+3*M);assert.equal(s.history[0].reason,'STOP');assert.equal(s.history[0].exitPrice,85);assert.ok(s.balance<250);assert.ok(Math.abs(s.balance-250-s.history[0].netBeforeFunding)<1e-8);});
+test('lost checkpoint never resets balance',async()=>{let writes=0;const s=await runMegaPaper(null,[],T,T,{read:async()=>({stream:true}),write:async()=>writes++});assert.equal(s.state,'CHECKPOINT_LOST');assert.equal(writes,0);assert.equal(megaPaperView(s).balanceBeforeFunding,null);});
+test('funding public estimate and boundary ambiguity',async()=>{let s=pending(createMegaPaper(T));s=stepMegaPaper(s,[{symbol:'BTCUSDT',closedBars:[bar(T+M),bar(T+2*M,85,87,84,86)]}],T+3*M,T+3*M);await reconcileMegaFunding(s,T+3*M,async()=>({ok:true,json:async()=>[{symbol:'BTCUSDT',fundingTime:T+M,fundingRate:.001,markPrice:100}]}));assert.equal(s.history[0].fundingState,'BOUNDARY_AMBIGUOUS');assert.equal(megaPaperView(s).balanceWithPublicFundingEstimate,null);});
+test('missing exit data fails closed',()=>{let s=pending(createMegaPaper(T));s=stepMegaPaper(s,[{symbol:'BTCUSDT',closedBars:[bar(T+M)]}],T+2*M,T+2*M);s=stepMegaPaper(s,[],T+5*M,T+5*M);assert.equal(s.state,'INCOMPLETE');assert.equal(s.unresolved,1);assert.equal(s.history.length,0);});
