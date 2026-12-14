@@ -1,0 +1,40 @@
+name: WEEX 60-day research history (339)
+on:
+  push:
+    branches: [research/weex-history-export-339]
+    paths: ['.github/workflows/weex-history-60d-339.yml']
+permissions:
+  contents: read
+concurrency:
+  group: weex-history-60d-339
+  cancel-in-progress: false
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {shard: '01', start: '2026-10-15T00:00:00Z', end: '2026-10-25T00:00:00Z'}
+          - {shard: '02', start: '2026-10-25T00:00:00Z', end: '2026-11-04T00:00:00Z'}
+          - {shard: '03', start: '2026-11-04T00:00:00Z', end: '2026-11-14T00:00:00Z'}
+          - {shard: '04', start: '2026-11-14T00:00:00Z', end: '2026-11-24T00:00:00Z'}
+          - {shard: '05', start: '2026-11-24T00:00:00Z', end: '2026-12-04T00:00:00Z'}
+          - {shard: '06', start: '2026-12-04T00:00:00Z', end: '2026-12-14T00:00:00Z'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch closed historical WEEX candles and funding
+        run: node scripts/weex-history-export.mjs "${{ matrix.start }}" "${{ matrix.end }}" history
+      - name: Upload source data and coverage manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WEEX-339-60d-${{ matrix.shard }}
+          path: history/
+          retention-days: 7
+          if-no-files-found: warn
