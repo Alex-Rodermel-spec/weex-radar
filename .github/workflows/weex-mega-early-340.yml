@@ -1,0 +1,33 @@
+name: WEEX 340 early structure setup research
+on:
+  push:
+    branches: [research/weex-mega-integrated-340]
+    paths: ['.github/workflows/weex-mega-early-340.yml','scripts/weex-mega-early-340.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: |
+          node --check scripts/weex-mega-early-340.mjs
+          node scripts/weex-mega-early-340.mjs history WEEX340-early-research.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX340-early-research
+          path: WEEX340-early-research.json
+          retention-days: 7
+          if-no-files-found: error
