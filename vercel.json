@@ -20,5 +20,6 @@
       "maxDuration": 40
     }
   },
-  "buildCommand": "node scripts/weex-astra-quant-lab.mjs --preview-smoke"
+  "buildCommand": "mkdir -p public && node scripts/weex-astra-quant-lab.mjs --preview-smoke && echo 'Research preview only' > public/index.html",
+  "outputDirectory": "public"
 }
