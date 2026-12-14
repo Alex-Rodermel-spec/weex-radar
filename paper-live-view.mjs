@@ -3,7 +3,7 @@
 import {LIVE_WS,parseLiveMessage,freshLive} from './desktop-live.mjs';
 import {MEMORY_SYMBOLS} from './memory-universe.mjs';
 import {usd,number,elapsedText} from './mobile-brain-view.mjs';
-const finite=Number.isFinite,MAX_SNAPSHOT=180000,MAX_QUOTE=12000,MAX_OPEN=10;
+const finite=Number.isFinite,MAX_SNAPSHOT=180000,MAX_QUOTE=12000,MAX_OPEN=MEMORY_SYMBOLS.length;
 const validPosition=p=>p&&typeof p.id==='string'&&MEMORY_SYMBOLS.includes(p.symbol)&&[1,-1].includes(p.d)&&finite(p.entryAt)&&finite(p.entryPrice)&&p.entryPrice>0&&finite(p.notional)&&p.notional>0&&finite(p.cost)&&p.cost>=0;
 export function paperSnapshot(data,now){
  const p=data?.unifiedPilot,at=data?.completedAt;
@@ -60,7 +60,7 @@ export function createPaperLiveFeed({paint=()=>{},clock=Date.now,Socket=globalTh
   }catch{socket=null;}
  }
  async function fallback(symbol,now){
-  if(busy.has(symbol)||now-(pollAt.get(symbol)??-Infinity)<5000||now-(wsAt.get(symbol)??-Infinity)<MAX_QUOTE)return;
+  if(busy.size>=4||busy.has(symbol)||now-(pollAt.get(symbol)??-Infinity)<5000||now-(wsAt.get(symbol)??-Infinity)<MAX_QUOTE)return;
   const gen=epoch,ctl=new AbortController();busy.set(symbol,ctl);pollAt.set(symbol,now);
   const timeout=setTimeout(()=>ctl.abort(),7000);
   try{
