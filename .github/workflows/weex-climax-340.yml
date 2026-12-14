@@ -1,0 +1,34 @@
+name: WEEX 340 ATR climax comparison
+on:
+  push:
+    branches: [research/weex-mega-integrated-340]
+    paths: ['.github/workflows/weex-climax-340.yml','scripts/weex-climax-340.mjs','lib/atr-zigzag-climax.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: |
+          node --check lib/atr-zigzag-climax.mjs
+          node --check scripts/weex-climax-340.mjs
+          node scripts/weex-climax-340.mjs history WEEX340-climax.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX340-climax
+          path: WEEX340-climax.json
+          retention-days: 7
+          if-no-files-found: error
