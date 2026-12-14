@@ -51,7 +51,7 @@ test('361 entry quality is owner-capacity only and preserves history and balance
  assert.equal(unifiedPilotView(next).entryQuality.policy,'paper-entry-economics-361-v1');
 });
 test('361 rejects a positive target with low net RR at fill, but retains frozen controls',()=>{
- const q={...p,take1:101,target:102};
+ const q={...p,take1:101.5,target:102};
  let owner=applyDynamicCapacity(applyOwnerPaperMode(createUnifiedPilot(t),t),t);
  let s=stepUnifiedPilot(applyEntryQuality(owner,t),{slot:t,pending:[q]},life,rows(t),t,now);
  assert.equal(s.pending.length,1);
@@ -70,7 +70,7 @@ test('361 allows valid fills and leaves previously opened positions alone',()=>{
  for(let i=1;i<=3;i++)s=step(s,t+i*M);
  assert.equal(s.positions.length,1);
  assert.equal(s.positions[0].id,'a');
- let old=stepUnifiedPilot(owner,{slot:t,pending:[{...p,take1:101,target:102}]},life,rows(t),t,now);
+ let old=stepUnifiedPilot(owner,{slot:t,pending:[{...p,take1:101.5,target:102}]},life,rows(t),t,now);
  for(let i=1;i<=3;i++)old=step(old,t+i*M);
  const next=applyEntryQuality(old,t+4*M);
  assert.deepEqual(next.positions,old.positions);
