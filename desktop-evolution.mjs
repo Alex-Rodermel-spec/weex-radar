@@ -34,6 +34,22 @@ export function renderEvolution(root,data){
   d.append(el('small','Исторические контрольные портфели ниже сохранены отдельно. Не складывать капиталы.'));
   root.append(d);
  }
+ const pe=data.profitEvidence;
+ if(pe){const d=details('MEGA #342 · доказательность стратегии · '+pe.state);
+ d.append(el('small','Закрытых позиций '+fmt(pe.n)+' · дней '+fmt(pe.days)+' · funding не определён '+fmt(pe.unknownFunding)+'. Минимальная выборка 100 сделок / 20 UTC-дней; не гарантия прибыли.'));
+ d.append(table(['Нетто с оценкой funding','Стресс +10 bps','Статус'],[[fmt(pe.net),fmt(pe.stress),pe.state]]));
+ d.append(el('small',(pe.reasons??[]).join(' · ')||'Только ручная оценка.'));root.append(d);}
+ const pc=data.correlation;
+ if(pc){const d=details('MEGA #342 · корреляция · '+fmt(pc.measuredPairs)+' пар');
+ d.append(el('small','5m доходности, окно 180m · минимум 30 совпадающих свечей · неизвестных пар '+fmt(pc.unknownPairs)+'. Только наблюдение, не новый фильтр торговли.'));
+ d.append(table(['Рынок A','Рынок B','Совпадения','Корреляция'],(pc.strongest??[]).map(x=>[x.a,x.b,fmt(x.n),Number.isFinite(x.r)?x.r.toFixed(3):'—'])));root.append(d);}
+ const nt=data.newsTiming;
+ if(nt){const d=details('MEGA #342 · NEWS TIMING · '+nt.state);
+ d.append(el('small','Обнаружено '+fmt(nt.discovered)+' · официальных '+fmt(nt.officialCandidates)+' · подтверждено публикаций '+fmt(nt.verifiedReleasePublications)+' · время самого события не выводится из RSS.'));
+ d.append(table(['Источник','Публикация','Обнаружено','Задержка сек'],(nt.latest??[]).map(x=>[x.source,local(x.publishedAt),local(x.firstSeenAt),fmt(x.latencySeconds)])));root.append(d);}
+ const ast=data.astra;
+ if(ast){const d=details('MEGA #342 · ASTRA · '+ast.state);d.append(el('small','TRAIN only · максимум 1 оплачиваемая попытка в UTC-неделю · бюджет проекта 5 USD/месяц. Без изменения сигналов.'));
+ if(ast.lastReview){d.append(el('small',local(ast.lastReview.at)+' · '+ast.lastReview.state+' · '+fmt(ast.lastReview.usage?.total)+' токенов'));for(const [k,v] of Object.entries(ast.lastReview.review??{}))d.append(el('p',k+': '+v));}root.append(d);}
  const all=data.allSignals;
  if(all){root.append(el('p','ALL SIGNALS · MULTI AUTO TRADER · '+label(all.state),'evo-heading'));
  const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';

@@ -18,12 +18,19 @@
     },
     "api/market-memory-cron.mjs": {
       "maxDuration": 40
+    },
+    "api/astra-research-cron.mjs": {
+      "maxDuration": 60
     }
   },
   "crons": [
     {
       "path": "/api/market-memory-cron",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/astra-research-cron",
+      "schedule": "55 * * * *"
     }
   ]
 }

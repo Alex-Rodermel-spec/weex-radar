@@ -1,0 +1,15 @@
+// Authenticated research cron. Separate from minute collection, never places orders.
+import {memoryAuthorized} from './market-memory-cron.mjs';
+import {readBatch,memoryEnabled} from '../lib/market-memory.mjs';
+import {runAstraWeek} from '../lib/astra-weekly-342.mjs';
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ if(req.method!=='GET')return res.status(405).json({state:'METHOD_NOT_ALLOWED'});
+ if(!memoryAuthorized(req.headers.authorization,process.env.CRON_SECRET))return res.status(401).json({state:'UNAUTHORIZED'});
+ if(process.env.VERCEL_ENV!=='production'||!memoryEnabled(process.env,Date.now()))return res.status(200).json({state:'DISABLED'});
+ const now=Date.now(),slot=Math.floor(now/60000)*60000;
+ let batch=null;for(let i=1;i<=4&&!batch;i++)batch=await readBatch(slot-i*60000);
+ const result=await runAstraWeek(batch,now);
+ console.info('WEEX_ASTRA_WEEKLY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
+ const {review,...safe}=result;return res.status(200).json(safe);
+}
