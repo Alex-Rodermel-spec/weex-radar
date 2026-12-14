@@ -1,0 +1,19 @@
+name: MEGA PAPER 341 verification
+on:
+  push:
+    branches: [research/weex-mega-paper-341]
+    paths: ['.github/workflows/weex-mega-paper-341.yml','lib/**','tests/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/mega-paper-341.test.mjs
+      - run: npm test
