@@ -25,3 +25,11 @@ test('fresh SMART plan freezes same ID, outside session and past entries rejecte
  const s=stepCanonicalTiming(null,{records:{a:p}},[row],t,now);assert.equal(s.pending.length,1);assert.equal(stepCanonicalTiming(s,{records:{a:p}},[row],t,now),s);
  assert.equal(canonicalTimingView(s).automaticPromotion,false);
 });
+
+test('plan refusal identifies session, direction, missing data and retains per-candidate provenance',async()=>{
+ const {explainTiming}=await import('../lib/canonical-timing.mjs');
+ const p={id:'a',symbol:'MSFTUSDT',direction:'LONG',entryAt:seed.first,firstSeenAt:now,state:'WAIT_ENTRY_CHECK',scenarioLinked:true,sources:['CORE']};
+ const row={symbol:p.symbol,at:now,sessionPreference:'IN_MODEL_SESSION',book:{spreadBps:4},lifecycle:{scenario:{direction:'SHORT',state:'WAIT_ENTRY',first:seed.first,entry:100,stop:102,take1:98,take2:96}}};
+ assert.equal(explainTiming(p,null,t,now).reason,'MARKET_SNAPSHOT_UNAVAILABLE');assert.equal(explainTiming(p,{...row,sessionPreference:'OUTSIDE_MODEL_SESSION'},t,now).reason,'OUTSIDE_MODEL_SESSION');assert.equal(explainTiming(p,row,t,now).reason,'PLAN_DIRECTION_MISMATCH');
+ const s=stepCanonicalTiming(null,{records:{a:p}},[row],t,now),v=canonicalTimingView(s);assert.equal(v.reasons.NO_MATCHED_FRESH_PLAN,1);assert.equal(v.planRejectionCounts.PLAN_DIRECTION_MISMATCH,1);assert.deepEqual(v.planRejections[0].sources,['CORE']);assert.equal(v.planRejections[0].id,'a');assert.equal(v.pending,0);
+});
