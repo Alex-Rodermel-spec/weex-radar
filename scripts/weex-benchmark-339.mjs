@@ -15,6 +15,8 @@ const arms=[...[15,30,60,120,240].map(h=>({id:'MARKET_'+h,h,kind:'MARKET',exit:'
  ...[30,60].map(tf=>({id:'FIB'+tf+'_R1_CORE',h:120,ttl:15,f:.5,tf,right:1,kind:'FIB',exit:'TRAIL'})),
  {id:'FIB15_R1_CORE_TIME',h:120,ttl:15,f:.5,tf:15,right:1,kind:'FIB',exit:'TIME'},
  {id:'FIB15_R1_CORE_ATR',h:120,ttl:15,f:.5,tf:15,right:1,kind:'FIB',exit:'TRAIL',atrStop:true},
+ {id:'FIB15_OLD_R2_CORE',h:120,ttl:15,f:.5,tf:15,right:'old',kind:'FIB',exit:'TRAIL'},
+ ...[5,15,30].flatMap(ttl=>[60,120,240].map(h=>({id:'LIMIT_NOFIB_'+ttl+'_'+h,h,ttl,kind:'LIMIT_ATR',exit:'TIME'}))),
  ...[5,10,15].map(delay=>({id:'DELAY_'+delay,h:120,delay,kind:'MARKET',exit:'TIME'}))];
 const mapBars=a=>new Map(a.map(b=>[b.t,b]));
 function aggregate(rows,tf){
@@ -41,7 +43,7 @@ function structure(a,tf,t,d,right){
  const org=piv.filter(p=>p.kind!==ex.kind&&p.t<ex.t).at(-1);
  if(!org||d*(ex.price-org.price)<=0)return null;
  const previous=piv.filter(p=>p.kind===ex.kind&&p.t<org.t).at(-1);
- if(!previous||!a.some(b=>b.t>=Math.max(org.confirmedAt,previous.confirmedAt)&&b.t<=ex.t&&d*(b.c-previous.price)>0))return null;
+ if(!previous||!a.some((b,i)=>i>0&&b.t>=Math.max(org.confirmedAt,previous.confirmedAt)&&b.t<=ex.t&&d*(a[i-1].c-previous.price)<=0&&d*(b.c-previous.price)>0))return null;
  if(a.some(b=>b.t>ex.t&&d*((d===1?b.l:b.h)-org.price)<=0))return null;
  return {origin:org.price,extreme:ex.price,span:d*(ex.price-org.price),knownAt:Math.max(org.confirmedAt,ex.confirmedAt),atr:atr(a)};
 }
@@ -68,6 +70,15 @@ function simulate(data,anchor,arm){
  const bars=[];for(let u=placement;u<deadline;u+=M){const b=data.bars.get(u);if(!b)return no('MISSING_PATH');bars.push(b);}
  const ref=data.bars.get(from).o;
  let ep=ref,stop=ref-d*1.5*a5,idx=(from-placement)/M,role='TAKER',tp=null,trail=null;
+ if(arm.kind==='LIMIT_ATR'){
+  ep=ref-d*.25*a5;stop=ep-d*1.5*a5;role='MAKER';
+  if(!(ep>0&&stop>0))return no('INVALID_STOP');
+  idx=-1;for(let i=0;i<Math.min(arm.ttl,bars.length);i++){
+   const b=bars[i],ad=d===1?b.l:b.h;
+   if(d*(ad/ep-1)<=-.0001){idx=i;break;}
+  }
+  if(idx<0)return no('NOT_FILLED',true);
+ }
  if(arm.kind==='FIB'){
   const ctx=contexts[arm.tf+'_'+arm.right];
   if(ctx===undefined)return no('MISSING_STRUCTURE_HISTORY');
@@ -90,7 +101,7 @@ function simulate(data,anchor,arm){
  function finish(){
   const v=economics(data,d,fill,exitAt,ep,xp,role,'TAKER',slip);
   if(!v||half&&!leg)return {status:'FUNDING_UNMEASURED',resolved:false,filled:true,net:null,stress:null};
-  const net=half?.5*(leg.netBps+v.netBps):v.netBps,stress=net-10;
+  const net=half ? .5*(leg.netBps+v.netBps) : v.netBps,stress=net-10;
   return {status:reason,resolved:true,filled:true,net,stress,netR:net/(stopBps+30),stressR:stress/(stopBps+30),fill,exitAt,stopBps,ep,xp,tp1:half};
  }
  for(let i=idx;i<bars.length;i++){
@@ -143,11 +154,11 @@ async function load(root){
  }return {merged,manifests};
 }
 async function run(root,out){
- const {merged,manifests}=await load(root),results={},coverage={},receipts=[];
+ const {merged,manifests}=await load(root),results={},slices={},coverage={},receipts=[];
  for(const [symbol,data] of Object.entries(merged)){
   if(!data.rows.length){coverage[symbol]={bars:0,anchors:0};continue;}
   const higher=Object.fromEntries([5,15,30,60].map(tf=>[tf,aggregate(data.rows,tf)]));
-  let last=-Infinity,n=0;
+  let last=-Infinity,n=0,commonAvailable=0;
   for(const b of higher[5].values()){
    const t=b.t+5*M;
    if(t-last<30*M)continue;
@@ -158,23 +169,33 @@ async function run(root,out){
    // Exact same 240m path for every arm; preserve all excluded anchors in coverage.
    const end=t+241*M,phase=t>=SEEN?'KNOWN_PILOT':t<SPLIT&&end<=SPLIT?'TRAIN':t>=SPLIT&&end<=SEEN?'HOLDOUT':'PURGE';
    if(phase==='PURGE')continue;
+   // A missing full evaluation window is unknown, not a skipped trade. Compare identical paths.
+   let commonPath=true;
+   for(let u=t+M;u<end;u+=M){if(!data.bars.has(u)){commonPath=false;break;}}
+   commonAvailable+=Number(commonPath);
    const contexts={};
    for(const tf of [15,30,60]){
     const z=tail(higher[tf],t,tf,60);
     for(const right of [1,2])contexts[tf+'_'+right]=z.length<15?undefined:structure(z,tf,t,d,right);
+    if(tf===15){const old=z.length<15?undefined:freezeScenario(z,t,tf);contexts['15_old']=old===undefined?undefined:old&&old.d===d?{origin:old.origin,extreme:old.extreme,span:d*(old.extreme-old.origin),atr:atr(z),knownAt:old.confirmedAt}:null;}
    }
    last=t;n++;
    const session=sessionContext(t),anchor={t,d,a5,contexts};
+   // Descriptive regime labels, not optimized admission filters. All use already closed 5m candles.
+   const netChange=Math.abs(a.at(-1).c-a[0].c),totalChange=a.slice(1).reduce((s,b,i)=>s+Math.abs(b.c-a[i].c),0);
+   const regime=totalChange>0&&netChange/totalChange>=.5?'DIRECTIONAL':'CHOPPY';
+   const strata=['SESSION/'+session.session,'BERLIN_HOUR/'+session.berlinHour,'DAY_TYPE/'+session.berlinDay,'REGIME/'+regime];
    for(const arm of arms){
-    const r=simulate(data,anchor,arm),key=phase+'/'+(d===1?'LONG':'SHORT')+'/'+arm.id;
+    const r=commonPath?simulate(data,anchor,arm):{status:'MISSING_COMMON_PATH',resolved:false,filled:false,net:null,stress:null},key=phase+'/'+(d===1?'LONG':'SHORT')+'/'+arm.id;
     add(results[key]??=stat(),r,t);
-    if(phase==='KNOWN_PILOT')receipts.push({symbol,t,d,arm:arm.id,...r});
+    if(['MARKET_15','MARKET_120','LIMIT_NOFIB_15_120','FIB15_R1_CORE_TIME','FIB15_R1_CORE_ATR','FIB15_R2_CORE','FIB15_OLD_R2_CORE','FIB15_R1_0.5_15_120'].includes(arm.id))for(const stratum of strata)add(slices[key+'/'+stratum]??=stat(),r,t);
+    if(phase==='KNOWN_PILOT')receipts.push({symbol,t,d,arm:arm.id,session,regime,...r});
    }
   }
-  coverage[symbol]={bars:data.rows.length,anchors:n};
+  coverage[symbol]={bars:data.rows.length,anchors:n,commonPathAvailable:commonAvailable};
  }
  const summary=Object.fromEntries(Object.entries(results).map(([k,s])=>[k,report(s)]));
- const result={policy:'339-fixed-research-anchor-v1',notTrade:true,automaticPromotion:false,productionBaseline:false,source:'WEEX LAST 1m',anchor:'5m close beyond previous four closed candles, per-symbol 30m cooldown; NOT a reconstruction of actual unified RADAR signals',feeAssumptions:{makerBps:2,takerBps:8,takerExtraBps:2,stressBps:10},fundingCoverageVerified:false,actualFills:false,accountFeesVerified:false,portfolioDrawdownMeasured:false,split:'TRAIN ends before Nov 20; HOLDOUT Nov 20–Dec 12; known Dec 13 separate; 241m purge',arms,coverage,manifests,summary,receipts,limitations:'Conditional public funding query coverage only. OHLC fills are hypothetical. Overlapping/correlated anchors are not independent; daily sums are for subsequent block analysis. No acceptance or parameter promotion.'};
+ const result={policy:'339-fixed-research-anchor-v2',notTrade:true,automaticPromotion:false,productionBaseline:false,source:'WEEX LAST 1m',anchor:'5m close beyond previous four closed candles, per-symbol 30m cooldown; NOT a reconstruction of actual unified RADAR signals',feeAssumptions:{makerBps:2,takerBps:8,takerExtraBps:2,stressBps:10},fundingCoverageVerified:false,actualFills:false,accountFeesVerified:false,portfolioDrawdownMeasured:false,split:'TRAIN ends before Nov 20; HOLDOUT Nov 20–Dec 12; known Dec 13 separate; 241m purge',arms,coverage,manifests,summary,stratified:Object.fromEntries(Object.entries(slices).map(([k,s])=>[k,report(s)])),receipts,limitations:'Conditional public funding query coverage only. OHLC fills are hypothetical. Overlapping/correlated anchors are not independent; daily sums are for subsequent block analysis. All horizons run from planned placement, including pending order time, and share complete 240m path. 5m breakout anchor is a research proxy. No acceptance or parameter promotion.'};
  await fs.writeFile(out,JSON.stringify(result));console.log('BENCHMARK_SUMMARY '+JSON.stringify({arms:arms.length,coverage,groups:Object.keys(summary).length,notTrade:true}));
 }
 if(process.argv.length<4)throw Error('Usage: node scripts/weex-benchmark-339.mjs <artifact root> <report.json>');
