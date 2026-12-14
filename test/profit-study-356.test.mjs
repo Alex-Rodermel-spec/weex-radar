@@ -31,3 +31,17 @@ test('room blocks entry, retest requires next future open',()=>{
  advanceArm(p,a,spec,bar(3,100.2,100.2));assert.equal(a.state,'WAIT');advanceArm(p,a,spec,bar(4,100.2,100.3));assert.equal(a.entryAt,t+4*M);
  const b={state:'WAIT',scheduled:p.first};advanceArm({...p,room:{state:'BLOCKED'}},b,VARIANTS.ROOM_SMART_60,bar(2));assert.equal(b.reason,'ROOM_BLOCKED');
 });
+
+test('dynamic capacity opens more than five uncorrelated paper positions without exceeding aggregate planned risk',async()=>{
+ const {createUnifiedPaper,stepUnifiedPaper}=await import('../lib/mega-unified-paper.mjs');
+ const {researchRiskPlan}=await import('../lib/canonical-timing.mjs');
+ const symbols=['BTCUSDT','ETHUSDT','XRPUSDT','ALGOUSDT','SOLUSDT','BNBUSDT','DOGEUSDT'];
+ const plans=symbols.map((symbol,i)=>({...p,id:'dynamic'+i,symbol,key:'CRYPTO/LONG',source:'COMMON',stop:99.5,take1:102,target:104,plan:researchRiskPlan(1,100,99.5,104,30)}));
+ const rows=(slot)=>symbols.map((symbol,i)=>({symbol,at:slot+500,closedBars:[...Array.from({length:180},(_,j)=>{const c=100*Math.exp(.001*Math.sin(2*Math.PI*(i+1)*Math.floor(j/5)/36));return {t:t+(j-180)*M,o:100,c,h:Math.max(c,100)+.01,l:Math.min(c,100)-.01};}),...Array.from({length:(slot-t)/M},(_,j)=>bar(j))]}));
+ let s={...createUnifiedPaper(t,{'CRYPTO/LONG/COMMON':'DELAY_0'},{maxConcurrent:31,leverage:20}),research:{dynamicCapacity:true}};
+ s=stepUnifiedPaper(s,plans,rows(t),t,now);
+ const end=t+3*M;s=stepUnifiedPaper(s,[],rows(end),end,end+1000);
+ assert.equal(s.positions.length,7);
+ assert.ok(s.positions.reduce((n,x)=>n+x.plannedRisk,0)<=s.balance*.005+1e-8);
+ assert.equal(s.ordersSent,0);assert.ok(s.positions.every(x=>x.leverage===20));
+});
