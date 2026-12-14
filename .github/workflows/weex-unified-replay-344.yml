@@ -1,0 +1,42 @@
+name: WEEX 344 historical replay (price-only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/weex-unified-replay-344.mjs'
+      - '.github/workflows/weex-unified-replay-344.yml'
+      - 'lib/canonical-timing.mjs'
+      - 'lib/mega-unified-paper.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-344-historical-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'integration/weex-343-unified-receipts'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: node --check scripts/weex-unified-replay-344.mjs
+      - name: Replay frozen historical protocol
+        run: node --max-old-space-size=4096 scripts/weex-unified-replay-344.mjs history weex344-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX344-unified-price-proxy
+          path: weex344-replay.json
+          retention-days: 7
+          if-no-files-found: error
