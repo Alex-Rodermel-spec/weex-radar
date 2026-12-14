@@ -1,0 +1,28 @@
+name: WEEX historical export 339 (bounded pilot)
+on:
+  push:
+    branches: [research/weex-history-export-339]
+    paths:
+      - 'scripts/weex-history-export.mjs'
+      - '.github/workflows/weex-history-export-339.yml'
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch public historical candles and funding (24 hours, 12 symbols)
+        run: node scripts/weex-history-export.mjs 2026-12-13T00:00:00Z 2026-12-14T00:00:00Z weex-history-export
+      - name: Upload raw data and gap manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WEEX-339-OHLCV-funding-2026-12-13
+          path: weex-history-export/
+          retention-days: 7
+          if-no-files-found: warn
