@@ -50,3 +50,32 @@ test('divergent receipt ID fails closed; identical receipt has one lineage',()=>
  const a=receipt();assert.equal(btc(run([a,a])).lineage.length,1);
  assert.ok(btc(run([a,receipt({source:'FOLLOWER'})])).reasons.includes('RECEIPT_ID_CONFLICT'));
 });
+
+test('lifecycle preserves same decision ID, no invented entry without execution',async()=>{
+ const {stepCanonicalLifecycle,canonicalLifecycleView}=await import('../lib/canonical-decision.mjs');
+ const c=run([receipt()]);let s=stepCanonicalLifecycle(null,c,[market()],t,now);
+ const id=btc(c).id;assert.equal(s.records[id].state,'WAIT_ENTRY_CHECK');
+ assert.equal(stepCanonicalLifecycle(s,c,[],t,now),s);
+ s=stepCanonicalLifecycle(s,null,[],t+5*M,t+5*M+1000);
+ assert.equal(s.records[id].state,'ENTRY_UNCONFIRMED');assert.equal(s.records[id].entryPrice,undefined);
+ assert.equal(canonicalLifecycleView(s,t+5*M+1000).ordersSent,0);assert.equal(s.missingCycles,4);
+});
+test('SMART model entry and exit linked without inventing portfolio trade',async()=>{
+ const {stepCanonicalLifecycle,canonicalLifecycleView}=await import('../lib/canonical-decision.mjs');
+ const first=t+2*M,base={direction:'LONG',first,triggerObservedAt:now,stop:98,take1:101,take2:102};
+ const row=(at,scenario)=>({symbol:'BTCUSDT',at,lifecycle:{available:true,observedAt:at,scenario}});
+ const c=run([receipt()]);let s=stepCanonicalLifecycle(null,c,[row(now,{...base,state:'WAIT_ENTRY'})],t,now);
+ const id=btc(c).id;assert.equal(s.records[id].scenarioLinked,true);
+ const next=t+3*M+1000;s=stepCanonicalLifecycle(s,null,[row(next,{...base,state:'ACTIVE',entryAt:first,paperEntry:100,mark:101,markNetBps:74})],t+3*M,next);
+ assert.equal(s.records[id].state,'MODEL_ACTIVE');assert.equal(s.records[id].entryPrice,100);
+ const end=t+4*M+1000;s=stepCanonicalLifecycle(s,null,[row(end,{...base,state:'EXIT',entryAt:first,paperEntry:100,exit:102,exitAt:t+4*M,netBps:174,reason:'TARGET'})],t+4*M,end);
+ assert.equal(s.records[id].state,'MODEL_CLOSED');assert.equal(s.records[id].netBps,174);assert.equal(canonicalLifecycleView(s,end).changesPortfolio,false);
+});
+test('standalone SMART is not a common confirmation; historical exits not imported',async()=>{
+ const {stepCanonicalLifecycle}=await import('../lib/canonical-decision.mjs');
+ const row={symbol:'MSFTUSDT',at:now,lifecycle:{available:true,observedAt:now,scenario:{direction:'SHORT',first:t+2*M,triggerObservedAt:now,state:'WAIT_ENTRY',stop:444,take2:440}}};
+ const s=stepCanonicalLifecycle(null,null,[row],t,now),p=Object.values(s.records)[0];
+ assert.equal(p.commonState,'NO_COMMON_RECEIPT');assert.equal(p.direction,'SHORT');
+ const historical=structuredClone(row);historical.lifecycle.scenario.state='EXIT';historical.lifecycle.scenario.paperEntry=442;
+ assert.equal(Object.keys(stepCanonicalLifecycle(null,null,[historical],t,now).records).length,0);
+});
