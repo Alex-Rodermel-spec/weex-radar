@@ -28,9 +28,11 @@ test('pilot starts only once and missing checkpoint fails closed without reset',
  const again=await runUnifiedPilot(null,timing,life,rows(t),t,now,io);assert.equal(again.state,'CHECKPOINT_LOST');assert.equal(again.balance,undefined);assert.equal(writes,1);
  assert.equal((await runUnifiedPilot(again,timing,life,rows(t),t,now,io)).state,'CHECKPOINT_LOST');
 });
-test('pilot does not open on missing fresh session and finishes without restarting',()=>{
+test('pilot does not open on missing fresh data and finishes without restarting',()=>{
  let s=stepUnifiedPilot(createUnifiedPilot(t),timing,life,rows(t),t,now);
- const at=t+3*M;s=stepUnifiedPilot(s,{slot:at,pending:[]},{slot:at,observedAt:at+1000,records:{}},rows(at).map(r=>({...r,sessionPreference:'OUTSIDE_MODEL_SESSION'})),at,at+1000);
+ const at=t+3*M;s=stepUnifiedPilot(s,{slot:at,pending:[]},{slot:at,observedAt:at+1000,records:{}},[],at,at+1000);
  assert.equal(s.positions.length,0);assert.equal(s.reasons.ENTRY_MARKET_UNAVAILABLE,1);
  s=step(s,s.endAt);assert.equal(s.state,'FINISHED');assert.equal(s.balance,250);assert.equal(step(s,s.endAt+M),s);
 });
+
+test('pilot does not use later spread to choose an earlier modeled fill',()=>{let s=stepUnifiedPilot(createUnifiedPilot(t),timing,life,rows(t),t,now);const at=t+3*M;s=stepUnifiedPilot(s,{slot:at,pending:[]},{slot:at,observedAt:at+1000,records:{}},rows(at).map(r=>({...r,book:{spreadBps:99}})),at,at+1000);assert.equal(s.positions.length,1);assert.equal(s.positions[0].cost,30);});
