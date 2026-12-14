@@ -27,7 +27,8 @@ export function renderEvolution(root,data){
  if(cl)d.append(table(['Рынок','Статус','Вход','Выход','Нетто модели','Причина'],(cl.records??[]).slice(0,12).map(x=>[x.symbol+' '+x.direction,x.state,local(x.entryAt),local(x.exitAt),pct(x.netBps),x.exitReason??(x.reasons??[]).join(' · ')])));
  if(ct){d.append(el('small','Таймер · '+ct.phase+' · ожидание '+fmt(ct.pending)+' · циклы '+fmt(ct.cycles)+' · пропуски '+fmt(ct.missingCycles)));
  d.append(table(['Группа/фаза','Вариант','Сделок','Нетто*','Стресс*','Прирост*'],(ct.cohorts??[]).flatMap(g=>(g.arms??[]).map(x=>[g.key,x.arm,fmt(x.n),pct(x.meanNetBps),pct(x.meanStressBps),pct(x.meanPairedLiftBps)]))));
- d.append(el('small','*Модельные значения до funding. Не доказательство доходности.'))}
+ d.append(el('small','*Модельные значения до funding. Не доказательство доходности.'));
+ if(ct.planRejections?.length){d.append(el('p','Причины отсутствия плана входа','evo-heading'));d.append(table(['Рынок','Источники','Причина','Деталь','Время'],ct.planRejections.slice().reverse().map(x=>[x.symbol+' '+x.direction,(x.sources??[]).join(' · '),x.reason,x.detail??'—',local(x.at)])));}}
  if(gate)d.append(el('small',(gate.reasons??[]).join(' · ')));root.append(d);}
  const mp=data.megaPaper;
  if(mp){

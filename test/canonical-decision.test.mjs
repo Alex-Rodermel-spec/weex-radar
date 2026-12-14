@@ -79,3 +79,9 @@ test('standalone SMART is not a common confirmation; historical exits not import
  const historical=structuredClone(row);historical.lifecycle.scenario.state='EXIT';historical.lifecycle.scenario.paperEntry=442;
  assert.equal(Object.keys(stepCanonicalLifecycle(null,null,[historical],t,now).records).length,0);
 });
+
+test('canonical source provenance keeps CORE and MTF, preserves declared receipts without inventing confirmations',()=>{
+ const p=receipt({source:'CORE',receiptSources:['RADAR','FOLLOWER','UNTRUSTED'],receipts:{FORECAST:'ALIGNED'}});
+ const a=btc(run([p,receipt({id:'m',source:'MTF',receipts:{}})]));
+ assert.deepEqual(a.sources,['CORE','FOLLOWER','MTF','RADAR']);assert.deepEqual(a.observedReceiptSources,['FOLLOWER','RADAR']);assert.equal(a.receiptStates.FORECAST,'ALIGNED');assert.equal(a.receiptStates.FOLLOWER,'UNKNOWN');assert.equal(a.routes.ALL_THREE,false);
+});
