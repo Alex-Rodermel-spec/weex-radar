@@ -131,3 +131,7 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain .mb-pilot-position .mb-open-head{font-size:14px}
 .mobile-brain .mb-pilot-position .mb-open-grid b{font-size:15px}
 .mobile-brain .mb-pilot-chart{width:100%;min-height:44px;margin:6px 0 2px;font-size:13px;color:#dcebf6;background:#20384d;border:1px solid #42637c;border-radius:8px}
+
+.mobile-brain .mb-market-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;width:100%;text-align:left;min-height:54px;margin:4px 0;padding:8px 10px;border:1px solid #344961;border-radius:8px;background:#0e1b28;color:#e5edf7}
+.mobile-brain .mb-market-row>div:last-of-type{text-align:right}.mobile-brain .mb-market-row small{margin:3px 0;font-size:11px;white-space:normal;overflow-wrap:anywhere}.mobile-brain .mb-market-reason{grid-column:1/-1;color:#eec980}
+.mobile-brain body[data-mb-view="chart"] .panel,.mobile-brain body[data-mb-view="chart"] .scenario-trace{min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}.mobile-brain body[data-mb-view="chart"] canvas.chart{max-width:100%;width:100%;min-width:0}.mobile-brain body[data-mb-view="chart"] .tf{flex-wrap:wrap;max-width:100%;min-width:0}.mobile-brain body[data-mb-view="chart"] .row>*{min-width:0}
