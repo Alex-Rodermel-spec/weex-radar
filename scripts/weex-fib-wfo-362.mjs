@@ -19,7 +19,7 @@ for(const symbol of symbols){
  bars.sort((a,b)=>a.t-b.t);
  const r=replayFibWindows(bars,group,symbol,{start,end});all.push(...r.rows);coverage[symbol]={bars:bars.length,missingBuy,...r.diag};console.log('FIB362_SYMBOL '+JSON.stringify({symbol,...coverage[symbol]}));
 }
-const reports=['CRYPTO','METALS','FX','EQUITY'].flatMap(g=>['IMPULSE_TREND','CALM_TREND'].map(r=>walkForward(all,g,r,start,end)));
+const reports=['CRYPTO','METALS','FX','EQUITY'].flatMap(g=>['IMPULSE_TREND','CALM_TREND'].map(r=>symbols.some(s=>memoryGroup(s)===g)?walkForward(all,g,r,start,end):{group:g,regime:r,folds:[],state:'NO_SOURCE_DATA',automaticPromotion:false}));
 const result={policy:'fib-wfo-362-v1',scope:'REUSED_HISTORICAL_PRICE_PROXY',sourceRun:49220852156,symbols,period:[start,end],zones:ZONES,baseline:BASE,costBps:36,stressExtraBps:10,coverage,reports,notes:'Reused history; not pristine OOS; folds disjoint within each class/regime. Per-opportunity bps, no portfolio, actual funding/spread/slippage unknown. Fixed body trigger, structural stop + range proxy, 2R, 4h anchors. No Optuna or live integration; no automatic promotion.',automaticPromotion:false,ordersSent:0};
 await fs.writeFile(out,JSON.stringify(result,null,2));
 console.log('FIB362_SUMMARY '+JSON.stringify({symbols,coverage,reports:reports.map(r=>({group:r.group,regime:r.regime,state:r.state,folds:r.folds.length,chosen:r.folds.filter(f=>f.choice!==null).length,accepted:r.folds.filter(f=>f.accepted).length,holdoutBaselineTrades:r.folds.reduce((s,f)=>s+f.holdoutBaseline.trades,0)}))}));
