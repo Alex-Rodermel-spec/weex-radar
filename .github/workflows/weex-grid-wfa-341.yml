@@ -1,0 +1,31 @@
+name: WEEX 341 Fibonacci grid and rolling WFA
+on:
+  push:
+    branches: [research/weex-mega-integrated-340]
+    paths: ['.github/workflows/weex-grid-wfa-341.yml','scripts/weex-grid-wfa-341.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: node scripts/weex-grid-wfa-341.mjs history WEEX341-grid-wfa.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX341-grid-wfa
+          path: WEEX341-grid-wfa.json
+          retention-days: 7
+          if-no-files-found: error
