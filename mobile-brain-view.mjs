@@ -50,3 +50,10 @@ export function unifiedExecutionView(data,now){
  const fresh=q.state==='OBSERVED'&&now-q.observedAt<120000;
  return {fresh,counts:q.counts??{},portfolioState:q.portfolioState,records:q.records.filter(r=>r.modelOnly===true&&r.portfolioState==='NOT_ALLOCATED'&&typeof r.id==='string')};
 }
+
+export function unifiedPilotMobileView(data){
+ const p=data?.unifiedPilot;
+ if(p?.policy!=='weex-unified-paper-347-v1'||p.notTrade!==true||p.ordersSent!==0||p.initial!==250)return null;
+ const balance=finite(p.balanceBeforeFunding)?p.balanceBeforeFunding:null;
+ return {...p,balance,net:balance===null?null:balance-p.initial,positions:Array.isArray(p.positions)?p.positions:[],pending:Array.isArray(p.pending)?p.pending:[],history:Array.isArray(p.history)?p.history:[]};
+}
