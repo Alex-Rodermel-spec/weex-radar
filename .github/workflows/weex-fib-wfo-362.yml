@@ -1,0 +1,41 @@
+name: WEEX 362 Fibonacci WFO research
+on:
+  pull_request:
+    paths:
+      - 'lib/fib-wfo-362.mjs'
+      - 'scripts/weex-fib-wfo-362.mjs'
+      - '.github/workflows/weex-fib-wfo-362.yml'
+      - 'test/fib-wfo-362.test.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-fib-wfo-362
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'weex-362-fib-history-wfo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: node --test test/fib-wfo-362.test.mjs
+      - run: node --max-old-space-size=4096 scripts/weex-fib-wfo-362.mjs history weex362-fib-wfo.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX362-fib-wfo-research
+          path: weex362-fib-wfo.json
+          retention-days: 7
+          if-no-files-found: error
