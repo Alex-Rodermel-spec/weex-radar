@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sessionContext,createSessionStudy,recordSessionStudy,sessionStudyView} from '../lib/global-session-intelligence.mjs';
+import {stepScenarioEconomics,scenarioEconomicsView} from '../lib/scenario-entry-economics.mjs';
+const date=s=>Date.parse(s), M=60000;
+test('global sessions use local IANA time and account for US/EU DST mismatch',()=>{
+ assert.deepEqual(sessionContext(date('2026-12-14T01:00:00Z')),{session:'SYDNEY+TOKYO',berlinHour:2,berlinDay:'WEEKDAY'});
+ assert.equal(sessionContext(date('2026-12-14T13:00:00Z')).session,'LONDON+NEW_YORK');
+ assert.equal(sessionContext(date('2026-03-16T12:00:00Z')).session,'LONDON+NEW_YORK');
+ assert.equal(sessionContext(date('2026-03-02T12:00:00Z')).session,'LONDON');
+ assert.equal(sessionContext(date('2026-12-12T12:00:00Z')).session,'OFF_REFERENCE_WINDOWS');
+ assert.equal(sessionContext(date('2026-12-13T22:00:00Z')).session,'SYDNEY');
+ assert.equal(sessionContext(null),null);
+});
+test('separate dimensions, missing and skipped distinct, paired opportunity net and stress',()=>{
+ const t=date('2026-12-14T13:00:00Z'),s=createSessionStudy(t),p={key:'CRYPTO/SHORT',first:t};
+ const b={grossBps:20,netBps:-10};
+ recordSessionStudy(s,p,{BASE:b,RETEST_5:{skipped:true},COST_RR:null,ATR_COST:{grossBps:45,netBps:15}});
+ recordSessionStudy(s,p,null);
+ recordSessionStudy(s,p,{BASE:{skipped:true},RETEST_5:{skipped:true}});
+ const v=sessionStudyView(s);
+ assert.equal(v.cohorts.length,3);assert.equal(v.settled,3);
+ const a=v.cohorts.find(c=>c.key.endsWith('/SESSION/LONDON+NEW_YORK')).arms;
+ const base=a.find(z=>z.arm==='BASE'),r=a.find(z=>z.arm==='RETEST_5');
+ assert.equal(base.expected,3);assert.equal(base.missing,1);assert.equal(base.skipped,1);assert.equal(base.n,1);
+ assert.equal(base.meanStressBps,-20);assert.equal(base.meanPerOpportunityBps,-5);assert.equal(r.meanPairedLiftBps,5);
+ assert.equal(v.automaticPromotion,false);assert.equal(v.ordersSent,0);
+});
+test('migration does not backfill old pending seeds and duplicate cycle is idempotent',()=>{
+ const T=date('2026-12-14T13:00:00Z'),now=T-M+1000,slot=T-M;
+ const scenario={state:'WAIT_ENTRY',triggerObservedAt:now,first:T,checkFrom:slot,d:1,entry:100,stop:99.5,take1:100.5,take2:101};
+ const row={symbol:'ETHUSDT',group:'CRYPTO',at:now,book:{spreadBps:4},closedBars:[],lifecycle:{available:true,observedAt:now,scenario}};
+ const s=stepScenarioEconomics(null,[row],[],slot,now);assert.equal(scenarioEconomicsView(s).sessionStudy.pending,1);
+ assert.equal(stepScenarioEconomics(s,[row],[],slot,now),s);
+ const old=structuredClone(s);delete old.sessionStudy;delete old.pending[0].sessionStudy;
+ const done=stepScenarioEconomics(old,[],[],T+33*M,T+33*M+1000);
+ assert.equal(scenarioEconomicsView(done).sessionStudy.settled,0);
+ const fresh=stepScenarioEconomics(s,[],[],T+33*M,T+33*M+1000);
+ assert.equal(scenarioEconomicsView(fresh).sessionStudy.settled,1);
+ assert.equal(scenarioEconomicsView(fresh).sessionStudy.cohorts[0].arms[0].missing,1);
+});
