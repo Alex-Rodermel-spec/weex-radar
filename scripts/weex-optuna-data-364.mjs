@@ -20,9 +20,12 @@ for(const symbol of symbols){
  bars.sort((a,b)=>a.t-b.t);const r=prepareTuningAnchors(bars,group,symbol,{start,end});all.push(...r.anchors);coverage[symbol]={bars:bars.length,missingBuy,...r.diag};
 }
 console.log(JSON.stringify({ready:true,start,end,symbols,coverage,groups:[...new Set(symbols.map(memoryGroup))]}));
-for await(const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})){
- try{const q=JSON.parse(line);if(q.stop===true)break;
+const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
+for await(const line of rl){
+ try{const q=JSON.parse(line);if(q.stop===true){rl.close();break;}
   if(!['CRYPTO','METALS','FX','EQUITY'].includes(q.group)||!['IMPULSE_TREND','CALM_TREND'].includes(q.regime)||!Number.isSafeInteger(q.start)||!Number.isSafeInteger(q.end)||q.start<start||q.end>end||q.start>=q.end)throw Error('INVALID_WINDOW');
   console.log(JSON.stringify({id:q.id,metrics:evaluateTuning(all,q.group,q.regime,q.start,q.end,q.cfg??null,36)}));
  }catch(e){console.log(JSON.stringify({error:String(e)}));}
 }
+
+rl.close();process.stdin.pause();
