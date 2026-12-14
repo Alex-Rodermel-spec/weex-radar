@@ -1,0 +1,61 @@
+name: WEEX 339 full 60-day independent research
+on:
+  push:
+    branches: [research/weex-history-export-339]
+    paths: ['.github/workflows/weex-benchmark-full-339.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-339-full-research
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: benchmark, script: scripts/weex-benchmark-339.mjs}
+          - {kind: forecast, script: scripts/weex-forecast-replay-339.mjs}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.kind == 'forecast'
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - name: Validate source coverage
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const dirs=fs.readdirSync('history');
+          if(dirs.length!==6)throw Error('EXPECTED_SIX_SHARDS');
+          let bars=0, missing=0, funding=0, failed=0;
+          const manifests=dirs.map(d=>JSON.parse(fs.readFileSync('history/'+d+'/manifest.json'))).sort((a,b)=>a.fromMs-b.fromMs);
+          for(let i=0;i<6;i++){
+            const m=manifests[i];
+            if(m.fromMs!==Date.parse('2026-10-15T00:00:00Z')+i*864000000 || m.toMs-m.fromMs!==864000000 || Object.keys(m.symbols).length!==12)throw Error('INVALID_SHARD');
+            for(const s of Object.values(m.symbols)){bars+=s.bars;missing+=s.missingMinutes;funding+=s.fundingRecords;failed+=s.failedRequests;}
+          }
+          if(bars+missing!==1036800)throw Error('COVERAGE_MISMATCH');
+          console.log('FULL_SOURCE_COVERAGE '+JSON.stringify({bars,missing,funding,failed,shards:6}));
+          JS
+      - run: node --check "${{ matrix.script }}"
+      - name: Replay fixed research protocol
+        run: node --max-old-space-size=4096 "${{ matrix.script }}" history "WEEX339-${{ matrix.kind }}-60d.json"
+      - name: Preserve report
+        uses: actions/upload-artifact@v4
+        with:
+          name: WEEX339-${{ matrix.kind }}-60d
+          path: WEEX339-${{ matrix.kind }}-60d.json
+          retention-days: 7
+          if-no-files-found: error
