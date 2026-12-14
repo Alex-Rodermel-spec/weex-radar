@@ -1,4 +1,5 @@
-// Desktop-only renderer. All values come from saved server aggregates.
+// Desktop renderer. Saved server aggregates plus an explicitly separate LIVE display overlay.
+import {liveRole} from './paper-live-view.mjs';
 const GROUP={CRYPTO:'Крипто',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
 const LABEL={TRAIN:'Обучение',HOLDOUT:'Независимая проверка',MONITOR:'Контроль',ACTIVE:'Активен',FRESH:'Сохранено',STALE:'Устарело',NO_DATA:'Нет свежих данных',DISABLED:'Выключено',UNAVAILABLE:'Недоступно',FORWARD_COLLECTING:'Проверяется',NO_HISTORICAL_NOMINATION:'Нет кандидата',RESEARCH_ADVANTAGE:'Исследовательское преимущество',REJECTED:'Отклонён',INSUFFICIENT_FORWARD:'Мало данных',INSUFFICIENT_FORWARD_SAMPLE:'Мало данных',COLLECTING:'Сбор данных',PAPER_CHALLENGER_SELECTED:'Выбран в исследовании',HOLDOUT_REJECTED:'Отклонён на проверке',RESEARCH_SELECTED:'Выбран в исследовании',TRAIN_FROZEN:'Зафиксирован кандидат'};
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?String(n):'—';
@@ -43,6 +44,7 @@ export function renderEvolution(root,data){
  const up=data.unifiedPilot;
  if(up){const usd=x=>Number.isFinite(x)?x.toFixed(2)+' USD':'—';root.append(el('p','MEGA #347 · ЕДИНЫЙ PAPER · '+up.state,'evo-heading'),el('small','Эксперимент, не доказана доходность · '+local(up.startAt)+' → '+local(up.endAt)+' · реальные ордера 0 · funding и ликвидация не проверены.'));
  root.append(table(['Старт','Баланс*','Эквити*','Просадка*','Сделок'],[[usd(up.initial),usd(up.balanceBeforeFunding),usd(up.equityBeforeFunding),usd(up.maxDrawdownBeforeFunding),fmt(up.trades)]]));root.append(el('small','Циклы '+fmt(up.cycles)+' · пропуски '+fmt(up.missingCycles)+' · кандидаты '+fmt(up.offered)+' · на проверку '+fmt(up.admitted)+' · '+(up.halt??up.reason??('X'+(up.leverage??1)+' · до '+(up.maxConcurrent??1)+' позиций'))));
+ if(!document.documentElement.classList.contains('mobile-brain')){const live=details('LIVE · открытые позиции · оценка до funding');live.open=true;live.append(liveRole(el('small','Подключение'),'status'),liveRole(el('b','—'),'equity'),el('small','Открытый PnL'),liveRole(el('b','—'),'total'));for(const pos of up.positions??[]){const r=el('div');r.dataset.paperLiveId=pos.id;r.append(el('b',pos.symbol+' · '+(pos.d===1?'LONG':'SHORT')+' · X'+(pos.leverage??1)),el('small','Текущая цена / PnL / время'),liveRole(el('b','—'),'price'),el('small','PnL'),liveRole(el('b','—'),'pnl'),el('small','В позиции'),liveRole(el('b','—'),'elapsed'),liveRole(el('small','Серверный снимок'),'source'));live.append(r);}root.append(live);}
  const d=details('MEGA #347 · единый журнал');d.append(table(['Рынок','ID','Вход','Цена входа','Выход','Цена выхода','Нетто*','Причина'],(up.history??[]).slice().reverse().map(h=>[h.symbol+' '+h.direction+' · X'+(h.leverage??1),h.id,local(h.entryAt),fmt(h.entryPrice),local(h.exitAt),fmt(h.exitPrice),usd(h.netBeforeFunding),h.reason])));d.append(table(['Рынок','ID','Вход','Цена входа','Текущая','SL','TP','PnL*','Funding'],(up.positions??[]).map(p=>[p.symbol+' '+(p.d===1?'LONG':'SHORT')+' · X'+(p.leverage??1),p.id,local(p.entryAt),fmt(p.entryPrice),fmt(p.mark),fmt(p.stop),fmt(p.target),usd(p.markNetBeforeFunding),p.funding??'UNKNOWN'])));d.append(table(['Причина','Количество'],Object.entries(up.reasons??{})));root.append(d);}
  const mp=data.megaPaper;
  if(mp){
@@ -181,11 +183,11 @@ export function renderEvolution(root,data){
  d.append(el('small','Сильные движения: '+label(j.strongStatus)));root.append(d);}
  if(data.groups){const d=details('SELF EVOLUTION · 4 рынка');d.append(table(['Группа','Фаза','Измерено','Выбор'],data.groups.map(g=>[GROUP[g.group]??g.group,label(g.phase),fmt(g.measured)+' / '+fmt(g.expected),g.selected??'—'])));root.append(d);}
 }
-export function attachEvolutionPanel(root,button,{onData,onError,intervalMs=120000}={}){
+export function attachEvolutionPanel(root,button,{onData,onError,afterRender,intervalMs=120000}={}){
  if(!root||!button)return;
  let busy=false;
  async function refresh(){if(busy)return;busy=true;button.disabled=true;
- try{const r=await fetch('/api/signals?mode=evolution-status',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('status');const data=await r.json();onData?.(data);renderEvolution(root,data);}
+ try{const r=await fetch('/api/signals?mode=evolution-status',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('status');const data=await r.json();onData?.(data);renderEvolution(root,data);afterRender?.();}
  catch{onError?.();root.replaceChildren(el('p','SELF EVOLUTION · серверные данные недоступны','neutral'));}
  finally{busy=false;button.disabled=false;}
  }
