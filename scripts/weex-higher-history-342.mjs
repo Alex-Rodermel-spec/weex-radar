@@ -15,8 +15,9 @@ function parse(raw,from,to,dt){
 }
 async function collect(symbol,interval,dt,days){
  const from=END-days*DAY,map=new Map(),failures=[],invalid=0;let bad=invalid;
- for(let a=from;a<END;a+=100*dt){
-  const b=Math.min(END,a+100*dt);
+ const chunk=Math.min(100*dt,25*DAY);
+ for(let a=from;a<END;a+=chunk){
+  const b=Math.min(END,a+chunk);
   try{const rows=await get({symbol,interval,startTime:a,endTime:b-1,limit:100,priceType:'LAST'});
    for(const raw of rows){const x=parse(raw,a,b,dt);if(!x){bad++;continue;}if(map.has(x.t)&&JSON.stringify(map.get(x.t))!==JSON.stringify(x))map.set(x.t,null);else if(!map.has(x.t))map.set(x.t,x);}
   }catch(e){failures.push({from:a,to:b,error:String(e)});}
@@ -32,7 +33,7 @@ function weekly(d){const m=new Map(d.bars.map(b=>[b.t,b])),bars=[];const offset=
 const summaries=[];let cursor=0;
 await Promise.all(Array.from({length:5},async()=>{while(cursor<SYMBOLS.length){const symbol=SYMBOLS[cursor++];const h=await collect(symbol,'4h',H4,365),d=await collect(symbol,'1d',DAY,730),w=weekly(d);
  await fs.writeFile(out+'/'+symbol+'.json',JSON.stringify({symbol,h4:h,d1:d,w1:w,notTrade:true}));
- const row={symbol,h4:h.bars.length,h4Expected:h.expected,h4Tail:h.tail,h4Missing:h.missing,d1:d.bars.length,d1Expected:d.expected,d1Tail:d.tail,w1:w.length,failed:h.failures.length+d.failures.length,invalid:h.invalid+d.invalid};summaries.push(row);console.log('HISTORY342_SYMBOL '+JSON.stringify(row));}}));
+ const row={symbol,h4:h.bars.length,h4Expected:h.expected,h4Tail:h.tail,h4Missing:h.missing,d1:d.bars.length,d1Expected:d.expected,d1Tail:d.tail,w1:w.length,failed:h.failures.length+d.failures.length,exampleFailure:[...h.failures,...d.failures][0]?.error??null,invalid:h.invalid+d.invalid};summaries.push(row);console.log('HISTORY342_SYMBOL '+JSON.stringify(row));}}));
 const summary={symbols:summaries.sort((a,b)=>a.symbol.localeCompare(b.symbol)),requests,notTrade:true,notes:'Missing bars not filled; noncrypto holidays not inferred. No actual fills, orderbook or historical funding included. Weekly derived from complete 7 daily bars only.'};
 await fs.writeFile(out+'/manifest.json',JSON.stringify(summary,null,2));console.log('HISTORY342_SUMMARY '+JSON.stringify(summary));
 if(!summaries.some(s=>s.h4>0&&s.d1>0))process.exitCode=2;
