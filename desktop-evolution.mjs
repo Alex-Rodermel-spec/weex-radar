@@ -30,6 +30,10 @@ export function renderEvolution(root,data){
  d.append(el('small','*Модельные значения до funding. Не доказательство доходности.'));
  if(ct.planRejections?.length){d.append(el('p','Причины отсутствия плана входа','evo-heading'));d.append(table(['Рынок','Источники','Причина','Деталь','Время'],ct.planRejections.slice().reverse().map(x=>[x.symbol+' '+x.direction,(x.sources??[]).join(' · '),x.reason,x.detail??'—',local(x.at)])));}}
  if(gate)d.append(el('small',(gate.reasons??[]).join(' · ')));root.append(d);}
+ const up=data.unifiedPilot;
+ if(up){const usd=x=>Number.isFinite(x)?x.toFixed(2)+' USD':'—';root.append(el('p','MEGA #347 · ЕДИНЫЙ PAPER · '+up.state,'evo-heading'),el('small','Эксперимент, не доказана доходность · '+local(up.startAt)+' → '+local(up.endAt)+' · реальные ордера 0 · funding неизвестен.'));
+ root.append(table(['Старт','Баланс*','Эквити*','Просадка*','Сделок'],[[usd(up.initial),usd(up.balanceBeforeFunding),usd(up.equityBeforeFunding),usd(up.maxDrawdownBeforeFunding),fmt(up.trades)]]));root.append(el('small','Циклы '+fmt(up.cycles)+' · пропуски '+fmt(up.missingCycles)+' · кандидаты '+fmt(up.offered)+' · на проверку '+fmt(up.admitted)+' · '+(up.halt??up.reason??'X1')));
+ const d=details('MEGA #347 · единый журнал');d.append(table(['Рынок','ID','Вход','Цена входа','Выход','Цена выхода','Нетто*','Причина'],(up.history??[]).slice().reverse().map(h=>[h.symbol+' '+h.direction,h.id,local(h.entryAt),fmt(h.entryPrice),local(h.exitAt),fmt(h.exitPrice),usd(h.netBeforeFunding),h.reason])));d.append(table(['Рынок','ID','Вход','Цена','PnL*'],(up.positions??[]).map(p=>[p.symbol,p.id,local(p.entryAt),fmt(p.mark),usd(p.markNetBeforeFunding)])));d.append(table(['Причина','Количество'],Object.entries(up.reasons??{})));root.append(d);}
  const mp=data.megaPaper;
  if(mp){
   const usd=x=>Number.isFinite(x)?x.toFixed(2)+' USD':'—';
