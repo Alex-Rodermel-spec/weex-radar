@@ -20,6 +20,20 @@ export function renderEvolution(root,data){
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
  if(data.marketCoverage)root.append(el('small','Полная запись '+fmt(data.marketCoverage.full)+' · только цена '+fmt(data.marketCoverage.priceOnly)+' · нет данных '+fmt(data.marketCoverage.unavailable)));
  for(const p of data.marketCoverage?.diagnostics??data.partialMarkets??[])root.append(el('small',p.symbol+' · только цена, не вход · '+(p.detail==='SPREAD_EXCEEDS_10BPS_EACH_SIDE'?'спред шире рабочего диапазона ±10 bps':p.detail==='NO_CONFIRMED_EXECUTED_VOLUME'?'нет подтверждённого объёма':p.reason)+' · спред '+pct(p.spreadBps),'neutral'));
+ const mp=data.megaPaper;
+ if(mp){
+  const usd=x=>Number.isFinite(x)?x.toFixed(2)+' USD':'—';
+  root.append(el('p','MEGA #341 · НОВЫЙ ТЕСТ $250 · '+label(mp.state),'evo-heading'));
+  root.append(el('small','Отдельный виртуальный счёт с нуля · '+local(mp.startAt)+' → '+local(mp.endAt)+' · циклы '+fmt(mp.cycles)+' · пропуски '+fmt(mp.missingCycles)+' · реальные ордера 0. Не доказана прибыльность.'));
+  root.append(table(['Старт','Баланс*','Эквити*','Просадка*','Сделок'],[[usd(mp.initial),usd(mp.balanceBeforeFunding),usd(mp.equityBeforeFunding),usd(mp.maxDrawdownBeforeFunding),fmt(mp.trades)]]));
+  root.append(el('small','*До funding. Публичная оценка funding '+usd(mp.estimatedFunding)+' · баланс с доступной оценкой '+usd(mp.balanceWithPublicFundingEstimate)+' · '+(mp.publicFundingCoverage??'—')+'. Не фактический счёт биржи.'));
+  root.append(el('small','Состояние: '+(mp.halt??(mp.position?mp.position.symbol+' '+(mp.position.d===1?'LONG':'SHORT'):mp.pending?'Ожидает '+mp.pending.symbol:'Нет позиции'))+' · один сценарий · X1 · без автоматического допуска к реальным ордерам.'));
+  const d=details('MEGA #341 · журнал нового теста');
+  d.append(table(['Рынок','Вход','Выход','Цена входа','Цена выхода','Нетто*','Funding','Причина'],(mp.history??[]).slice().reverse().map(h=>[h.symbol+' '+h.direction,local(h.entryAt),local(h.exitAt),fmt(h.entryPrice),fmt(h.exitPrice),usd(h.netBeforeFunding),h.fundingState??'—',h.reason])));
+  d.append(table(['Причина пропуска','Количество'],Object.entries(mp.reasons??{})));
+  d.append(el('small','Исторические контрольные портфели ниже сохранены отдельно. Не складывать капиталы.'));
+  root.append(d);
+ }
  const all=data.allSignals;
  if(all){root.append(el('p','ALL SIGNALS · MULTI AUTO TRADER · '+label(all.state),'evo-heading'));
  const eur=x=>Number.isFinite(x)?x.toFixed(2)+' €':'—';
