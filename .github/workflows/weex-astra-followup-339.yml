@@ -1,0 +1,36 @@
+name: WEEX 339 Astra follow-up exploratory
+on:
+  push:
+    branches: [research/weex-history-export-339]
+    paths: ['.github/workflows/weex-astra-followup-339.yml', 'scripts/weex-astra-followup-339.mjs']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-339-astra-followup
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220852156
+          pattern: WEEX-339-60d-*
+          path: history
+          merge-multiple: false
+      - run: |
+          node --check scripts/weex-astra-followup-339.mjs
+          node scripts/weex-astra-followup-339.mjs history WEEX339-astra-followup.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX339-astra-followup
+          path: WEEX339-astra-followup.json
+          retention-days: 7
+          if-no-files-found: error
