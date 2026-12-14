@@ -85,3 +85,26 @@ test('canonical source provenance keeps CORE and MTF, preserves declared receipt
  const a=btc(run([p,receipt({id:'m',source:'MTF',receipts:{}})]));
  assert.deepEqual(a.sources,['CORE','FOLLOWER','MTF','RADAR']);assert.deepEqual(a.observedReceiptSources,['FOLLOWER','RADAR']);assert.equal(a.receiptStates.FORECAST,'ALIGNED');assert.equal(a.receiptStates.FOLLOWER,'UNKNOWN');assert.equal(a.routes.ALL_THREE,false);
 });
+
+test('receipt audit distinguishes direct, declared, alignment-only, invalid and absent evidence without inferring scan health',()=>{
+ const s=run([receipt({source:'RADAR',receiptSources:['FOLLOWER'],receipts:{FORECAST:'ALIGNED'}}),
+ receipt({symbol:'ETHUSDT',source:'FORECAST',id:'invalid',at:now+1})]);
+ const a=s.sourceAudit;
+ assert.equal(a.inputState,'OBSERVED');assert.equal(a.inputRows,2);assert.equal(a.marketsWithCandidates,2);
+ assert.equal(a.sources.RADAR.directMarkets,1);
+ assert.equal(a.sources.FOLLOWER.declaredMarkets,1);
+ assert.equal(a.sources.FORECAST.alignmentMarkets,1);
+ assert.equal(a.sources.FORECAST.invalidMarkets,1);
+ assert.equal(a.sources.FORECAST.noEvidenceMarkets,29);
+ assert.equal(a.sources.FORECAST.scanState,'UNKNOWN');
+ assert.equal(btc(s).receiptStates.RADAR,'UNKNOWN');
+ assert.equal(btc(s).tradeReady,false);assert.equal(s.ordersSent,0);
+});
+test('empty versus missing snapshot is explicit; neither proves source scan health',()=>{
+ const e=run([]),m=canonicalDecisions([],[market()],[],t,now);
+ assert.equal(e.sourceAudit.inputState,'OBSERVED');assert.equal(e.sourceAudit.inputRows,0);
+ assert.equal(m.sourceAudit.inputState,'COMMON_INPUT_MISSING');assert.equal(m.sourceAudit.inputRows,null);
+ for(const a of [e,m])for(const x of Object.values(a.sourceAudit.sources)){
+  assert.equal(x.noEvidenceMarkets,31);assert.equal(x.scanState,'UNKNOWN');
+ }
+});
