@@ -1,0 +1,88 @@
+name: WEEX 365 rolling history and Optuna
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/weex-rolling-365.yml']
+  schedule:
+    - cron: '15 2 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/weex-rolling-365.yml','scripts/weex-history-365.mjs','scripts/weex-collect-artifacts-365.py','scripts/weex-optuna-data-364.mjs','scripts/weex-optuna-364.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: weex-rolling-365-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'weex-365-rolling-research-astra')
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      end: ${{ steps.plan.outputs.end }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime as d, json, os
+          day=d.timedelta(days=1); today=d.datetime.now(d.timezone.utc).date(); end=today-today.weekday()*day
+          event=os.environ["EVENT"]
+          if event=="pull_request":
+              a=end.isoformat()
+              shards=[{"start":a+"T00:00:00Z","end":a+"T01:40:00Z","name":"WEEX-365-SMOKE"}]
+          else:
+              n=1 if event=="schedule" else 11
+              shards=[{"start":(end-i*7*day).isoformat()+"T00:00:00Z","end":(end-(i-1)*7*day).isoformat()+"T00:00:00Z","name":"WEEX-365-"+(end-i*7*day).isoformat()} for i in range(n,0,-1)]
+          print("matrix="+json.dumps(shards,separators=(",",":")))
+          print("end="+end.isoformat())
+          PY
+  collect:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node scripts/weex-history-365.mjs "${{ matrix.shard.start }}" "${{ matrix.shard.end }}" history
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.shard.name }}
+          path: history/
+          retention-days: 84
+          if-no-files-found: error
+  tune:
+    if: github.event_name != 'pull_request'
+    needs: [plan,collect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Assemble exactly eleven complete UTC week manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/weex-collect-artifacts-365.py "${{ needs.plan.outputs.end }}" history
+      - run: python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check optuna==4.8.0
+      - run: .venv/bin/python scripts/weex-optuna-364.py history weex365-optuna.json --rolling
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEEX365-optuna-${{ needs.plan.outputs.end }}
+          path: weex365-optuna.json
+          retention-days: 84
+          if-no-files-found: error

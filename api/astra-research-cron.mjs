@@ -9,7 +9,9 @@ export default async function handler(req,res){
  if(process.env.VERCEL_ENV!=='production'||!memoryEnabled(process.env,Date.now()))return res.status(200).json({state:'DISABLED'});
  const now=Date.now(),slot=Math.floor(now/60000)*60000;
  let batch=null;for(let i=1;i<=4&&!batch;i++)batch=await readBatch(slot-i*60000);
- const result=await runAstraWeek(batch,now);
+ // Vercel injects the runtime OIDC token into the function request header.
+ const runtimeToken=req.headers['x-vercel-oidc-token'];
+ const result=await runAstraWeek(batch,now,{token:typeof runtimeToken==='string'&&runtimeToken?runtimeToken:process.env.VERCEL_OIDC_TOKEN});
  console.info('WEEX_ASTRA_WEEKLY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
  const {review,...safe}=result;return res.status(200).json(safe);
 }

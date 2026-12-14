@@ -11,9 +11,9 @@ def qualifies(m,n):
     return m["known"]==m["opportunities"] and m["trades"]>=n and m["net"]>0 and m["stress"]>0 and m["pf"] is not None and m["pf"]>=1.25
 def fitness(m):
     return m["stress"]/max(1,m["opportunities"])
-def run(archive,out):
+def run(archive,out,rolling=False):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
-    proc=subprocess.Popen(["node","--max-old-space-size=4096","scripts/weex-optuna-data-364.mjs",archive],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
+    proc=subprocess.Popen(["node","--max-old-space-size=4096","scripts/weex-optuna-data-364.mjs",archive]+(["--rolling"] if rolling else []),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
     seq=0
     def receive():
         line=proc.stdout.readline()
@@ -71,7 +71,7 @@ def run(archive,out):
                             fold.update(test=test,baseline_test=baseline,state="MODELED_POSITIVE_FOLD" if qualifies(test,minimum) and test["net"]>baseline["net"] and test["stress"]>baseline["stress"] else "HOLDOUT_REJECTED")
                     windows.append(fold)
                 reports.append(dict(group=group,regime=regime,state="RESEARCH_COMPLETE" if windows else "INSUFFICIENT_HISTORY",folds=windows))
-        result=dict(policy="optuna-weex-proxy-364-v1",source=source,reports=reports,queries=seq,costBps=36,stressExtraBps=10,costsVerified=False,portfolioVerified=False,pristineHoldout=False,automaticPromotion=False,ordersSent=0,notes="Same #362 causal Fib research kernel; expanded candidate parameters and closed-bar filters. 40 TPE trials/fold; mode on discrete domains plus neighbor check. Not full #361 strategy, exact ATR ZigZag, EMA period optimization, real funding, actual fills or full portfolio. Reused archive; no active configuration output.")
+        result=dict(activation={"state":"RESEARCH_ONLY","blockedBy":["FULL_PORTFOLIO_ENGINE_NOT_VALIDATED","ACTUAL_COSTS_NOT_VERIFIED","FRESH_INDEPENDENT_FORWARD_REQUIRED"],"mayWriteActiveConfig":False},policy="optuna-weex-proxy-364-v1",source=source,reports=reports,queries=seq,costBps=36,stressExtraBps=10,costsVerified=False,portfolioVerified=False,pristineHoldout=False,automaticPromotion=False,ordersSent=0,notes="Same #362 causal Fib research kernel; expanded candidate parameters and closed-bar filters. 40 TPE trials/fold; mode on discrete domains plus neighbor check. Not full #361 strategy, exact ATR ZigZag, EMA period optimization, real funding, actual fills or full portfolio. Reused archive; no active configuration output.")
         with open(out,"w") as f:json.dump(result,f,indent=2,allow_nan=False)
         print("OPTUNA364_SUMMARY "+json.dumps(dict(queries=seq,sourceSymbols=len(source["symbols"]),reports=[dict(group=r["group"],regime=r["regime"],state=r["state"],folds=[{k:f[k] for k in ("trials","qualified","max_train_trades","insufficient_trades","positive_modeled_trials","state")} for f in r["folds"]]) for r in reports])))
     finally:
@@ -83,4 +83,4 @@ def run(archive,out):
             except subprocess.TimeoutExpired:
                 proc.kill();proc.wait();raise
             if code!=0: raise RuntimeError(f'JS simulator exit {code}')
-if __name__=="__main__":run(sys.argv[1] if len(sys.argv)>1 else "history",sys.argv[2] if len(sys.argv)>2 else "weex364-optuna.json")
+if __name__=="__main__":run(sys.argv[1] if len(sys.argv)>1 else "history",sys.argv[2] if len(sys.argv)>2 else "weex364-optuna.json","--rolling" in sys.argv[3:])
