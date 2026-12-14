@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createUnifiedPilot,stepUnifiedPilot,runUnifiedPilot,unifiedPilotView,PILOT} from '../lib/unified-paper-pilot-347.mjs';
+import {createUnifiedPilot,stepUnifiedPilot,runUnifiedPilot,unifiedPilotView,PILOT,applyOwnerPaperMode,applyDynamicCapacity,applyEntryQuality} from '../lib/unified-paper-pilot-347.mjs';
 import {unifiedPilotMobileView} from '../mobile-brain-view.mjs';
 const M=60000,t=1800000000000,now=t+2000;
 const p={id:'a',symbol:'BTCUSDT',key:'CRYPTO/LONG',source:'SMART_LINKED',d:1,first:t+2*M,checkFrom:t,observedAt:now,level:100,stop:98,take1:102,target:104,cost:30};
@@ -36,3 +36,43 @@ test('pilot does not open on missing fresh data and finishes without restarting'
 });
 
 test('pilot does not use later spread to choose an earlier modeled fill',()=>{let s=stepUnifiedPilot(createUnifiedPilot(t),timing,life,rows(t),t,now);const at=t+3*M;s=stepUnifiedPilot(s,{slot:at,pending:[]},{slot:at,observedAt:at+1000,records:{}},rows(at).map(r=>({...r,book:{spreadBps:99}})),at,at+1000);assert.equal(s.positions.length,1);assert.equal(s.positions[0].cost,30);});
+
+test('361 entry quality is owner-capacity only and preserves history and balance',()=>{
+ const old=createUnifiedPilot(t);
+ assert.equal(applyEntryQuality(old,t),old);
+ const owner=applyDynamicCapacity(applyOwnerPaperMode(old,t),t);
+ const next=applyEntryQuality(owner,t);
+ assert.equal(next.balance,owner.balance);
+ assert.deepEqual(next.history,owner.history);
+ assert.deepEqual(next.positions,owner.positions);
+ assert.deepEqual(next.pending,owner.pending);
+ assert.equal(next.entryQuality.minNetRR,1);
+ assert.equal(applyEntryQuality(next,t+M),next);
+ assert.equal(unifiedPilotView(next).entryQuality.policy,'paper-entry-economics-361-v1');
+});
+test('361 rejects a positive target with low net RR at fill, but retains frozen controls',()=>{
+ const q={...p,take1:101,target:102};
+ let owner=applyDynamicCapacity(applyOwnerPaperMode(createUnifiedPilot(t),t),t);
+ let s=stepUnifiedPilot(applyEntryQuality(owner,t),{slot:t,pending:[q]},life,rows(t),t,now);
+ assert.equal(s.pending.length,1);
+ for(let i=1;i<=3;i++)s=step(s,t+i*M);
+ assert.equal(s.positions.length,0);
+ assert.equal(s.reasons.LOW_FILL_NET_RR,1);
+ assert.equal(s.balance,250);
+ assert.equal(s.ordersSent,0);
+ let control=stepUnifiedPilot(owner,{slot:t,pending:[q]},life,rows(t),t,now);
+ for(let i=1;i<=3;i++)control=step(control,t+i*M);
+ assert.equal(control.positions.length,1);
+});
+test('361 allows valid fills and leaves previously opened positions alone',()=>{
+ let owner=applyDynamicCapacity(applyOwnerPaperMode(createUnifiedPilot(t),t),t);
+ let s=stepUnifiedPilot(applyEntryQuality(owner,t),timing,life,rows(t),t,now);
+ for(let i=1;i<=3;i++)s=step(s,t+i*M);
+ assert.equal(s.positions.length,1);
+ assert.equal(s.positions[0].id,'a');
+ let old=stepUnifiedPilot(owner,{slot:t,pending:[{...p,take1:101,target:102}]},life,rows(t),t,now);
+ for(let i=1;i<=3;i++)old=step(old,t+i*M);
+ const next=applyEntryQuality(old,t+4*M);
+ assert.deepEqual(next.positions,old.positions);
+ assert.equal(step(next,t+4*M).positions.length,1);
+});
