@@ -36,7 +36,7 @@ export function cockpitView(data,now){
  const gross=historyComplete?p.history.reduce((s,t)=>s+t.netBeforeFunding,0)+cost:null;
  return {fresh,available:['FRESH','STALE'].includes(data?.state),commit:data?.commit??null,at:data?.completedAt,groups,qualified,active,measured,profiles:profiles?{state:profiles.state,phase:profiles.phase,cycles:count(profiles.cycles),missing:count(profiles.missingCycles),resolved:count(profiles.resolved),pending:count(profiles.pending)}:null,
  replay:{state:replayFresh?replay.state:replay?'STALE':'NOT_CHECKED',at:replay?.slot},
- astra:{state:data?.astra?.state??'UNKNOWN',review:review?.state==='REVIEW_RECEIVED'?review.review??null:null,at:review?.at,currentReview},
+ astra:{state:data?.astra?.state??'UNKNOWN',review:review?.state==='REVIEW_RECEIVED'?review.review??null:null,at:review?.at,currentReview,hourlyLocal:fresh?data?.astra?.hourlyLocal??null:null},
  archive:archive?{state:archive.state,rotation:archive.rotationRequired===true,backup:archive.independentBackup===true,count:count(archive.verifiedCount)}:null,
  study:study?{state:study.state,phase:study.phase,cycles:count(study.cycles),resolved:count(study.resolved),pending:count(study.pending),missing:count(study.missingCycles),candidates:Object.values(study.candidates??{}).filter(x=>x.arm).length,holdout:Object.values(study.candidates??{}).filter(x=>x.holdoutPassed).length}:null,
  pilotReplay:fresh&&finite(data?.pilotReplay?.slot)&&now-data.pilotReplay.slot<3*M?data.pilotReplay.state:'NOT_CHECKED',
@@ -89,6 +89,7 @@ export function renderCockpit(root,data,now,{refresh,studyRender}={}){
  wrap.append(el('h3','ЭКОНОМИКА И ОБУЧЕНИЕ'));
  const econ=el('div',undefined,'mb369-grid');econ.append(item('До расходов',money(p?.gross),'Закрытая история',tone(p?.gross)),item('Модельные расходы',finite(p?.cost)?usd(p.cost):'—','Без подтверждённого funding'),item('Net PnL',money(p?.net),'До funding',tone(p?.net)),item('Win rate',finite(p?.winRate)?p.winRate.toFixed(1)+'%':'—',fmt(p?.wins)+' / '+fmt(p?.trades)+' прибыльных'));wrap.append(econ);
  const details=el('details',undefined,'mb369-review');details.append(el('summary','Последний отчёт ASTRA'));
+ if(x.astra.hourlyLocal){const h=x.astra.hourlyLocal;details.append(el('small','Локальный срез за час: '+h.state+(h.state==='OBSERVED'?' · '+fmt(h.n)+' сделок · '+money(h.netBeforeFunding)+' до funding · расходы '+money(h.modeledCost):'')));}
  if(x.astra.review){for(const [k,name] of [['finding','Вывод'],['limitation','Ограничение'],['nextTest','Следующий тест']]){details.append(el('b',name),el('p',x.astra.review[k]??'—'));}if(finite(x.astra.at))details.append(el('small',new Date(x.astra.at).toLocaleString('ru-RU',{timeZone:'Europe/Berlin'})+' · Берлин'));}else details.append(el('p','Нет подтверждённого отчёта.','muted'));
  wrap.append(details,el('h3','ПОСЛЕДНИЕ ПРОВЕРКИ'),el('small','Точный реплей: '+x.replay.state+(finite(x.replay.at)?' · '+new Date(x.replay.at).toLocaleString('ru-RU',{timeZone:'Europe/Berlin'}):'')),el('small','Новые профили: '+(pr?'завершено сценариев '+fmt(pr.resolved)+' · в проверке '+fmt(pr.pending):'нет данных')+' · допущено к портфелю '+(pr?x.active:'—')),el('p','Приоритет: ATR / расходы → H60 / H120 → Time-Decay → независимый тест. Подтверждённое улучшение PnL пока не следует из этих данных.','mb369-note'));
  root.append(wrap);
