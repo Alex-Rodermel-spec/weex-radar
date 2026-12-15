@@ -58,7 +58,7 @@ test('exact new study and actual pilot parity, compact export and no premature T
  assert.equal(entryExitReplay370(a,b).state,'EXACT_STATE_MATCH');assert.equal(pilotReplay370(a,b).state,'EXACT_PILOT_STATE_MATCH');
  const c=compact370(a),d=compact370(b);assert.equal(pilotReplay370(c,d).state,'EXACT_PILOT_STATE_MATCH');
  const r=await replay370([c,d]);assert.equal(r.complete,false);assert.equal(r.pilotChecked,1);assert.equal(r.holdoutExposed,false);
- assert.equal(Object.keys(r.groups).length,8);assert.equal(Object.keys(r.groups['FX/SHORT']).length,9);
+ assert.equal(Object.keys(r.groups).length,8);assert.equal(Object.keys(r.groups['FX/SHORT']).length,10);
  assert.equal(entryExit370View(b.entryExit370,b.slot).candidates['CRYPTO/LONG'].state,'TRAIN_COLLECTING');
  assert.equal(pilotReplay370(a,{...b,unifiedPilot:{...b.unifiedPilot,balance:999}}).state,'PILOT_STATE_MISMATCH');
  await assert.rejects(replay370([c,{...d,entryExit370:{...d.entryExit370,offered:42}}]),/PARITY_FAILED/);
@@ -94,4 +94,12 @@ test('encrypted local archive verification and mobile snapshot digest are indepe
   const d={state:'FRESH',completedAt:T,commit:'test',unifiedPilot:{policy:'weex-unified-paper-347-v1',notTrade:true,ordersSent:0,initial:250,balanceBeforeFunding:249,slot:T,trades:1,history:[{id:'one',symbol:'BTCUSDT',direction:'LONG',netBeforeFunding:-1,costBps:20,notional:100}],positions:[],pending:[]}};
   const doc=await ledgerSnapshot370(d,T+1000);assert.equal(doc.sha256,createHash('sha256').update(doc.payload).digest('hex'));assert.equal(doc.rotationPerformed,false);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('profit protection is armed only after closed bar and applies on next bar',()=>{
+ const q=p(),a=wait();advance370(q,a,'ATR_RETEST_PROTECT_120',bar(T));advance370(q,a,'ATR_RETEST_PROTECT_120',bar(T+M));
+ advance370(q,a,'ATR_RETEST_PROTECT_120',bar(T+2*M,100.1,101.4,100.0,101.3));
+ assert.equal(a.state,'OPEN');assert.equal(a.protected,true);assert.ok(a.stop>a.entry);
+ advance370(q,a,'ATR_RETEST_PROTECT_120',bar(T+3*M,101.3,101.4,100.2,100.3));
+ assert.equal(a.reason,'PROTECTED_STOP');assert.ok(a.net>=9.999);
 });
