@@ -1,0 +1,78 @@
+// #369 display-only cockpit. Only read fields supplied by existing diagnostics.
+import {MEMORY_GROUPS,memoryGroup} from './memory-universe.mjs';
+import {usd,unifiedPilotMobileView} from './mobile-brain-view.mjs';
+const finite=Number.isFinite,M=60000;
+export const signedPct=x=>finite(x)?(x>0?'+':'')+x.toFixed(2)+'%':'—';
+export const tradeNetPct=(net,notional)=>finite(net)&&finite(notional)&&notional>0?100*net/notional:null;
+const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+const fmt=n=>n===null||n===undefined?'—':String(n);
+const money=n=>finite(n)?(n>0?'+':'')+usd(n):'—';
+export function cockpitView(data,now){
+ const fresh=data?.state==='FRESH'&&finite(data.completedAt)&&data.completedAt<=now+1000&&now-data.completedAt<=3*M;
+ const p=unifiedPilotMobileView(data),profiles=data?.marketProfiles;
+ const train=profiles?.cohorts?.TRAIN??{},candidates=profiles?.candidates??{};
+ const replay=data?.profileReplay;
+ const replayFresh=fresh&&finite(replay?.slot)&&replay.slot<=now&&now-replay.slot<3*M;
+ const archive=data?.ledgerEvidence?.archive;
+ const groups=Object.entries(MEMORY_GROUPS).map(([group,symbols])=>({
+ group,total:symbols.length,directions:['LONG','SHORT'].map(direction=>{
+  const key=group+'/'+direction,b=train[key]?.BASE_30,a=train[key]?.ATR_COST,c=candidates[key];
+  const h=p?.history.filter(x=>memoryGroup(x.symbol)===group&&x.direction===direction);
+  const net=h?.length&&h.every(x=>finite(x.netBeforeFunding))?h.reduce((s,x)=>s+x.netBeforeFunding,0):null;
+  const expected=count(a?.expected),paired=count(a?.paired);
+  return {direction,n:h?h.length:null,net,baseN:count(b?.measured),atrN:count(a?.measured),expected,paired,
+   pairedLift:paired>0&&finite(a?.pairedNet)?a.pairedNet/paired:null,
+   nomination:typeof c?.arm==='string'?c.arm:null,holdout:c?.holdoutPassed===true,active:c?.paperActivation===true};
+ })}));
+ const qualified=Object.values(candidates).filter(c=>c?.holdoutPassed===true).length;
+ const active=Object.values(candidates).filter(c=>c?.paperActivation===true).length;
+ const measured=Object.values(train).reduce((s,c)=>s+(count(c?.BASE_30?.measured)??0),0);
+ const review=data?.astra?.lastReview;
+ const currentReview=data?.astra?.state==='REVIEW_RECEIVED'&&review?.state==='REVIEW_RECEIVED';
+ const net=p?.net,base=finite(p?.initial)&&p.initial>0?p.initial:null;
+ const historyComplete=!!p&&p.history.length===p.trades&&p.history.every(t=>finite(t.netBeforeFunding)&&finite(t.costBps)&&finite(t.notional)&&t.notional>0);
+ const cost=historyComplete?p.history.reduce((s,t)=>s+t.costBps*t.notional/10000,0):null;
+ const gross=historyComplete?p.history.reduce((s,t)=>s+t.netBeforeFunding,0)+cost:null;
+ return {fresh,available:['FRESH','STALE'].includes(data?.state),commit:data?.commit??null,at:data?.completedAt,groups,qualified,active,measured,profiles:profiles?{state:profiles.state,phase:profiles.phase,cycles:count(profiles.cycles),missing:count(profiles.missingCycles),resolved:count(profiles.resolved),pending:count(profiles.pending)}:null,
+ replay:{state:replayFresh?replay.state:replay?'STALE':'NOT_CHECKED',at:replay?.slot},
+ astra:{state:data?.astra?.state??'UNKNOWN',review:review?.state==='REVIEW_RECEIVED'?review.review??null:null,at:review?.at,currentReview},
+ archive:archive?{state:archive.state,rotation:archive.rotationRequired===true,backup:archive.independentBackup===true,count:count(archive.verifiedCount)}:null,
+ pilot:p?{cycles:count(p.cycles),missing:count(p.missingCycles),trades:count(p.trades),wins:count(p.wins),losses:count(p.losses),returnPct:base&&finite(net)?100*net/base:null,winRate:p.trades>0&&finite(p.wins)?100*p.wins/p.trades:null,cost,gross,net,historyComplete}:null};
+}
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
+const tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
+function item(title,value,sub,cls='muted'){
+ const n=el('div',undefined,'mb369-tile');n.append(el('small',title),el('b',value,cls),el('small',sub));return n;
+}
+export function renderCockpit(root,data,now,{refresh}={}){
+ const x=cockpitView(data,now),wrap=el('div',undefined,'mb369-cockpit');
+ const head=el('div',undefined,'mb369-head');head.append(el('b','ЦЕНТР САМООБУЧЕНИЯ'),el('small',(x.commit??'—')+' · '+(x.fresh?'Свежий снимок':'Нет свежих данных'),x.fresh?'green':'neutral'));
+ if(refresh){const b=el('button','Обновить','mb369-refresh');b.type='button';b.onclick=refresh;head.append(b);}
+ wrap.append(head);
+ if(!x.available){wrap.append(el('p','Серверные данные недоступны.','neutral'));root.append(wrap);return;}
+ const p=x.pilot,pr=x.profiles;
+ const grid=el('div',undefined,'mb369-grid');
+ grid.append(item('MARKET MEMORY',fmt(p?.cycles)+' циклов','Пропуски: '+fmt(p?.missing),x.fresh&&p?.missing===0?'green':'neutral'),
+ item('EXACT REPLAY',x.replay.state==='EXACT_STATE_MATCH'?'Совпадение':x.replay.state==='NOT_CHECKED'?'Не проверено':x.replay.state,'Проверка соседних циклов',x.replay.state==='EXACT_STATE_MATCH'?'green':'neutral'),
+ item('OPTUNA','Прогон не подтверждён','Механизм #368 · без отчёта полного TRAIN'),
+ item('ASTRA',x.astra.currentReview?'Отчёт получен':x.astra.state,'Недельный анализ · без новых ордеров',x.astra.currentReview?'green':'muted'),
+ item('GATEKEEPER',pr?x.qualified+' / 8 прошли HOLDOUT':'—',pr?'Внедрено профилей: '+x.active:'Нет данных',x.active?'green':'neutral'),
+ item('SELF EVOLUTION',pr?pr.phase+' · '+fmt(pr.cycles)+' циклов':'—','Измерено BASE: '+(pr?x.measured:'—'),x.fresh?'green':'neutral'));
+ wrap.append(grid);
+ if(x.archive?.rotation||x.archive&&!x.archive.backup)wrap.append(el('p','АРХИВ · '+(x.archive.rotation?'Требуется ротация. ':'')+(!x.archive.backup?'Независимая копия не подтверждена.':''),'mb369-warning neutral'));
+ wrap.append(el('h3','8 ГРУПП · РЕЗУЛЬТАТ #347 / TRAIN'));
+ const market=el('div',undefined,'mb369-market-grid');
+ const names={CRYPTO:'Крипта',FX:'Валюты',METALS:'Металлы',EQUITY:'Акции'};
+ for(const g of x.groups){const c=el('section',undefined,'mb369-tile');c.append(el('b',names[g.group]+' · '+g.total));
+  for(const d of g.directions){const r=el('div',undefined,'mb369-direction');r.append(el('small',d.direction),el('b',d.n===0?'Нет сделок':money(d.net),tone(d.net)),el('small','Закрыто: '+fmt(d.n)+' · TRAIN BASE / ATR: '+fmt(d.baseN)+' / '+fmt(d.atrN)));
+   if(d.pairedLift!==null)r.append(el('small','ATR Δ / пару: '+(d.pairedLift>0?'+':'')+d.pairedLift.toFixed(2)+' bps',tone(d.pairedLift)));
+   r.append(el('small',d.nomination?'Кандидат: '+d.nomination:'Кандидата нет'));c.append(r);}
+  market.append(c);}
+ wrap.append(market,el('small','USD — история портфеля; TRAIN — отдельное моделирование. Не суммировать.'));
+ wrap.append(el('h3','ЭКОНОМИКА И ОБУЧЕНИЕ'));
+ const econ=el('div',undefined,'mb369-grid');econ.append(item('До расходов',money(p?.gross),'Закрытая история',tone(p?.gross)),item('Модельные расходы',finite(p?.cost)?usd(p.cost):'—','Без подтверждённого funding'),item('Net PnL',money(p?.net),'До funding',tone(p?.net)),item('Win rate',finite(p?.winRate)?p.winRate.toFixed(1)+'%':'—',fmt(p?.wins)+' / '+fmt(p?.trades)+' прибыльных'));wrap.append(econ);
+ const details=el('details',undefined,'mb369-review');details.append(el('summary','Последний отчёт ASTRA'));
+ if(x.astra.review){for(const [k,name] of [['finding','Вывод'],['limitation','Ограничение'],['nextTest','Следующий тест']]){details.append(el('b',name),el('p',x.astra.review[k]??'—'));}if(finite(x.astra.at))details.append(el('small',new Date(x.astra.at).toLocaleString('ru-RU',{timeZone:'Europe/Berlin'})+' · Берлин'));}else details.append(el('p','Нет подтверждённого отчёта.','muted'));
+ wrap.append(details,el('p','Приоритет: ATR / расходы → H60 / H120 → Time-Decay → независимый тест. Подтверждённое улучшение PnL пока не следует из этих данных.','mb369-note'));
+ root.append(wrap);
+}
