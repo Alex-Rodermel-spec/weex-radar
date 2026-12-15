@@ -13,7 +13,7 @@ export function cockpitView(data,now){
  const train=profiles?.cohorts?.TRAIN??{},candidates=profiles?.candidates??{};
  const replay=data?.profileReplay;
  const replayFresh=fresh&&finite(replay?.slot)&&replay.slot<=now&&now-replay.slot<3*M;
- const archive=data?.ledgerEvidence?.archive;
+ const archive=data?.ledgerEvidence?.archive,study=data?.entryExit370;
  const groups=Object.entries(MEMORY_GROUPS).map(([group,symbols])=>({
  group,total:symbols.length,directions:['LONG','SHORT'].map(direction=>{
   const key=group+'/'+direction,b=train[key]?.BASE_30,a=train[key]?.ATR_COST,c=candidates[key];
@@ -37,7 +37,16 @@ export function cockpitView(data,now){
  replay:{state:replayFresh?replay.state:replay?'STALE':'NOT_CHECKED',at:replay?.slot},
  astra:{state:data?.astra?.state??'UNKNOWN',review:review?.state==='REVIEW_RECEIVED'?review.review??null:null,at:review?.at,currentReview},
  archive:archive?{state:archive.state,rotation:archive.rotationRequired===true,backup:archive.independentBackup===true,count:count(archive.verifiedCount)}:null,
+ study:study?{state:study.state,phase:study.phase,cycles:count(study.cycles),resolved:count(study.resolved),pending:count(study.pending),missing:count(study.missingCycles),candidates:Object.values(study.candidates??{}).filter(x=>x.arm).length,holdout:Object.values(study.candidates??{}).filter(x=>x.holdoutPassed).length}:null,
+ pilotReplay:fresh&&finite(data?.pilotReplay?.slot)&&now-data.pilotReplay.slot<3*M?data.pilotReplay.state:'NOT_CHECKED',
  pilot:p?{cycles:count(p.cycles),missing:count(p.missingCycles),halt:p.halt??null,trades:count(p.trades),wins:count(p.wins),losses:count(p.losses),returnPct:base&&finite(net)?100*net/base:null,winRate:p.trades>0&&finite(p.wins)?100*p.wins/p.trades:null,cost,gross,net,historyComplete}:null};
+}
+export async function ledgerSnapshot370(data,now){
+ const v=cockpitView(data,now),p=unifiedPilotMobileView(data);
+ if(!v.fresh||!v.pilot?.historyComplete||!p||!finite(p.balance)||!finite(p.slot)||new Set(p.history.map(x=>x.id)).size!==p.history.length||Math.abs(p.history.reduce((s,h)=>s+h.netBeforeFunding,0)-p.net)>1e-6)throw Error('INCOMPLETE_LEDGER_SNAPSHOT');
+ const payload=JSON.stringify({policy:'paper347-local-diagnostic-backup-v1',slot:p.slot,commit:data.commit,initial:p.initial,balance:p.balance,history:p.history,positions:p.positions,pending:p.pending,notTrade:true,ordersSent:0,historyDeleted:false});
+ const hash=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));
+ return {slot:p.slot,sha256:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join(''),payload,source:'SERVER_DIAGNOSTIC_SNAPSHOT',rotationPerformed:false};
 }
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -59,8 +68,12 @@ export function renderCockpit(root,data,now,{refresh}={}){
  item('GATEKEEPER',pr?x.qualified+' / 8 прошли HOLDOUT':'—',pr?'Внедрено профилей: '+x.active:'Нет данных',x.fresh&&x.active?'green':'neutral'),
  item('SELF EVOLUTION',pr?pr.phase+' · '+fmt(pr.cycles)+' циклов':'—','Измерено BASE: '+fmt(x.measured),x.fresh&&pr?.state==='SHADOW'?'green':'neutral'),
  item('WATCHDOG',p?.halt?'Стоп портфеля':p&&x.fresh&&p.missing===0?'Без пропусков':'Проверить состояние',p?.halt?String(p.halt):'Циклы #347 · не проверка всей защиты',p?.halt?'red':p&&x.fresh&&p.missing===0?'green':'neutral'),
- item('АРХИВ',x.archive?.state??'Нет данных','Проверено записей: '+fmt(x.archive?.count),x.fresh&&x.archive?.backup&&!x.archive.rotation?'green':'neutral'));
+ item('АРХИВ',x.archive?.state??'Нет данных','Проверено записей: '+fmt(x.archive?.count),x.fresh&&x.archive?.backup&&!x.archive.rotation?'green':'neutral'),
+ item('ENTRY / EXIT #370',x.study?x.study.phase??x.study.state:'Нет данных','Циклы: '+fmt(x.study?.cycles)+' · сценарии: '+fmt(x.study?.resolved),x.fresh&&x.study?.state==='SHADOW'?'green':'neutral'),
+ item('REPLAY #347',x.pilotReplay==='EXACT_PILOT_STATE_MATCH'?'Совпадение':x.pilotReplay,'Реальное состояние paper-ядра · соседние циклы',x.pilotReplay==='EXACT_PILOT_STATE_MATCH'?'green':'neutral'));
  wrap.append(grid);
+ if(x.study)wrap.append(el('small','Исследование #370: кандидаты '+x.study.candidates+'/8 · HOLDOUT '+x.study.holdout+'/8 · без переключения портфеля.'));
+ if(x.pilot?.historyComplete&&x.fresh){const b=el('button','Скачать копию журнала #347','mb369-refresh');b.type='button';b.onclick=async()=>{b.disabled=true;try{const doc=await ledgerSnapshot370(data,Date.now());const url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='WEEX-paper347-'+doc.slot+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);b.textContent='Копия подготовлена к сохранению';}catch{b.textContent='Не удалось подготовить копию';}finally{b.disabled=false;}};wrap.append(b,el('small','Локальный снимок журнала с SHA-256, не подтверждение внешнего бэкапа или ротации.'));}
  if(x.archive?.rotation||x.archive&&!x.archive.backup)wrap.append(el('p','АРХИВ · '+(x.archive.rotation?'Требуется ротация. ':'')+(!x.archive.backup?'Независимая копия не подтверждена.':''),'mb369-warning neutral'));
  wrap.append(el('h3','8 ГРУПП · РЕЗУЛЬТАТ #347 / TRAIN'));
  const market=el('div',undefined,'mb369-market-grid');
