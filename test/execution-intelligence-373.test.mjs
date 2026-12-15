@@ -20,3 +20,12 @@ function tests373(test,assert){
  test('recovery cannot claim verified from backup alone',()=>{const r=recoveryEvidence373({archiveHashVerified:true});assert(r.state==='NOT_VERIFIED'&&r.missing.includes('restoreReadbackVerified')&&r.ordersSent===0);});
 }
 tests373(test,assert.ok);
+
+import {horizonCostSensitivity373} from '../lib/execution-intelligence-373.mjs';
+function costTests(test,assert){
+ const fixture={phase:'TRAIN',cohorts:{TRAIN:Object.fromEntries([['BASE_30',2],['H60',7],['H120',12],['H240',18]].map(([k,g])=>[k,{expected:20,measured:10,skipped:10,missing:0,paired:20,gross:g*10,cost:280,net:g*10-280}]))}};
+ test('fixed all-in cost sensitivity preserves skipped opportunities and stress',()=>{const r=horizonCostSensitivity373(fixture);assert(r.state==='AGGREGATE_SENSITIVITY_ONLY');assert(r.rows[3].breakEvenCostBps===18);assert(r.rows[3].grid[0].netBpsPerTrade===14);assert(r.rows[3].grid[0].netBpsPerOpportunity===7);assert(r.rows[3].grid[0].stressNetBpsPerOpportunity===2);assert(r.automaticPromotion===false&&r.portfolioVerified===false&&r.fundingVerified===false);});
+ test('cost diagnostic rejects HOLDOUT and missing, unequal or unreconciled inputs',()=>{assert(horizonCostSensitivity373({...fixture,phase:'HOLDOUT'}).state==='UNAVAILABLE');for(const patch of [{paired:19},{missing:1,skipped:9},{expected:21,skipped:11,paired:21},{net:999}]){const x=JSON.parse(JSON.stringify(fixture));Object.assign(x.cohorts.TRAIN.H240,patch);assert(horizonCostSensitivity373(x).state==='UNAVAILABLE');}});
+ test('no positive result or nomination inferred from a hypothetical all-in cost',()=>{const r=horizonCostSensitivity373(fixture);assert(r.rows[0].grid.every(g=>g.netBpsPerTrade<0));assert(!('selection' in r)&&r.actualFillsVerified===false);});
+}
+costTests(test,assert.ok);
