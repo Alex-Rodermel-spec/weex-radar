@@ -1,7 +1,7 @@
 // Authenticated research cron. Separate from minute collection, never places orders.
 import {memoryAuthorized} from './market-memory-cron.mjs';
 import {readBatch,memoryEnabled} from '../lib/market-memory.mjs';
-import {runAstraWeek} from '../lib/astra-weekly-342.mjs';
+import {runAstraWeek,hourlyAstraDiagnostics} from '../lib/astra-weekly-342.mjs';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='GET')return res.status(405).json({state:'METHOD_NOT_ALLOWED'});
@@ -11,7 +11,9 @@ export default async function handler(req,res){
  let batch=null;for(let i=1;i<=4&&!batch;i++)batch=await readBatch(slot-i*60000);
  // Vercel injects the runtime OIDC token into the function request header.
  const runtimeToken=req.headers['x-vercel-oidc-token'];
- const result=await runAstraWeek(batch,now,{token:typeof runtimeToken==='string'&&runtimeToken?runtimeToken:process.env.VERCEL_OIDC_TOKEN});
- console.info('WEEX_ASTRA_WEEKLY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
+ const hourly=hourlyAstraDiagnostics(batch,now);
+ console.info('WEEX_ASTRA_HOURLY_LOCAL '+JSON.stringify(hourly));
+ const result=await runAstraWeek(batch,now,{cadence:'daily',token:typeof runtimeToken==='string'&&runtimeToken?runtimeToken:process.env.VERCEL_OIDC_TOKEN});
+ console.info('WEEX_ASTRA_DAILY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
  const {review,...safe}=result;return res.status(200).json(safe);
 }
