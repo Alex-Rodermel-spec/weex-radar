@@ -18,7 +18,7 @@ export function livePaperView(data,quotes,now){
   const q=quotes.get(x.symbol),live=fresh&&validQuote(q,x,now),price=live?q.price:x.mark;
   const net=live?x.notional*(x.d*(price/x.entryPrice-1)-x.cost/10000):x.markNetBeforeFunding;
   const level=live&&finite(x.stop)&&finite(x.target)?x.d*(price-x.stop)<=0?'SL':x.d*(price-x.target)>=0?'TP':null:null;
-  return {id:x.id,symbol:x.symbol,price,net,source:live?q.source:'SNAPSHOT',at:live?q.at:s.at,elapsed:fresh&&now>=x.entryAt?Math.floor((now-x.entryAt)/1000):null,level};
+  return {id:x.id,symbol:x.symbol,price,net,netPct:finite(net)?100*net/x.notional:null,source:live?q.source:'SNAPSHOT',at:live?q.at:s.at,elapsed:fresh&&now>=x.entryAt?Math.floor((now-x.entryAt)/1000):null,level};
  });
  const total=positions.length,liveCount=positions.filter(x=>x.source!=='SNAPSHOT').length;
  const all=fresh&&total>0&&liveCount===total&&positions.every(x=>finite(x.net));
@@ -96,6 +96,7 @@ export function paintPaperLive(root,v){
   else if(x){
    if(role==='price')value=number(x.price);
    if(role==='pnl'){value=money(x.net);cls=tone(x.net);}
+   if(role==='return'){value=finite(x.netPct)?(x.netPct>0?'+':'')+x.netPct.toFixed(2)+'%':'—';cls=tone(x.netPct);}
    if(role==='elapsed')value=elapsedText(x.elapsed);
    if(role==='source')value=(x.source==='WS'?'LIVE · WebSocket':x.source==='REST'?'REST · снимок':'Серверный снимок')+' · '+stamp(x.at)+(x.level?' · цена за '+x.level+'; ждём серверное исполнение':'');
   }
