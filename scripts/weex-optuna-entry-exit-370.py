@@ -5,7 +5,7 @@ import sys
 import re
 
 GROUPS = {f"{g}/{d}" for g in ("CRYPTO", "METALS", "FX", "EQUITY") for d in ("LONG", "SHORT")}
-ARMS = ("ATR_COST", "ATR_CHASE_ROOM_30", "ATR_DIRECT_120", "ATR_RETEST_60", "ATR_RETEST_120", "ATR_RETEST_240", "ATR_RETEST_DECAY_120")
+ARMS = ("ATR_COST", "ATR_CHASE_ROOM_30", "ATR_DIRECT_120", "ATR_RETEST_60", "ATR_RETEST_120", "ATR_RETEST_240", "ATR_RETEST_DECAY_120", "ATR_RETEST_PROTECT_120")
 def numeric(m, keys):
     return isinstance(m, dict) and all(type(m.get(k)) in (int,float) and math.isfinite(m[k]) for k in keys)
 def screen(m):
