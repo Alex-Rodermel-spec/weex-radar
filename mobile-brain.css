@@ -135,3 +135,30 @@ html.mobile-brain body{max-width:680px;margin:auto;padding:12px 12px calc(88px +
 .mobile-brain .mb-market-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;width:100%;text-align:left;min-height:54px;margin:4px 0;padding:8px 10px;border:1px solid #344961;border-radius:8px;background:#0e1b28;color:#e5edf7}
 .mobile-brain .mb-market-row>div:last-of-type{text-align:right}.mobile-brain .mb-market-row small{margin:3px 0;font-size:11px;white-space:normal;overflow-wrap:anywhere}.mobile-brain .mb-market-reason{grid-column:1/-1;color:#eec980}
 .mobile-brain body[data-mb-view="chart"] .panel,.mobile-brain body[data-mb-view="chart"] .scenario-trace{min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}.mobile-brain body[data-mb-view="chart"] canvas.chart{max-width:100%;width:100%;min-width:0}.mobile-brain body[data-mb-view="chart"] .tf{flex-wrap:wrap;max-width:100%;min-width:0}.mobile-brain body[data-mb-view="chart"] .row>*{min-width:0}
+
+/* #369 compact mobile cockpit. All original desktop styles remain unchanged. */
+.mobile-brain .mb369-cockpit{display:grid;gap:10px;min-width:0}
+.mobile-brain .mb369-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center}
+.mobile-brain .mb369-head>b{font-size:13px;letter-spacing:.025em}
+.mobile-brain .mb369-head>small{grid-column:1;margin:0;font-size:11px}
+.mobile-brain .mb369-refresh{grid-column:2;grid-row:1/3;min-height:40px;font-size:12px;padding:8px}
+.mobile-brain .mb369-grid,.mobile-brain .mb369-market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.mobile-brain .mb369-tile{min-width:0;background:#0d1926;border:1px solid #2e4356;border-radius:10px;padding:9px;overflow-wrap:anywhere}
+.mobile-brain .mb369-tile>b{display:block;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+.mobile-brain .mb369-tile>small,.mobile-brain .mb369-direction>small{display:block;font-size:10px;line-height:1.35;margin:3px 0}
+.mobile-brain .mb369-direction{border-top:1px solid #29394c;margin-top:8px;padding-top:5px}
+.mobile-brain .mb369-direction>b{font-size:14px;font-variant-numeric:tabular-nums}
+.mobile-brain .mb369-cockpit h3{margin:8px 0 0;font-size:12px;letter-spacing:.04em;color:#adbed1}
+.mobile-brain .mb369-warning,.mobile-brain .mb369-note{margin:0;padding:9px;border-radius:8px;background:#1a2934;border:1px solid #465365;font-size:12px;line-height:1.45}
+.mobile-brain .mb369-review,.mobile-brain .mb369-diagnostics{min-width:0;overflow-wrap:anywhere}
+.mobile-brain .mb369-review{background:#0d1926;border:1px solid #2e4356;border-radius:10px;padding:8px 10px}
+.mobile-brain .mb369-review summary,.mobile-brain .mb369-diagnostics>summary{font-size:13px;font-weight:700;min-height:40px;padding:8px 0}
+.mobile-brain .mb369-review p{font-size:13px;margin:5px 0 12px}
+.mobile-brain .mb369-diagnostics>.panel{margin:8px 0;padding:10px}
+.mobile-brain .mb369-diagnostics .evo-scroll{max-width:100%;overflow:auto}
+.mobile-brain .mb-pilot-position .mb-open-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mobile-brain .mb-pilot-position .mb-open-grid>div:last-child{grid-column:1/-1}
+.mobile-brain .mb-delta>small:last-child{font-size:12px;font-variant-numeric:tabular-nums}
+.mobile-brain .mb-delta>small.green{color:#66dcb0}
+.mobile-brain .mb-delta>small.red{color:#ff8493}
+@media(max-width:350px){.mobile-brain .mb369-tile{padding:7px}.mobile-brain .mb369-tile>b{font-size:12px}.mobile-brain .mb369-head>b{font-size:11px}}
