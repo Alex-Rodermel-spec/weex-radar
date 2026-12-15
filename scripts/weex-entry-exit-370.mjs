@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {readBatches} from './weex-profile-replay-367.mjs';
+import {preStudyFinance372} from '../lib/financial-reporting-372.mjs';
 import {ENTRY_EXIT_370,GROUPS_370,stepEntryExit370,nominate370,qualifies370,costScreen370} from '../lib/entry-exit-370.mjs';
 import {pilotReplay370,entryExitReplay370,createPortfolio370,stepPortfolio370,portfolioSummary370,comparePortfolios370} from '../lib/portfolio-replay-370.mjs';
 const M=60000,SPAN=10080*M,flags={notTrade:true,ordersSent:0,automaticPromotion:false,changesPortfolio:false,actualCostsVerified:false};
@@ -16,10 +17,10 @@ function validateNomination(n,s,digest){
  return expected;
 }
 export async function replay370(batches,{nomination=null}={}){
- let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null;const hash=createHash('sha256'),portfolios={};
+ let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={};
  for await(const b of batches){
   if(b?.policy!=='market-memory-v1'||b.entryExit370?.policy!==ENTRY_EXIT_370)throw Error('SOURCE_UNAVAILABLE');
-  if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');}
+  if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
   else{
    if(b.slot!==last+M||entryExitReplay370(previous,b).state!=='EXACT_STATE_MATCH')throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
    if(pilotReplay370(previous,b).state!=='EXACT_PILOT_STATE_MATCH')throw Error('PILOT_PARITY_FAILED '+b.slot);
@@ -47,7 +48,7 @@ export async function replay370(batches,{nomination=null}={}){
  }
  if(!state||checked<2)throw Error('NO_REPLAY_SOURCE');
  if(!nomination){
-  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:last===first+SPAN-M&&complete(state),groups:state.cohorts.TRAIN,holdoutExposed:false,portfolioVerified:false,...flags};
+  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:last===first+SPAN-M&&complete(state),groups:state.cohorts.TRAIN,portfolioDiagnostic372,holdoutExposed:false,portfolioVerified:false,...flags};
  }
  if(!trainDigest)throw Error('HOLDOUT_SOURCE_REQUIRED');
  const reports={};

@@ -3,6 +3,7 @@ import {MEMORY_SYMBOLS,MEMORY_GROUPS,memoryGroup} from './memory-universe.mjs';
 import {createPaperLiveFeed,paintPaperLive,liveRole} from './paper-live-view.mjs';
 import {renderCockpit,signedPct,tradeNetPct} from './mobile-cockpit-369.mjs';
 import {study371,coverage371,tradeHistory371,decisionScope371,reasonText,select371,renderStudy371} from './mobile-workspace-371.mjs';
+import {renderFinance372} from './financial-reporting-372-view.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -49,6 +50,7 @@ export function mountMobileBrain(){
  const paperFeed=createPaperLiveFeed({paint:v=>{paintPaperLive(home,v);paintPaperLive(tradeContent,v);}});
  const liveVisible=()=>!document.hidden&&['home','trades'].includes(view);
  const syncPaperLive=()=>paperFeed.setEnabled(liveVisible());
+ const financeState372={period:'DAY'};
  let pilotHistoryLimit=10,marketGroup='ALL',marketSearch='',studyGroup='ALL',studyPhase='TRAIN',tradeMode='CLOSED',tradeGroup='ALL',tradeDirection='ALL',tradeResult='ALL';
  function syncDecision(){const symbol=$('decisionSymbol').textContent.trim(),x=decisionScope371(last,Date.now(),symbol);decisionScope.replaceChildren(e('b',x.status),e('small','SMART SCENARIO ниже — отдельная модель, не сделка капитала #347.'));if(x.reason)decisionScope.append(e('small','Текущее решение: '+x.reason));if(x.rejection)decisionScope.append(e('small','Последний отказ: '+x.rejection));const s=$('symbol').textContent.trim();if(MEMORY_SYMBOLS.includes(s))chartSelect.value=s;}
  const observer=new MutationObserver(syncDecision);observer.observe($('decisionSymbol'),{childList:true,characterData:true,subtree:true});observer.observe($('symbol'),{childList:true,characterData:true,subtree:true});
@@ -237,6 +239,7 @@ export function mountMobileBrain(){
    if(!pilot)node.append(e('p','Единый тест #347: нет подтверждённой записи. Баланс #341 не подставляется.','neutral'));
    else {
     const hero=e('div',undefined,'mb-hero'),bal=e('div'),delta=e('div',undefined,'mb-delta');bal.append(e('small','Закрытый баланс · до funding'),e('div',usd(pilot.balance),'mb-balance'));delta.append(e('small','С начала теста'),e('b',signedUsd(pilot.net),tone(pilot.net)),e('small',signedPct(tradeNetPct(pilot.net,pilot.initial)),tone(pilot.net)));hero.append(bal,delta);node.append(hero,e('small',pilot.adaptive?pilot.state+' · X'+(pilot.leverage??1)+' · '+(pilot.capacityMode?'динамические позиции · риск 0,5%':'до '+(pilot.maxConcurrent??1)+' поз.')+' · '+pilot.adaptive.active+' · '+pilot.adaptive.status:pilot.state+' · X'+(pilot.leverage??1)+' · '+(pilot.capacityMode?'динамические позиции · риск 0,5%':'до '+(pilot.maxConcurrent??1)+' поз.')+' · '+stamp(pilot.startAt)+' → '+stamp(pilot.endAt),'mb-meta'),e('small','Эксперимент: funding и ликвидация не проверены. Реальные ордера 0.','muted'));
+    const report=e('section',undefined,'fin372-card');report.id=history?'financial372-trades':'financial372-home';node.append(report);renderFinance372(report,last,Date.now(),{compact:!history,state:financeState372,onOpen:()=>{show('trades');render();$('financial372-trades')?.scrollIntoView({block:'start'});}});
     if(pilot.adaptive)node.append(line('Первый тест #347 · закрытый баланс',usd(pilot.adaptive.frozenTrial.balance)),line('Первый тест завершён',stamp(pilot.adaptive.frozenTrial.endAt)),line('Текущая стратегия',pilot.adaptive.active),line('Ёмкость',pilot.capacityMode?'По риску / 1 на рынок':number(pilot.maxConcurrent)));
     const q=pilotTradeSections(pilot,v.completedAt),prefix=history?'trades':'home';
     const g=e('div',undefined,'mb-grid');g.append(tile('Рынки',number(v.recorded)+' / '+number(v.configured)),tile('Открыто',number(q.open.length)),tile('Закрыто',number(pilot.trades)),tile('Win rate',pilot.trades>0&&finite(pilot.wins)?(100*pilot.wins/pilot.trades).toFixed(1)+'%':'—'));const equityLine=line('Эквити до funding',usd(pilot.equityBeforeFunding)),netLine=line('Открытый PnL',signedUsd(q.openNet),tone(q.openNet));liveRole(equityLine.lastElementChild,'equity');liveRole(netLine.lastElementChild,'total');node.append(g,e('small','Ожидают проверки: '+number(q.pending.length)+' · ещё не открыты','mb-meta'),liveRole(e('small','LIVE · подключение','mb-meta'),'status'),equityLine,netLine);
