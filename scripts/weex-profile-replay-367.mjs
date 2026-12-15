@@ -5,28 +5,10 @@ import {createInterface} from 'node:readline';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {stepMarketProfiles,PROFILE_POLICY} from '../lib/market-profiles-367.mjs';
+import {stepMarketProfiles} from '../lib/market-profiles-367.mjs';
+import {checkProfileBatch as check,replayPair} from '../lib/profile-replay-parity-368.mjs';
+export {replayPair};
 const M=60000;
-function check(b){
- if(b?.policy!=='market-memory-v1'||!Number.isSafeInteger(b.slot)||b.slot%M!==0||!Array.isArray(b.rows)||new Set(b.rows.map(r=>r.symbol)).size!==b.rows.length)throw Error('INVALID_BATCH');
- const p=b.marketProfiles;
- if(p?.policy!==PROFILE_POLICY||p.state==='INCOMPLETE'||!Array.isArray(p.pending)||!Number.isSafeInteger(p.slot)||p.slot>b.slot||!Number.isSafeInteger(p.cycles))throw Error('PROFILE_CHECKPOINT_UNAVAILABLE');
- return p;
-}
-export function replayPair(previous,current){
- const prior=check(previous),actual=check(current);
- if(current.slot!==previous.slot+M)throw Error('NONCONTIGUOUS_BATCH');
- if(actual.slot!==current.slot){
-  if(!isDeepStrictEqual(prior,actual))throw Error('UNEXPLAINED_CARRY');
-  return {state:'CARRIED_NOT_EXECUTED',slot:current.slot};
- }
- const now=current.canonicalDecision?.observedAt;
- if(current.canonicalDecision?.slot!==current.slot||!Number.isSafeInteger(now)||now<current.slot||now>=current.slot+M)throw Error('OBSERVATION_TIME_UNAVAILABLE');
- if(current.canonicalTiming?.slot!==current.slot||!Array.isArray(current.canonicalTiming.pending))throw Error('CANONICAL_INPUT_UNAVAILABLE');
- const replay=stepMarketProfiles(prior,current.canonicalTiming,current.rows,current.slot,now);
- if(!isDeepStrictEqual(replay,actual))throw Error('PROFILE_REPLAY_MISMATCH '+current.slot);
- return {state:'EXACT_STATE_MATCH',slot:current.slot};
-}
 export async function auditBatches(batches){
  let previous=null,checked=0,carried=0,firstSlot=null,lastSlot=null;
  for await(const b of batches){
