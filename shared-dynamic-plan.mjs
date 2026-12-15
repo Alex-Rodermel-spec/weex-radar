@@ -32,9 +32,11 @@ function renderCompactPlan(root,p,now){
  const node=(tag,t,cls)=>{const a=document.createElement(tag);a.textContent=t;if(cls)a.className=cls;return a};
  const fresh=p?.policy==='dynamic-lifecycle-v1'&&p.notTrade===true&&p.tradeReady===false&&Number.isFinite(p.observedAt)&&p.observedAt<=now&&now-p.observedAt<=180000;
  const wasOpen=root.querySelector('details.brain-detail')?.open===true;
+ const mobile=root.ownerDocument?.documentElement?.classList.contains('mobile-brain')===true;
+ const resultPct=n=>mobile?(n/100).toFixed(2):number(n/100);
  root.replaceChildren();
  const s=fresh?p.scenario:null;
- root.append(node('p',fresh?(s?.direction?s.direction+' · ':'')+(labels[p.state]??'Неизвестно'):'Нет свежего состояния MEMORY','brain-status'));
+ root.append(node('p',fresh?(s?.direction?s.direction+' · ':'')+(mobile&&p.state==='ACTIVE'?'SMART · отдельная модель':labels[p.state]??'Неизвестно'):'Нет свежего состояния MEMORY','brain-status'));
  const grid=node('div','','brain-tf');
  for(const [label,value] of [[ '4H',p?.frames?.[240]],['1H',p?.frames?.[60]],['30M',p?.frames?.[30]],['15M',p?.frames?.[15]],['5M',p?.frames?.[5]],['3M',p?.frames?.[3]],['1M',p?.frames?.[1]],['LIVE',p?.liveDirection]]){
   const v=fresh?value:null,a=node('div','');a.append(node('small',label),node('b',v===null||v===undefined?'—':side(v),v===1?'green':v===-1?'red':'muted'));grid.append(a);
@@ -53,8 +55,8 @@ function renderCompactPlan(root,p,now){
  }
  root.append(node('small','Исследование · не торговая команда. Таймер — проверка, не обещание входа.','brain-note brain-caption'));
  if(!fresh)return;
- if(s?.state==='ACTIVE'&&Number.isFinite(s.markNetBps))root.append(node('p','Модельный результат: '+number(s.markNetBps/100)+'%',s.markNetBps>=0?'green':'red'));
- if(Number.isFinite(s?.netBps))root.append(node('p','Модельный результат: '+number(s.netBps/100)+'%',s.netBps>=0?'green':'red'));
+ if(s?.state==='ACTIVE'&&Number.isFinite(s.markNetBps))root.append(node('p',(mobile?'SMART · результат вне баланса: ':'Модельный результат: ')+resultPct(s.markNetBps)+'%',s.markNetBps>=0?'green':'red'));
+ if(Number.isFinite(s?.netBps))root.append(node('p',(mobile?'SMART · результат вне баланса: ':'Модельный результат: ')+resultPct(s.netBps)+'%',s.netBps>=0?'green':'red'));
  const details=node('details','','brain-detail');details.open=wasOpen;
  details.append(node('summary','Сценарий · причины / статистика'));
  if(s)details.append(node('small','R/R после затрат: '+number(s.netRR1)+' / '+number(s.netRR2)+(s.costWarning?' · высокий порог затрат':'')),node('small','Статус: '+(s.reason??'—')));

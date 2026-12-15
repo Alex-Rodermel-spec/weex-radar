@@ -1,6 +1,7 @@
 // #369 display-only cockpit. Only read fields supplied by existing diagnostics.
 import {MEMORY_GROUPS,memoryGroup} from './memory-universe.mjs';
 import {usd,unifiedPilotMobileView} from './mobile-brain-view.mjs';
+import {study371} from './mobile-workspace-371.mjs';
 const finite=Number.isFinite,M=60000;
 export const signedPct=x=>finite(x)?(x>0?'+':'')+x.toFixed(2)+'%':'—';
 export const tradeNetPct=(net,notional)=>finite(net)&&finite(notional)&&notional>0?100*net/notional:null;
@@ -53,29 +54,30 @@ const tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
 function item(title,value,sub,cls='muted'){
  const n=el('div',undefined,'mb369-tile');n.append(el('small',title),el('b',value,cls),el('small',sub));return n;
 }
-export function renderCockpit(root,data,now,{refresh}={}){
+export function renderCockpit(root,data,now,{refresh,studyRender}={}){
  const x=cockpitView(data,now),wrap=el('div',undefined,'mb369-cockpit');
  const head=el('div',undefined,'mb369-head');head.append(el('b','ЦЕНТР САМООБУЧЕНИЯ'),el('small',(x.commit??'—')+' · '+(x.fresh?'Свежий снимок':'Нет свежих данных'),x.fresh?'green':'neutral'));
  if(refresh){const b=el('button','Обновить','mb369-refresh');b.type='button';b.onclick=refresh;head.append(b);}
  wrap.append(head);
  if(!x.available){wrap.append(el('p','Серверные данные недоступны.','neutral'));root.append(wrap);return;}
- const p=x.pilot,pr=x.profiles;
+ const p=x.pilot,pr=x.profiles,s=study371(data,now);
  const grid=el('div',undefined,'mb369-grid');
  grid.append(item('MARKET MEMORY',fmt(p?.cycles)+' циклов #347','Пропуски: '+fmt(p?.missing),x.fresh&&p?.missing===0?'green':'neutral'),
  item('EXACT REPLAY',x.replay.state==='EXACT_STATE_MATCH'?'Совпадение':x.replay.state==='NOT_CHECKED'?'Не проверено':x.replay.state,'Проверка соседних циклов',x.replay.state==='EXACT_STATE_MATCH'?'green':'neutral'),
- item('OPTUNA','Прогон не подтверждён','Механизм #368 · без отчёта полного TRAIN'),
+ item('OPTUNA','Прогон не подтверждён','Механизм #370 · без отчёта полного TRAIN'),
  item('ASTRA',x.astra.currentReview?'Отчёт получен':x.astra.state,'Недельный анализ · без новых ордеров',x.astra.currentReview?'green':'muted'),
- item('GATEKEEPER',pr?x.qualified+' / 8 прошли HOLDOUT':'—',pr?'Внедрено профилей: '+x.active:'Нет данных',x.fresh&&x.active?'green':'neutral'),
- item('SELF EVOLUTION',pr?pr.phase+' · '+fmt(pr.cycles)+' циклов':'—','Измерено BASE: '+fmt(x.measured),x.fresh&&pr?.state==='SHADOW'?'green':'neutral'),
+ item('GATEKEEPER #370',s.available?fmt(s.holdout)+' / 8 прошли HOLDOUT':'—',s.available?'FORWARD: '+fmt(s.forward)+' / 8 · в портфеле '+fmt(s.active):'Нет данных',s.fresh&&s.active>0?'green':'neutral'),
+ item('SELF EVOLUTION #370',s.available?(s.phase??'—')+' · '+fmt(s.cycles)+' циклов':'—','Завершено: '+fmt(s.resolved),s.fresh?'green':'neutral'),
  item('WATCHDOG',p?.halt?'Стоп портфеля':p&&x.fresh&&p.missing===0?'Без пропусков':'Проверить состояние',p?.halt?String(p.halt):'Циклы #347 · не проверка всей защиты',p?.halt?'red':p&&x.fresh&&p.missing===0?'green':'neutral'),
  item('АРХИВ',x.archive?.state??'Нет данных','Проверено записей: '+fmt(x.archive?.count),x.fresh&&x.archive?.backup&&!x.archive.rotation?'green':'neutral'),
- item('ENTRY / EXIT #370',x.study?x.study.phase??x.study.state:'Нет данных','Циклы: '+fmt(x.study?.cycles)+' · сценарии: '+fmt(x.study?.resolved),x.fresh&&x.study?.state==='SHADOW'?'green':'neutral'),
+ item('REPLAY #370',s.fresh&&data.entryExitReplay?.slot===data.entryExit370?.slot?data.entryExitReplay.state:'Не проверено','Соседние циклы · не полный прогон',s.fresh&&data.entryExitReplay?.slot===data.entryExit370?.slot&&['EXACT_STATE_MATCH','EXACT_SEED_MATCH'].includes(data.entryExitReplay.state)?'green':'neutral'),
  item('REPLAY #347',x.pilotReplay==='EXACT_PILOT_STATE_MATCH'?'Совпадение':x.pilotReplay,'Реальное состояние paper-ядра · соседние циклы',x.pilotReplay==='EXACT_PILOT_STATE_MATCH'?'green':'neutral'));
  wrap.append(grid);
+ if(studyRender)studyRender(wrap);
  if(x.study)wrap.append(el('small','Исследование #370: кандидаты '+x.study.candidates+'/8 · HOLDOUT '+x.study.holdout+'/8 · без переключения портфеля.'));
  if(x.pilot?.historyComplete&&x.fresh){const b=el('button','Скачать копию журнала #347','mb-history-more');b.type='button';b.onclick=async()=>{b.disabled=true;try{const doc=await ledgerSnapshot370(data,Date.now());const url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='WEEX-paper347-'+doc.slot+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);b.textContent='Копия подготовлена к сохранению';}catch{b.textContent='Не удалось подготовить копию';}finally{b.disabled=false;}};wrap.append(b,el('small','Локальный снимок журнала с SHA-256, не подтверждение внешнего бэкапа или ротации.'));}
  if(x.archive?.rotation||x.archive&&!x.archive.backup)wrap.append(el('p','АРХИВ · '+(x.archive.rotation?'Требуется ротация. ':'')+(!x.archive.backup?'Независимая копия не подтверждена.':''),'mb369-warning neutral'));
- wrap.append(el('h3','8 ГРУПП · РЕЗУЛЬТАТ #347 / TRAIN'));
+ const previous=el('details',undefined,'mb371-previous');previous.append(el('summary','8 ГРУПП · РЕЗУЛЬТАТ #347 / TRAIN'),el('small','Предыдущие профили #367 · отдельно от #370'));
  const market=el('div',undefined,'mb369-market-grid');
  const names={CRYPTO:'Крипта',FX:'Валюты',METALS:'Металлы',EQUITY:'Акции'};
  for(const g of x.groups){const c=el('section',undefined,'mb369-tile');c.append(el('b',names[g.group]+' · '+g.total));
@@ -83,7 +85,7 @@ export function renderCockpit(root,data,now,{refresh}={}){
    if(d.pairedLift!==null)r.append(el('small','ATR Δ / пару: '+(d.pairedLift>0?'+':'')+d.pairedLift.toFixed(2)+' bps',tone(d.pairedLift)));
    r.append(el('small',d.nomination?'Кандидат: '+d.nomination:'Кандидата нет'));c.append(r);}
   market.append(c);}
- wrap.append(market,el('small','USD — история портфеля; TRAIN — отдельное моделирование. Не суммировать.'));
+ previous.append(market,el('small','USD — история портфеля; TRAIN #367 — отдельное моделирование. Не суммировать.'));wrap.append(previous);
  wrap.append(el('h3','ЭКОНОМИКА И ОБУЧЕНИЕ'));
  const econ=el('div',undefined,'mb369-grid');econ.append(item('До расходов',money(p?.gross),'Закрытая история',tone(p?.gross)),item('Модельные расходы',finite(p?.cost)?usd(p.cost):'—','Без подтверждённого funding'),item('Net PnL',money(p?.net),'До funding',tone(p?.net)),item('Win rate',finite(p?.winRate)?p.winRate.toFixed(1)+'%':'—',fmt(p?.wins)+' / '+fmt(p?.trades)+' прибыльных'));wrap.append(econ);
  const details=el('details',undefined,'mb369-review');details.append(el('summary','Последний отчёт ASTRA'));
