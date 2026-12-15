@@ -46,13 +46,13 @@ export function renderStudy371(root,data,now,{group='ALL',phase='TRAIN',onGroup,
  const filters=el('div',undefined,'mb371-filters');
  if(onGroup)filters.append(select371('Группа исследования',[['ALL','Все 8 групп'],...GROUP_KEYS.map(k=>[k,k])],group,onGroup));
  if(onPhase)filters.append(select371('Фаза исследования',['TRAIN','HOLDOUT','FORWARD'].map(k=>[k,k]),phase,onPhase));card.append(filters);
- card.append(el('small','Net / сделку и стресс — bps, не USD портфеля. Δ — средний Net к BASE_30 на сопоставимую возможность. Ноль исполнений = —.'));
+ card.append(el('small','Net и стресс — bps на исполненную сделку, не USD портфеля. Δ — разница с BASE_30 на сопоставимую возможность. Нет исполнений = —.'));
  for(const r of x.rows){
   const row=el('div',undefined,'mb371-strategy'),head=el('div',undefined,'mb371-strategy-head');
   head.append(el('b',r.arm.replace(/^ATR_(?=CHASE|DIRECT|RETEST|MAKER)/,'')),el('small',r.arm==='ATR_MAKER_120'?'MAKER · не допущен':nfmt(r.n)+' / '+nfmt(r.expected)+' сделок'));
   const vals=el('div',undefined,'mb371-strategy-values');
   for(const [k,v] of [['Net / сделку',r.net],['Стресс / сделку',r.stress],['Δ / пару',r.pairedLift]]){const cell=el('div');cell.append(el('small',k),el('b',bps(v),!finite(v)?'muted':v>0?'green':v<0?'red':'muted'));vals.append(cell);}
-  row.append(head,vals);if(r.missing>0)row.append(el('small','Нет данных: '+r.missing,'neutral'));card.append(row);
+  row.append(head,vals,el('small','Win rate '+(r.n>0&&finite(r.wins)?(100*r.wins/r.n).toFixed(1)+'%':'—')+' · Net / возможность '+bps(r.perOpportunity)+' bps'));if(r.missing>0)row.append(el('small','Нет данных: '+r.missing,'neutral'));card.append(row);
  }
  card.append(el('small','Номинации '+nfmt(x.nominees)+'/8 · HOLDOUT '+nfmt(x.holdout)+'/8 · FORWARD '+nfmt(x.forward)+'/8 · в портфеле '+nfmt(x.active)+'/8'));
  root.append(card);
