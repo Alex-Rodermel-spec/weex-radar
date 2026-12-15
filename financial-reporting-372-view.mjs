@@ -10,7 +10,7 @@ const date=t=>finite(t)?new Intl.DateTimeFormat('ru-RU',{timeZone:ZONE,day:'2-di
 const stamp=t=>finite(t)?new Intl.DateTimeFormat('ru-RU',{timeZone:ZONE,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(t):'—';
 export function financeView372(data,now){
  const x=data?.financial372,p=unifiedPilotMobileView(data);
- if(!p||x?.policy!==POLICY||x.notTrade!==true||x.ordersSent!==0||x.changesPortfolio!==false||x.currency!=='USD'||x.timezone!==ZONE||!['OBSERVED','STALE'].includes(x.state)||x.slot!==p.slot||x.count!==p.trades||!finite(x.balance)||Math.abs(x.balance-p.balance)>1e-6||!x.current?.ALL||Math.abs(x.current.ALL.close-p.balance)>1e-6)return null;
+ if(!p||x?.policy!==POLICY||x.notTrade!==true||x.ordersSent!==0||x.changesPortfolio!==false||x.currency!=='USD'||x.timezone!==ZONE||!['OBSERVED','STALE'].includes(x.state)||x.slot!==p.slot||x.count!==p.trades||!finite(x.balance)||!finite(p.balance)||Math.abs(x.balance-p.balance)>1e-6||!x.current?.ALL||Math.abs(x.current.ALL.close-p.balance)>1e-6)return null;
  return {...x,fresh:x.state==='OBSERVED'&&mobileView(data,now).fresh&&x.slot<=now&&now-x.slot<180000};
 }
 const el=(tag,t,cls)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=String(t);if(cls)n.className=cls;return n;};
@@ -43,7 +43,7 @@ export function financeCSV372(x){
  const iso=t=>finite(t)?new Date(t).toISOString():'';
  const push=(scope,k,label,m,base=m)=>{if(!m)return;rows.push([scope,k,label,iso(base?.from),iso(base?.to),iso(base?.end),base?.partialStart??null,base?.current??null,...fields.map(f=>m[f]??null),'USD',false,x.sourceSha256]);};
  for(const [k,m] of Object.entries(x.current))if(m){push('current',k,k,m);for(const [scope,key] of [['group','groups'],['direction','directions'],['symbol','symbols']])for(const [label,v] of Object.entries(m[key]??{}))push(scope,k,label,v,m);}
- for(const [k,m] of Object.entries(x.previous??{}))push('previous',k,k,m);
+ for(const [k,m] of Object.entries(x.previous??{}))if(m){push('previous',k,k,m);for(const [scope,key] of [['group','groups'],['direction','directions'],['symbol','symbols']])for(const [label,v] of Object.entries(m[key]??{}))push('previous_'+scope,k,label,v,m);}
  for(const d of x.days??[])push('daily','DAY',d.date,d);
  for(const v of x.versions??[])push('closure_observation_version','ALL',v.commit??'UNKNOWN',v,x.current.ALL);
  return '\ufeff'+rows.map(r=>r.map(csvCell).join(';')).join('\r\n')+'\r\n';
@@ -60,7 +60,7 @@ export function renderFinance372(root,data,now,{compact=false,state={},onOpen}={
  if(!x){root.append(el('p','Финансовый журнал недоступен. Старый баланс не подставляется.','neutral'));return;}
  root.append(el('small',(x.fresh?'Свежий снимок':'Сохранённый снимок · устарел')+' · '+stamp(x.slot)+' · Берлин · PAPER USD',x.fresh?'green':'neutral'));
  const summary=el('div',undefined,'fin372-overview');
- for(const [k,label] of periods.slice(0,4)){const m=x.current[k],b=action(label,()=>{state.period=k;state.previous=false;renderFinance372(root,data,Date.now(),{compact,state,onOpen});},(state.period??'DAY')===k&&!state.previous);b.append(el('strong',pct(m?.returnPct),tone(m?.net)),el('small',money(m?.net),tone(m?.net)));summary.append(b);}root.append(summary);
+ for(const [k,label] of periods.slice(0,4)){const m=x.current[k],b=action(label,()=>{state.period=k;state.previous=false;if(compact&&onOpen)onOpen();else renderFinance372(root,data,Date.now(),{compact,state,onOpen});},(state.period??'DAY')===k&&!state.previous);b.append(el('strong',pct(m?.returnPct),tone(m?.net)),el('small',money(m?.net),tone(m?.net)));if(m?.partialStart)b.append(el('small','Неполный период'));summary.append(b);}root.append(summary);
  if(compact){root.append(el('small','Закрытые сделки · после модельных расходов, до funding. Неделя/месяц/год могут быть неполными.'));
   if(onOpen)root.append(action('Финансовые отчёты · график / CSV',onOpen));
   return;
@@ -72,7 +72,7 @@ export function renderFinance372(root,data,now,{compact=false,state={},onOpen}={
  if(m){root.append(el('small',stamp(m.start)+' → '+stamp(m.end)+(m.partialStart?' · начало периода до старта теста':'')+(m.current?' · период ещё открыт':'')));
   const hero=el('div',undefined,'fin372-hero');hero.append(el('strong',pct(m.returnPct),tone(m.net)),el('b',money(m.net),tone(m.net)));root.append(hero);
   const grid=el('div',undefined,'fin372-metrics');for(const [t,v,c] of [['Начальный баланс',usd(m.open)],['Конечный баланс',usd(m.close)],['До расходов',money(m.gross),tone(m.gross)],['Модельные расходы',usd(m.cost)],['Сделки',num(m.trades)],['Плюс / минус',num(m.wins)+' / '+num(m.losses)],['Win rate',finite(m.winRate)?m.winRate.toFixed(1)+'%':'—'],['Profit Factor',pf(m)],['Просадка баланса',usd(m.drawdown)],['Просадка %',finite(m.drawdownPct)?m.drawdownPct.toFixed(2)+'%':'—']])grid.append(tile(t,v,c));root.append(grid);
-  const chart=curveSvg(m.curve);if(chart){root.append(el('h3','График закрытого капитала'),chart);}else if(state.previous)root.append(el('small','Подробный график доступен для текущего периода.'));
+  const chart=curveSvg(m.curve);if(chart){root.append(el('h3','График закрытого капитала'),chart);}else root.append(el('small','Нет подтверждённых точек графика.'));
   for(const [key,title,values] of [['groups','Результаты по классам',m.groups],['directions','LONG / SHORT',m.directions],['symbols','Все 31 инструмент',m.symbols]])if(values){const d=detail(title,state,key);for(const [name,v] of Object.entries(values))d.append(row(names[name]??name,v));root.append(d);}
  }else root.append(el('p','Нет истории за выбранный период. Нулевой результат не подставляется.','neutral'));
  const daily=detail('Календарь отчётов · '+num(x.days?.length)+' дней',state,'daily');
