@@ -40,7 +40,7 @@ test('focused replay reuses actual seed and refuses mixed modes, never emits hol
  assert.throws(()=>stepMarketProfiles(s,b.canonicalTiming,b.rows,b.slot,b.canonicalDecision.observedAt),/MODE_MISMATCH/);
 });
 test('cost-first replay screens low ATR before all extended entries; production spec remains unchanged',()=>{
- const t=T,now=t+1000,bar=(at)=>({t:at,o:100,h:100.1,l:99.9,c:100,v:100});
+ const t=T,now=t+1000,bar=(at)=>({t:at,o:100,h:100.1,l:99.9,c:100,v:100,b:50});
  const rows=[{symbol:'BTCUSDT',book:{spreadBps:4},closedBars:Array.from({length:105},(_,i)=>bar(t-(105-i)*M))}];
  const q={id:'p',symbol:'BTCUSDT',d:1,first:t+2*M,checkFrom:t,observedAt:now,level:100,stop:99,take1:101.2,target:102.4,cost:30,plan:{rewardBps:210}};
  const timing={slot:t,pending:[q]};
@@ -55,4 +55,31 @@ test('screen only proceeds after sufficient paired data and positive relative st
  assert.equal(screenEconomics({ATR_COST:a}),'HORIZON_RESEARCH');
  assert.equal(screenEconomics({ATR_COST:{...a,pairedStress:-1}}),'NO_COST_ADVANTAGE');
  assert.equal(screenEconomics({ATR_COST:{...a,measured:99}}),'INSUFFICIENT_SAMPLE');
+});
+
+test('server parity status returns flags and never raw checkpoint records',async()=>{
+ const {profileReplayEvidence}=await import('../lib/profile-replay-parity-368.mjs');
+ const [a,b]=fixture();
+ assert.deepEqual(profileReplayEvidence(a,b),{state:'EXACT_STATE_MATCH',slot:b.slot,notTrade:true,ordersSent:0,automaticPromotion:false,changesPortfolio:false});
+ assert.equal(profileReplayEvidence(null,b).state,'SOURCE_UNAVAILABLE');
+ assert.equal(profileReplayEvidence(a,{...b,marketProfiles:{...b.marketProfiles,offered:42}}).state,'UNVERIFIED');
+});
+test('compact local export retains the exact profile replay inputs',async()=>{
+ const {compactProfileBatch}=await import('../scripts/weex-profile-export-368.mjs');
+ const [a,b]=fixture();
+ assert.equal(replayPair(compactProfileBatch({...a,unifiedPilot:{secret:'do-not-export'}}),compactProfileBatch(b)).state,'EXACT_STATE_MATCH');
+ assert.equal(Object.hasOwn(compactProfileBatch(a),'unifiedPilot'),false);
+});
+test('ASTRA receives frozen pre-profile 101 trades and bounded TRAIN only',async()=>{
+ const {trainingBrief}=await import('../lib/astra-weekly-342.mjs');
+ const {LEGACY_ECONOMICS:l}=await import('../lib/legacy-economics-368.mjs');
+ assert.equal(Object.values(l.groups).reduce((a,v)=>a+v.n,0),101);
+ assert.equal(Object.values(l.exits).reduce((a,v)=>a+v.n,0),101);
+ assert.ok(Math.abs(l.totals.grossUSD-l.totals.costUSD-l.totals.netUSD)<1e-6);
+ const m={measured:20,expected:25,net:-10,stress:-20,pairedNet:5,paired:25,missing:0,skipped:5};
+ const b={slot:l.cutoff+M,marketProfiles:{since:l.cutoff,cohorts:{TRAIN:{'CRYPTO/LONG':{BASE_30:m,ATR_COST:m,H120:m}},HOLDOUT:{'CRYPTO/LONG':{BASE_30:{...m,net:123456789}}}}}};
+ const x=trainingBrief(b);assert.equal(x.legacyEconomics.total[0],101);
+ assert.equal(x.legacyEconomics.purpose,'RETROSPECTIVE_DIAGNOSTIC_NOT_HOLDOUT');
+ assert.equal(x.marketProfileTrain.length,3);assert.equal(x.marketProfileTrain[1].arm,'ATR_COST');
+ assert.ok(!JSON.stringify(x).includes('123456789'));assert.ok(Buffer.byteLength(JSON.stringify(x))<=6000);
 });
