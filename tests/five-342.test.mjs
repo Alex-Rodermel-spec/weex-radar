@@ -47,3 +47,11 @@ test('hourly local ASTRA diagnostic rejects missing and stale ledger, with zero 
  assert.equal(hourlyAstraDiagnostics(batch,T).state,'LEDGER_UNAVAILABLE');
  assert.equal(hourlyAstraDiagnostics(batch,T+6*M).requests,0);
 });
+
+test('hourly local ASTRA reconciles original ledger, counts only trailing hour and never spends',()=>{
+ const history=[{id:'a',symbol:'BTCUSDT',direction:'LONG',entryAt:T-120*M,exitAt:T-61*M,netBeforeFunding:1,notional:100,costBps:10,reason:'TARGET'},{id:'b',symbol:'BTCUSDT',direction:'SHORT',entryAt:T-10*M,exitAt:T-M,netBeforeFunding:-2,notional:100,costBps:10,reason:'TIME'}];
+ const p={pilot:'weex-unified-paper-347-v1',state:'MODEL_RUNNING',initial:250,balance:249,startAt:T-180*M,slot:T,notTrade:true,ordersSent:0,history};
+ const h=hourlyAstraDiagnostics({slot:T,unifiedPilot:p},T);
+ assert.equal(h.state,'OBSERVED');assert.equal(h.n,1);assert.equal(h.netBeforeFunding,-2);assert.equal(h.byDirection.SHORT.n,1);assert.equal(h.byReason.TIME.n,1);assert.equal(h.modeledCost,.1);assert.equal(h.requests,0);assert.equal(h.fundingVerified,false);assert.equal(h.automaticPromotion,false);
+ assert.equal(hourlyAstraDiagnostics({slot:T,unifiedPilot:{...p,balance:248}},T).state,'LEDGER_UNAVAILABLE');
+});
