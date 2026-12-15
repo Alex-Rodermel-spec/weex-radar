@@ -75,7 +75,7 @@ export function renderEvolution(root,data){
  d.append(el('small','Обнаружено '+fmt(nt.discovered)+' · официальных '+fmt(nt.officialCandidates)+' · подтверждено публикаций '+fmt(nt.verifiedReleasePublications)+' · время самого события не выводится из RSS.'));
  d.append(table(['Источник','Публикация','Обнаружено','Задержка сек'],(nt.latest??[]).map(x=>[x.source,local(x.publishedAt),local(x.firstSeenAt),fmt(x.latencySeconds)])));root.append(d);}
  const ast=data.astra;
- if(ast){const d=details('MEGA #342 · ASTRA · '+ast.state);d.append(el('small','TRAIN only · максимум 1 оплачиваемая попытка в UTC-неделю · бюджет проекта 5 USD/месяц. Без изменения сигналов.'));
+ if(ast){const d=details('MEGA · ASTRA 24/7 · '+ast.state);d.append(el('small','TRAIN only · максимум 1 оплачиваемая попытка в UTC-сутки · локальная диагностика каждый час · бюджет проекта 5 USD/месяц. Без изменения сигналов.'));
  if(ast.lastReview){d.append(el('small',local(ast.lastReview.at)+' · '+ast.lastReview.state+' · '+fmt(ast.lastReview.usage?.total)+' токенов'));for(const [k,v] of Object.entries(ast.lastReview.review??{}))d.append(el('p',k+': '+v));}root.append(d);}
  const all=data.allSignals;
  if(all){root.append(el('p','ALL SIGNALS · MULTI AUTO TRADER · '+label(all.state),'evo-heading'));
