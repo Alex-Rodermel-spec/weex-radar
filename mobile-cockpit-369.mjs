@@ -65,7 +65,7 @@ export function renderCockpit(root,data,now,{refresh,studyRender}={}){
  grid.append(item('MARKET MEMORY',fmt(p?.cycles)+' циклов #347','Пропуски: '+fmt(p?.missing),x.fresh&&p?.missing===0?'green':'neutral'),
  item('EXACT REPLAY',x.replay.state==='EXACT_STATE_MATCH'?'Совпадение':x.replay.state==='NOT_CHECKED'?'Не проверено':x.replay.state,'Проверка соседних циклов',x.replay.state==='EXACT_STATE_MATCH'?'green':'neutral'),
  item('OPTUNA','Прогон не подтверждён','Механизм #370 · без отчёта полного TRAIN'),
- item('ASTRA',x.astra.currentReview?'Отчёт получен':x.astra.state,'Недельный анализ · без новых ордеров',x.astra.currentReview?'green':'muted'),
+ item('ASTRA',x.astra.currentReview?'Отчёт получен':x.astra.state,'Ежедневный анализ · каждый час локальная диагностика · без новых ордеров',x.astra.currentReview?'green':'muted'),
  item('GATEKEEPER #370',s.available?fmt(s.holdout)+' / 8 прошли HOLDOUT':'—',s.available?'FORWARD: '+fmt(s.forward)+' / 8 · в портфеле '+fmt(s.active):'Нет данных',s.fresh&&s.active>0?'green':'neutral'),
  item('SELF EVOLUTION #370',s.available?(s.phase??'—')+' · '+fmt(s.cycles)+' циклов':'—','Завершено: '+fmt(s.resolved),s.fresh?'green':'neutral'),
  item('WATCHDOG',p?.halt?'Стоп портфеля':p&&x.fresh&&p.missing===0?'Без пропусков':'Проверить состояние',p?.halt?String(p.halt):'Циклы #347 · не проверка всей защиты',p?.halt?'red':p&&x.fresh&&p.missing===0?'green':'neutral'),
