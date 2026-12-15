@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {alignedReturns,pearsonPairs,correlationView,portfolioOverlap,evidenceView} from '../lib/portfolio-evidence-342.mjs';
 import {newsTimingView,officialRelease} from '../lib/news-release-audit-342.mjs';
 import {parseDiscoveryFeed,NEWS_DISCOVERY_SOURCES} from '../lib/v110-news-discovery.mjs';
-import {trainingBrief,runAstraWeek,weekStart,astraWeekStatus} from '../lib/astra-weekly-342.mjs';
+import {trainingBrief,runAstraWeek,weekStart,astraWeekStatus,astraDailyStatus,hourlyAstraDiagnostics,dayStart} from '../lib/astra-weekly-342.mjs';
 import {PRO_ARMS} from '../lib/self-evolution-pro.mjs';
 const M=60000,DAY=1440*M,T=1800000000000;
 const bar=(t,o,c)=>({t,o,h:Math.max(o,c),l:Math.min(o,c),c});
@@ -22,3 +22,28 @@ test('Astra training-only aggregate, not holdout',()=>{assert.ok(trainingBrief(b
 test('one paid attempt per UTC week, fail closed on missing lock',async()=>{const s=store();let calls=0;const fetchImpl=async()=>{calls++;return {ok:true,json:async()=>({model:'openai/gpt-6.3-astra',choices:[{message:{content:JSON.stringify({finding:'a',limitation:'b',nextTest:'c'})}}],usage:{total_tokens:12}})}};const a=await runAstraWeek(batch,T,{...s,enabled:true,token:'fake',fetchImpl});assert.equal(a.state,'REVIEW_RECEIVED');assert.equal((await runAstraWeek(batch,T,{...s,enabled:true,token:'fake',fetchImpl})).state,'ALREADY_ATTEMPTED');assert.equal(calls,1);assert.equal((await astraWeekStatus(T,s)).state,'REVIEW_RECEIVED');const b=await runAstraWeek(batch,T,{...s,read:async()=>null,write:async()=>{throw Error('storage');},enabled:true,token:'fake',fetchImpl});assert.equal(b.state,'LOCK_UNAVAILABLE');assert.equal(calls,1);});
 
 test('canonical timing TRAIN evidence only, minimum sample enforced',()=>{const m={n:30,net:60,stress:-240};const b=trainingBrief({...batch,canonicalTiming:{cohorts:{'TRAIN/EQUITY/SHORT/COMMON':{DELAY_5:m,DELAY_10:{...m,n:29}},'HOLDOUT/EQUITY/SHORT/COMMON':{DELAY_5:m},'FORWARD/CRYPTO/LONG/SMART_LINKED':{RETEST_5:m}}}});assert.ok(b.rows.some(r=>r.cohort==='TRAIN_EQUITY_SHORT_COMMON'&&r.arm==='DELAY_5'));assert.ok(!b.rows.some(r=>r.cohort.startsWith('HOLDOUT_')||r.cohort.startsWith('FORWARD_')||r.cohort==='TRAIN_EQUITY_SHORT_COMMON'&&r.arm==='DELAY_10'));});
+
+test('daily ASTRA locks concurrent calls, retains previous result, and resets on UTC day boundary',async()=>{
+ const s=store();let calls=0;
+ const fetchImpl=async()=>{calls++;return {ok:true,json:async()=>({model:'openai/gpt-6.3-astra',choices:[{message:{content:JSON.stringify({finding:'a',limitation:'b',nextTest:'c'})}}],usage:{total_tokens:12}})}};
+ const options={...s,enabled:true,token:'fake',fetchImpl,cadence:'daily'};
+ const a=await Promise.all([runAstraWeek(batch,T,options),runAstraWeek(batch,T,options)]);
+ assert.equal(calls,1);assert.ok(a.some(x=>x.state==='REVIEW_RECEIVED'));assert.equal((await astraDailyStatus(T,s)).state,'REVIEW_RECEIVED');
+ assert.equal((await runAstraWeek({...batch,slot:T+M},T+M,options)).state,'ALREADY_ATTEMPTED');
+ const next=dayStart(T)+DAY;const previous=await astraDailyStatus(next,s);assert.equal(previous.state,'SCHEDULED');assert.equal(previous.lastReview.state,'REVIEW_RECEIVED');
+ const fresh={slot:next,canonicalTiming:{cohorts:{'TRAIN/EQUITY/SHORT/COMMON':{DELAY_5:{n:30,net:60,stress:-240}}}}};
+ assert.equal((await runAstraWeek(fresh,next,options)).state,'REVIEW_RECEIVED');assert.equal(calls,2);
+});
+test('daily ASTRA fails closed on stale evidence, disabled mode, missing training and storage failure',async()=>{
+ let calls=0;const s=store();const opts={...s,enabled:true,token:'fake',cadence:'daily',fetchImpl:async()=>{calls++;throw Error('unexpected');}};
+ assert.equal((await runAstraWeek(batch,T,{...opts,enabled:false})).requests,0);
+ assert.equal((await runAstraWeek(batch,T+6*M,opts)).requests,0);
+ assert.equal((await runAstraWeek({slot:T},T,opts)).requests,0);
+ assert.equal((await runAstraWeek(batch,T,{...opts,write:async()=>{throw Error('storage');}})).state,'LOCK_UNAVAILABLE');
+ assert.equal(calls,0);
+});
+test('hourly local ASTRA diagnostic rejects missing and stale ledger, with zero paid calls',()=>{
+ assert.equal(hourlyAstraDiagnostics(null,T).state,'STALE_OR_MISSING');
+ assert.equal(hourlyAstraDiagnostics(batch,T).state,'LEDGER_UNAVAILABLE');
+ assert.equal(hourlyAstraDiagnostics(batch,T+6*M).requests,0);
+});
