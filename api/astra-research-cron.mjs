@@ -2,6 +2,7 @@
 import {memoryAuthorized} from './market-memory-cron.mjs';
 import {readBatch,memoryEnabled} from '../lib/market-memory.mjs';
 import {runAstraWeek,hourlyAstraDiagnostics} from '../lib/astra-weekly-342.mjs';
+import {runClosedExitReplay375} from '../lib/closed-exit-replay-375.mjs';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='GET')return res.status(405).json({state:'METHOD_NOT_ALLOWED'});
@@ -13,7 +14,10 @@ export default async function handler(req,res){
  const runtimeToken=req.headers['x-vercel-oidc-token'];
  const hourly=hourlyAstraDiagnostics(batch,now);
  console.info('WEEX_ASTRA_HOURLY_LOCAL '+JSON.stringify(hourly));
+ const replayTask=runClosedExitReplay375(batch,now,readBatch).catch(()=>({state:'UNAVAILABLE',reason:'REPLAY_ERROR',notTrade:true,ordersSent:0,automaticPromotion:false}));
  const result=await runAstraWeek(batch,now,{cadence:'daily',token:typeof runtimeToken==='string'&&runtimeToken?runtimeToken:process.env.VERCEL_OIDC_TOKEN});
+ const closedExitReplay=await replayTask;
+ console.info('WEEX_CLOSED_EXIT_REPLAY_375 '+JSON.stringify(closedExitReplay));
  console.info('WEEX_ASTRA_DAILY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
- const {review,...safe}=result;return res.status(200).json(safe);
+ const {review,...safe}=result;return res.status(200).json({...safe,closedExitReplay});
 }
