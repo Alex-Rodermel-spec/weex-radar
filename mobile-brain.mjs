@@ -55,7 +55,7 @@ export function mountMobileBrain(){
  function disclosure(key,label,defaultOpen=false,cls='mb-pilot-section'){
   const d=e('details',undefined,cls);d.dataset.pilotSection=key;d.open=pilotOpen.get(key)??defaultOpen;d.append(e('summary',label));return d;
  }
- function chartButton(symbol){const b=e('button','Открыть график · '+symbol,'mb-pilot-chart');b.type='button';b.onclick=()=>{const target=Array.from($('markets').querySelectorAll('button')).find(x=>x.firstElementChild?.textContent===symbol);if(target)target.click();};return b;}
+ function chartButton(symbol){const b=e('button','Открыть график · '+symbol,'mb-pilot-chart');b.type='button';b.onclick=()=>{const target=Array.from($('markets').querySelectorAll('button')).find(x=>x.firstElementChild?.textContent===symbol);if(target){target.click();if(view!=='chart')show('chart');}};return b;}
  const signedUsd=n=>finite(n)?(n>0?'+':'')+usd(n):'—';
  const side=p=>p.d===1?'LONG':'SHORT';
  const priceGrid=items=>{const grid=e('div',undefined,'mb-open-grid');for(const [name,value,role] of items){const cell=e('div'),b=e('b',value);if(role)liveRole(b,role);cell.append(e('small',name),b);grid.append(cell);}return grid;};
@@ -111,20 +111,19 @@ export function mountMobileBrain(){
   for(const d of tradeContent.querySelectorAll('details[data-account]'))accountOpen.set(d.dataset.account,d.open);
   for(const d of tradeContent.querySelectorAll('details[data-history]')){if(d.open)historyOpen.add(d.dataset.history);else historyOpen.delete(d.dataset.history);}
   for(const d of [...home.querySelectorAll('details[data-pilot-section]'),...tradeContent.querySelectorAll('details[data-pilot-section]'),...brainContent.querySelectorAll('details[data-pilot-section]')])pilotOpen.set(d.dataset.pilotSection,d.open);
-  const astraOpened=brainContent.querySelector('.mb369-review')?.open??false;
+  const astraOpened=brainContent.querySelector('.mb369-review')?.open??false,oldStudyOpened=brainContent.querySelector('.mb371-previous')?.open??false;const searchFocused=document.activeElement?.getAttribute('aria-label')==='Поиск инструмента',searchCursor=searchFocused?document.activeElement.selectionStart:null;
   home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();marketContent.replaceChildren();
-  renderStudy371(brainContent,last,Date.now(),{group:studyGroup,phase:studyPhase,onGroup:x=>{studyGroup=x;render();},onPhase:x=>{studyPhase=x;render();}});
-  renderCockpit(brainContent,last,Date.now(),{refresh:()=>{if(!$('evolutionRefresh').disabled)$('evolutionRefresh').click();}});syncDecision();
-  const astraDetail=brainContent.querySelector('.mb369-review');if(astraDetail)astraDetail.open=astraOpened;
+  renderCockpit(brainContent,last,Date.now(),{refresh:()=>{if(!$('evolutionRefresh').disabled)$('evolutionRefresh').click();},studyRender:root=>renderStudy371(root,last,Date.now(),{group:studyGroup,phase:studyPhase,onGroup:x=>{studyGroup=x;render();},onPhase:x=>{studyPhase=x;render();}})});syncDecision();
+  const astraDetail=brainContent.querySelector('.mb369-review');if(astraDetail)astraDetail.open=astraOpened;const oldStudy=brainContent.querySelector('.mb371-previous');if(oldStudy)oldStudy.open=oldStudyOpened;
   sub.textContent='WEEX · '+(v.commit??'—')+' · PAPER ONLY';
-  const marketData=last?.marketDesk,marketFresh=v.fresh&&marketData?.state==='OBSERVED';const marketItems=new Map((marketData?.items??[]).map(x=>[x.symbol,x]));
+  const marketData=last?.marketDesk,marketFresh=coverage371(last,Date.now()).fresh;const marketItems=new Map((marketData?.items??[]).map(x=>[x.symbol,x]));
   const labels={PAPER_OPEN:'Позиция #347',PAPER_PENDING:'Проверка входа',WATCH:'Наблюдение',NO_ENTRY:'Нет входа',OUTSIDE_MODEL_SESSION:'Вне торговой сессии модели',PRICE_ONLY:'Только цена',NO_DATA:'Нет данных',STALE:'Данные устарели'};
   const groups={CRYPTO:'Криптовалюты',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
   const reasonLabel=x=>({POSITION_LIMIT:'Лимит открытых позиций',TARGET_BELOW_COST:'Цель не покрывает расходы',INVALIDATED_BEFORE_ENTRY:'План потерял актуальность',NO_COMMON_RECEIPT:'Нет общего кандидата',COMMON_INPUT_MISSING:'Нет свежего общего решения',MISSING_TIMEFRAME:'Не хватает данных таймфрейма',SHADOW_ONLY:'Только наблюдение',BOOK_NO_VOLUME_IN_BAND:'Нет объёма в рабочей зоне стакана',EXECUTED_VOLUME_UNAVAILABLE:'Нет подтверждённого объёма',NO_FRESH_SYNCHRONIZED_FEED:'Нет синхронных свежих данных',SPREAD_OR_BOOK:'Спред или стакан вне условий',DIRECTION_CONFLICT:'Конфликт направлений',DECISION_TOO_LATE:'Решение устарело'})[x]??x;
   const cover=coverage371(last,Date.now()),marketTools=e('div',undefined,'mb371-filters');
   marketTools.append(select371('Рыночная группа',[['ALL','Все 31'],...Object.entries(groups).map(([k,t])=>[k,t+' · '+MEMORY_GROUPS[k].length])],marketGroup,x=>{marketGroup=x;render();}));
   const search=e('input',undefined,'mb371-select');search.type='search';search.placeholder='Поиск инструмента';search.value=marketSearch;search.setAttribute('aria-label','Поиск инструмента');
-  search.oninput=()=>{marketSearch=search.value;for(const row of marketContent.querySelectorAll('[data-market-symbol]'))row.hidden=!row.dataset.marketSymbol.includes(marketSearch.trim().toUpperCase());};marketTools.append(search);marketContent.append(marketTools);
+  search.oninput=()=>{marketSearch=search.value;for(const row of marketContent.querySelectorAll('[data-market-symbol]'))row.hidden=!row.dataset.marketSymbol.includes(marketSearch.trim().toUpperCase());};marketTools.append(search);marketContent.append(marketTools);if(searchFocused){search.focus();if(searchCursor!==null)try{search.setSelectionRange(searchCursor,searchCursor);}catch{}}
   marketContent.append(e('b',cover.full===null?'Нет свежего покрытия':cover.full+' / '+cover.total+' · полное покрытие'));
   if(cover.fresh)for(const x of cover.exceptions)marketContent.append(e('small',x.symbol+' · '+reasonText(x.reason??x.coverage),'neutral'));
   marketContent.append(e('small',marketFresh?'Снимок '+stamp(marketData.slot)+' · Берлин · 31 инструмент · нажми рынок для графика':'Нет свежего общего снимка · список сохранён','mb-meta'));
@@ -249,11 +248,11 @@ export function mountMobileBrain(){
      const c=e('article',undefined,'mb-open-position mb-pilot-position'),h=e('div',undefined,'mb-open-head');c.dataset.paperLiveId=p.id;h.append(e('b',p.symbol+' · '+side(p)+' · X'+(p.leverage??1),side(p)==='LONG'?'green':'red'),liveRole(e('b',signedUsd(p.markNetBeforeFunding),tone(p.markNetBeforeFunding)),'pnl'));c.append(h,priceGrid([['Цена входа',number(p.entryPrice)],['Текущая оценка',number(p.mark),'price'],['Вход · Берлин',stamp(p.entryAt)],['В позиции',elapsedText(p.elapsed),'elapsed'],['Net / объём',signedPct(tradeNetPct(p.markNetBeforeFunding,p.notional)),'return']]),liveRole(e('small','Серверный снимок','mb-meta'),'source'));
      const d=disclosure(prefix+'/position/'+p.id,'Подробнее · SL / TP / риск',false,'mb-pilot-detail');d.append(line('SL',number(p.stop),'red'),line('TP',number(p.target),'green'),line('Объём',usd(p.notional)),line('Плановый риск',usd(p.plannedRisk)),line('ID',p.id));c.append(d,chartButton(p.symbol));active.append(c);
     }
-    if(!history){const s=study371(last,Date.now()),box=e('section',undefined,'mb371-home-study');box.append(e('b','SELF EVOLUTION #370'),line('Фаза',s.fresh?s.phase??'—':s.available?'Снимок устарел':'Нет данных'),line('Циклы / завершено',number(s.cycles)+' / '+number(s.resolved)),line('В портфеле',number(s.active)+'/8'));const more=e('button','Открыть мозг','mb-history-more');more.type='button';more.onclick=()=>show('brain');box.append(more);node.append(box);}
+    if(!history){const s=study371(last,Date.now()),box=e('section',undefined,'mb371-home-study');box.append(e('b','SELF EVOLUTION #370'),line('Фаза',s.fresh?s.phase??'—':s.available?'Снимок устарел':'Нет данных'),line('Циклы / завершено',number(s.cycles)+' / '+number(s.resolved)),line('В портфеле',number(s.active)+'/8'),line('Реплей #370',s.fresh&&last?.entryExitReplay?.slot===last?.entryExit370?.slot&&['EXACT_STATE_MATCH','EXACT_SEED_MATCH'].includes(last.entryExitReplay.state)?'Совпадение':'Не подтверждён на снимке'));const more=e('button','Открыть мозг','mb-history-more');more.type='button';more.onclick=()=>show('brain');box.append(more);node.append(box);}
     if(history){const tabs=e('div',undefined,'mb371-tabs');for(const [k,t] of [['OPEN','Открытые ('+q.open.length+')'],['CLOSED','Закрытые ('+q.history.length+')']]){const b=e('button',t);b.type='button';b.setAttribute('aria-pressed',String(tradeMode===k));b.onclick=()=>{tradeMode=k;render();};tabs.append(b);}node.append(tabs);}
     if(!history||tradeMode==='OPEN')node.append(active);
     if(history||q.pending.length){
-     const wait=disclosure(prefix+'/pending','Ожидают проверки · '+q.pending.length,!history);wait.append(e('small','Плановое время проверки, не гарантированный вход. Капитал ещё не выделен.'));
+     const wait=disclosure(prefix+'/pending','Ожидают проверки · '+q.pending.length,!history||tradeMode==='OPEN');wait.append(e('small','Плановое время проверки, не гарантированный вход. Капитал ещё не выделен.'));
      if(!q.pending.length)wait.append(e('p','Нет ожидающих кандидатов.','muted'));
      for(const p of q.pending){const d=disclosure(prefix+'/pending/'+p.id,p.symbol+' · '+side(p)+' · '+stamp(p.scheduledAt),false,'mb-pilot-detail');d.append(line('Плановая проверка',stamp(p.scheduledAt)),line('Условный уровень',number(p.level)),line('SL',number(p.stop)),line('TP',number(p.target)),line('Источник',(p.sources??[]).join(' / ')||'—'),chartButton(p.symbol));wait.append(d);}node.append(wait);
     }
