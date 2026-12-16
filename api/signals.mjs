@@ -13,7 +13,7 @@ import {shadowIndicators} from '../lib/shadow-indicators.mjs';
 import {evaluateTrapRisk} from '../lib/trap-risk.mjs';
 import {classifyFilterStage} from '../lib/filter-diagnostics.mjs';
 const ORIGINAL_SYMBOLS=['BTCUSDT','ETHUSDT','XRPUSDT','SOLUSDT','ALGOUSDT','1000SHIBUSDT','DOGEUSDT','XAUTUSDT','ZECUSDT','1000PEPEUSDT','HYPEUSDT','BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT'];
-const FORECAST_EXTRA_SYMBOLS=['TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT','JPYUSDT','GBPUSDT','CHFUSDT','EURUSDT','GOOGLUSDT','MRNAUSDT','NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'];
+const FORECAST_EXTRA_SYMBOLS=['TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT','GBPUSDT','CHFUSDT','EURUSDT','GOOGLUSDT','MRNAUSDT','NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'];
 // All 31 markets receive identical READ-ONLY 1m early, 5m/15m confirmed
 // and 1m/5m/10m forecast analysis. A missing WEEX quote/candle fails closed.
 const FORECAST_SYMBOLS=[...ORIGINAL_SYMBOLS,...FORECAST_EXTRA_SYMBOLS];
