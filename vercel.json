@@ -21,6 +21,13 @@
     },
     "api/astra-research-cron.mjs": {
       "maxDuration": 60
+    },
+    "api/optuna-worker-cron.mjs": {
+      "maxDuration": 240,
+      "includeFiles": "{lib/**/*.mjs,*.mjs,scripts/weex-*.mjs,scripts/weex-optuna-*.py,requirements-optuna-384.txt}"
+    },
+    "api/optuna-worker-status.mjs": {
+      "maxDuration": 15
     }
   },
   "crons": [
@@ -31,6 +38,10 @@
     {
       "path": "/api/astra-research-cron",
       "schedule": "55 * * * *"
+    },
+    {
+      "path": "/api/optuna-worker-cron",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
