@@ -33,7 +33,7 @@ test('cloud credential-free setup, actual tiny-probe contract and no market read
  assert.equal(r.state,'WAITING_COMPLETE_TRAIN');assert.equal(r.connected,true);assert.equal(r.nextCheckAt,END+M);assert.equal(m.creates.length,1);assert.equal(m.stops,1);
  assert.ok(store.m.has(PROBE_RESULT));assert.ok(store.m.has(PROBE_CLAIM));
  const privileged=m.commands.filter(c=>c.env);assert.equal(privileged.length,1);assert.ok(privileged[0].args.includes('--probe'));
- assert.equal(m.updates.length,1);assert.deepEqual(Object.keys(m.updates[0].networkPolicy.allow).sort(),['blob.vercel-storage.com','teststore.private.blob.vercel-storage.com','weex-radar.vercel.app']);
+ assert.equal(m.updates.length,1);assert.deepEqual(Object.keys(m.updates[0].networkPolicy.allow).sort(),['blob.vercel-storage.com','teststore.private.blob.vercel-storage.com','vercel.com','weex-radar.vercel.app']);
  const again=await cloudCron385({...opt,now:now+M});assert.equal(again.state,'WAITING_COMPLETE_TRAIN');assert.equal(calls,1);assert.equal(m.creates.length,1);
  assert.ok(!JSON.stringify(r).includes('synthetic-local-only'));
 });
@@ -66,4 +66,15 @@ test('source package contains exact worker files and never credentials/private e
  for(const p of ['memory-universe.mjs','lib/private-memory-reader-385.mjs','scripts/weex-cloud-optuna-385.mjs','scripts/weex-optuna-entry-exit-370.py','requirements-optuna-384.txt','package.json'])assert.ok(paths.includes(p),p);
  assert.ok(paths.every(p=>!p.includes('.env')&&!p.includes('node_modules')&&!p.endsWith('.jsonl')));
  assert.equal(publicCloud385(null,false).state,'DISABLED');
+});
+
+test('verified private probe recovered after control readback lag, no additional VM',async()=>{
+ const store=storage(),m=mockSDK(store),now=T+20*M;
+ store.m.set(CLOUD_CONTROL,JSON.stringify({policy:'optuna-cloud-385-v1',state:'SMOKE_BLOCKED',resultState:'STAGE_PROBE_READBACK',...flags}));
+ store.m.set(PROBE_CLAIM,JSON.stringify({policy:'optuna-cloud-claim-385-v1',kind:'SMOKE',...flags}));
+ await blobProbe385(store.read,store.write);
+ let reads=0;
+ const read=async(path,opt)=>{assert.equal(opt.useCache,false);reads++;return store.read(path,opt);};
+ const r=await cloudCron385({now,env,read,write:store.write,sdk:m.sdk,statusFetch:async()=>status(now),privateRead:async()=>assert.fail('no TRAIN reads')});
+ assert.equal(r.connected,true);assert.equal(r.state,'WAITING_COMPLETE_TRAIN');assert.equal(r.nextCheckAt,END+M);assert.equal(m.creates.length,0);assert.ok(reads>=2);
 });
