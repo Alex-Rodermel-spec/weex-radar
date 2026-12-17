@@ -22,6 +22,8 @@ def research(report):
     if complete and (report.get("checked")!=10080 or report.get("pilotChecked")!=10079 or report.get("last")-report.get("first")!=10079*60000):
         raise ValueError("INCOMPLETE_SOURCE")
     out={"policy":"entry-exit-optuna-370-v1","phase":"TRAIN","sourceSha256":report["sourceSha256"],"complete":complete,"state":"RESEARCH_ONLY" if complete else "TRAIN_INCOMPLETE","groups":{},"holdoutExposed":False,"ordersSent":0,"automaticPromotion":False}
+    if complete:
+        out.update(sourceStart=report['first'],sourceEnd=report['last'])
     diagnostic=report.get('portfolioDiagnostic372')
     if isinstance(diagnostic,dict) and diagnostic.get('purpose')=='RETROSPECTIVE_BEFORE_370_NOT_HOLDOUT' and diagnostic.get('cutoff')==report.get('first') and diagnostic.get('fundingVerified') is False and diagnostic.get('changesPortfolio') is False and numeric(diagnostic,('n','wins','netUSD','grossUSD','costUSD')) and 0<=diagnostic['wins']<=diagnostic['n']:
         out['portfolioDiagnostic372']={k:diagnostic[k] for k in ('purpose','cutoff','n','wins','netUSD','grossUSD','costUSD','fundingVerified','changesPortfolio')}
