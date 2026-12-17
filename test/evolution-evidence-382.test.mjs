@@ -35,3 +35,5 @@ test('six-point scanner health uses current roster not retired 31-market count',
  assert.equal(sixPointEvidence({slot},{scannerEvidence:scan}).sources.scannerHealthVerified,true);
  scan.sources.RADAR=full(31);assert.equal(sixPointEvidence({slot},{scannerEvidence:scan}).sources.scannerHealthVerified,false);
 });
+
+test('new fresh snapshot without a financial ledger reports unknown, not zero or an exception',()=>{const v=view();delete v.financial372;delete v.unifiedPilot;const e=evolutionEvidence382(v);assert.equal(e.paper.modeledCostUSD,null);assert.equal(e.paper.closed,null);assert.equal(e.paper.balanceUSD,null);assert.equal(e.paper.actualCostsVerified,false);});
