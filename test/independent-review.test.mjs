@@ -45,3 +45,11 @@ test('news impact paired control is prospective, same symbol, and not duplicated
  assert.equal(r.measured,2);assert.equal(r.pairedControls,1);
  assert.ok(Math.abs(r.meanPreAbsBps-50)<1e-8);assert.ok(Math.abs(r.meanPostAbsPairedBps-100)<1e-8);assert.ok(Math.abs(r.meanExcessAbsBps-50)<1e-8);
 });
+
+
+test('empty public funding history is unverified, including existing checkpoints',async()=>{
+ const s=stepIndependent(null,trial,null,[],T+5*M,T+5*M),slot=Math.ceil((T+5*M)/(5*M))*5*M;
+ await checkSettlements(s,trial,slot,async()=>new Response('[]'));
+ const check=r=>{const f=independentView(r,slot).fundingHistory[0];assert.equal(f.status,'EMPTY_UNVERIFIED');assert.ok(f.accounts.every(a=>a.estimatedFundingEur===null));};
+ check(s);Object.values(s.signals)[0].funding.state='PUBLIC_HISTORY';check(s);
+});
