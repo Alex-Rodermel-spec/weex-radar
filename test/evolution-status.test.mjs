@@ -4,7 +4,7 @@ import {evolutionView,readEvolutionStatus} from '../lib/evolution-status.mjs';
 import {stepPro} from '../lib/self-evolution-pro.mjs';
 const M=60000,T=Date.parse('2026-12-11T18:00:00Z'),env={WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:'CONTINUOUS',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40)};
 test('read-only aggregate, no raw private rows or secrets, zero is distinct from missing',()=>{
- const b={slot:T-M,completedAt:T-1000,rows:[{symbol:'SECRET_RAW',private:'SECRET_ROW'}],selfEvolutionPro:stepPro(null,[],[],T-M,T-M+1000),journalEvolution:{state:'ACTIVE',checkedAt:T-1000,cohorts:{PRE_BREAK_LONG:{status:'FORWARD_COLLECTING',historical:{baseline:{n:60},nomination:{delay:9,liftBps:5}},forward:{n:0,netBps:null}}},secret:'SECRET_JOURNAL'}};
+ const b={slot:T-M,completedAt:T-1000,rows:[{symbol:'BTCUSDT',private:'SECRET_ROW'}],selfEvolutionPro:stepPro(null,[],[],T-M,T-M+1000),journalEvolution:{state:'ACTIVE',checkedAt:T-1000,cohorts:{PRE_BREAK_LONG:{status:'FORWARD_COLLECTING',historical:{baseline:{n:60},nomination:{delay:9,liftBps:5}},forward:{n:0,netBps:null}}},secret:'SECRET_JOURNAL'}};
  const x=evolutionView(b,T,env);
  assert.equal(x.state,'FRESH');assert.equal(x.recorded,1);assert.equal(x.commit,'aaaaaaa');
  assert.equal(x.pro.cohorts.length,8);assert.equal(x.pro.cohorts[0].arms.length,13);
