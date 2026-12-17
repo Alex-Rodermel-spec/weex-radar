@@ -1,5 +1,6 @@
 // Desktop renderer. Saved server aggregates plus an explicitly separate LIVE display overlay.
 import {liveRole} from './paper-live-view.mjs';
+import {renderEvolutionEvidence382} from './evolution-evidence-382-view.mjs';
 const GROUP={CRYPTO:'Крипто',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
 const LABEL={TRAIN:'Обучение',HOLDOUT:'Независимая проверка',MONITOR:'Контроль',ACTIVE:'Активен',FRESH:'Сохранено',STALE:'Устарело',NO_DATA:'Нет свежих данных',DISABLED:'Выключено',UNAVAILABLE:'Недоступно',FORWARD_COLLECTING:'Проверяется',NO_HISTORICAL_NOMINATION:'Нет кандидата',RESEARCH_ADVANTAGE:'Исследовательское преимущество',REJECTED:'Отклонён',INSUFFICIENT_FORWARD:'Мало данных',INSUFFICIENT_FORWARD_SAMPLE:'Мало данных',COLLECTING:'Сбор данных',PAPER_CHALLENGER_SELECTED:'Выбран в исследовании',HOLDOUT_REJECTED:'Отклонён на проверке',RESEARCH_SELECTED:'Выбран в исследовании',TRAIN_FROZEN:'Зафиксирован кандидат'};
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?String(n):'—';
@@ -16,6 +17,7 @@ export function renderEvolution(root,data){
  root.append(el('b',fresh?'СЕРВЕР · ДАННЫЕ СВЕЖИЕ':data?.state==='FRESH'?'ДАННЫЕ УСТАРЕЛИ':label(data?.state),fresh?'green':'neutral'));
  root.append(el('p','Версия: '+(data?.commit??'—')+' · '+(data?.continuous?'бессрочный режим':'срок ограничен / неизвестен')+' · '+local(data?.completedAt),'muted'));
  root.append(el('small','Только исследование. Рабочие сигналы NTFY не изменены. Результаты условные, не реальные сделки.'));
+ renderEvolutionEvidence382(root,data);
  if(!data||!['FRESH','STALE'].includes(data.state))return;
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
@@ -37,7 +39,7 @@ export function renderEvolution(root,data){
  const lev=data.leverageShadow;
  if(lev){const d=details('ADAPTIVE LEVERAGE #354 · '+lev.state);d.append(el('small','Только исследование X1–X50 · одинаковый вход · маржа $5, плановый риск $0,25 · funding и ликвидация не проверены · портфель не меняется.'),el('small','Кандидатов '+fmt(lev.offered)+' · завершено '+fmt(lev.resolved)+' · ждут '+fmt(lev.pending)+' · пропуски '+fmt(lev.missingCycles)+' · отказы ёмкости '+fmt(lev.capacityRefused)),el('small','Выбор: '+Object.entries(lev.selectionCounts??{}).map(([k,v])=>k+': '+v).join(' · ')));for(const [phase,arms] of Object.entries(lev.cohorts??{})){d.append(el('small',phase));d.append(table(['Плечо','Измерено','Нетто при $5*','Риск > лимита','Допущено по риску','Нетто с лимитом*','Стресс*','Буфер отказ'],Object.entries(arms).map(([k,v])=>[k,fmt(v.measured),fmt(v.fixedNet),fmt(v.fixedMarginRiskExceeded),fmt(v.riskMeasured),fmt(v.riskNet),fmt(v.riskStressNet),fmt(v.bufferRejected)])));}d.append(el('small','*Модель до funding; независимые сценарии, не сумма доходности счёта.'));root.append(d);}
  const md=data.marketDesk,ds=data.decisionDesk;
- if(md){const d=details('MEGA #350 · ВСЕ 31 РЫНОК · '+md.state);d.open=true;d.append(table(['Рынок','Данные','Статус','Направление','Цена','Закрыта M1','Причина'],md.items.map(x=>[x.symbol,x.coverage,x.state,x.direction??'—',fmt(x.price),local(x.lastClosedAt),x.reason??x.lastRejection?.reason??'—'])));root.append(d);}
+ if(md){const d=details('MEGA #350 · ВСЕ РЫНКИ · '+md.state);d.open=true;d.append(table(['Рынок','Данные','Статус','Направление','Цена','Закрыта M1','Причина'],md.items.map(x=>[x.symbol,x.coverage,x.state,x.direction??'—',fmt(x.price),local(x.lastClosedAt),x.reason??x.lastRejection?.reason??'—'])));root.append(d);}
  if(ds){const d=details('ENTRY OPTIMIZER · '+ds.state);d.append(el('small','Единый риск 0,5% · исследование · номинант '+(ds.nomination??'—')+' · '+(ds.review??'сбор данных')),el('small','Выбор исследования: '+(ds.governance?.active??'BASE_1')+' · '+(ds.governance?.status??'BASELINE')+' · фаза до '+local(ds.phaseEnd)));d.append(table(['Вариант','Сделок','Нетто USD','Стресс USD','Просадка USD','Нет места','Нет данных'],Object.entries(ds.arms??{}).map(([k,x])=>[k,fmt(x.trades),fmt(x.net),fmt(x.stress),fmt(x.drawdown),fmt(x.roomBlocked),fmt(x.roomUnknown)])));root.append(d);}
  const spot=data.spotStudy;
  if(spot){const d=details('BINANCE SPOT · DELTA / CVD / ABSORPTION · ИССЛЕДОВАНИЕ');d.append(el('small','Покрытие ротации '+fmt(spot.observedMarkets)+' / '+fmt(spot.expectedMarkets)+' · ожидают сравнения '+fmt(spot.pending?.length)+' · не торговый допуск. POC только после сверки сделок.'));
