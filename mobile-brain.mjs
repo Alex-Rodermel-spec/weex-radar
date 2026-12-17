@@ -4,6 +4,7 @@ import {createPaperLiveFeed,paintPaperLive,liveRole} from './paper-live-view.mjs
 import {renderCockpit,signedPct,tradeNetPct} from './mobile-cockpit-369.mjs';
 import {study371,coverage371,tradeHistory371,decisionScope371,reasonText,select371,renderStudy371} from './mobile-workspace-371.mjs';
 import {renderFinance372} from './financial-reporting-372-view.mjs';
+import {renderEvolutionEvidence382} from './evolution-evidence-382-view.mjs';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const finite=Number.isFinite, tone=n=>!finite(n)?'muted':n>0?'green':n<0?'red':'muted';
@@ -15,7 +16,7 @@ export function mountMobileBrain(){
  const body=document.body,layout=document.querySelector('.layout'),main=layout.querySelector('main'),left=layout.querySelector('aside'),right=layout.querySelector('.right');
  const tag=(node,tabs)=>{if(node)node.dataset.mbTabs=tabs;};
  const dashboard=card('ПОРТФЕЛЬ · MEGA #347'),trade=card('MEGA #341 · ВИРТУАЛЬНЫЕ СДЕЛКИ'),brain=card('MEGA PRO BRAIN · ИССЛЕДОВАНИЕ');
- const marketPanel=card('ВСЕ 31 РЫНОК · MEGA');const marketContent=e('div');marketPanel.append(marketContent);tag(marketPanel,'markets');
+ const marketPanel=card('ВСЕ '+MEMORY_SYMBOLS.length+' РЫНКОВ · MEGA');const marketContent=e('div');marketPanel.append(marketContent);tag(marketPanel,'markets');
  const home=e('div'),tradeContent=e('div'),brainContent=e('div');dashboard.append(home);trade.append(tradeContent);brain.append(brainContent);
  dashboard.classList.add('mb-dashboard');tag(dashboard,'home');tag(trade,'trades');tag(brain,'brain');
  const top=main.querySelector('.top-panel'),chart=$('chart').closest('.panel'),evolution=$('evolutionPanel'),modules=main.lastElementChild,decision=right.querySelector('.decision-panel');
@@ -115,7 +116,7 @@ export function mountMobileBrain(){
   for(const d of [...home.querySelectorAll('details[data-pilot-section]'),...tradeContent.querySelectorAll('details[data-pilot-section]'),...brainContent.querySelectorAll('details[data-pilot-section]')])pilotOpen.set(d.dataset.pilotSection,d.open);
   const astraOpened=brainContent.querySelector('.mb369-review')?.open??false,oldStudyOpened=brainContent.querySelector('.mb371-previous')?.open??false;const searchFocused=document.activeElement?.getAttribute('aria-label')==='Поиск инструмента',searchCursor=searchFocused?document.activeElement.selectionStart:null;
   home.replaceChildren();tradeContent.replaceChildren();brainContent.replaceChildren();marketContent.replaceChildren();
-  renderCockpit(brainContent,last,Date.now(),{refresh:()=>{if(!$('evolutionRefresh').disabled)$('evolutionRefresh').click();},studyRender:root=>renderStudy371(root,last,Date.now(),{group:studyGroup,phase:studyPhase,onGroup:x=>{studyGroup=x;render();},onPhase:x=>{studyPhase=x;render();}})});syncDecision();
+  renderCockpit(brainContent,last,Date.now(),{refresh:()=>{if(!$('evolutionRefresh').disabled)$('evolutionRefresh').click();},studyRender:root=>renderStudy371(root,last,Date.now(),{group:studyGroup,phase:studyPhase,onGroup:x=>{studyGroup=x;render();},onPhase:x=>{studyPhase=x;render();}})});syncDecision();renderEvolutionEvidence382(brainContent,last);
   const astraDetail=brainContent.querySelector('.mb369-review');if(astraDetail)astraDetail.open=astraOpened;const oldStudy=brainContent.querySelector('.mb371-previous');if(oldStudy)oldStudy.open=oldStudyOpened;
   sub.textContent='WEEX · '+(v.commit??'—')+' · PAPER ONLY';
   const marketData=last?.marketDesk,marketFresh=coverage371(last,Date.now()).fresh;const marketItems=new Map((marketData?.items??[]).map(x=>[x.symbol,x]));
