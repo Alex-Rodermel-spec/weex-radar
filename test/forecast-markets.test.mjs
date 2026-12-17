@@ -11,17 +11,17 @@ const original=[
  'BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT'
 ];
 const added=[
- 'TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT','JPYUSDT',
+ 'TRXUSDT','XAUUSDT','XAGUSDT','AUDUSDT',
  'GBPUSDT','CHFUSDT','EURUSDT','GOOGLUSDT','MRNAUSDT',
  'NVDAUSDT','AMDUSDT','MSFTUSDT','CSCOUSDT','KOUSDT'
 ];
 
-test('all 31 are confirmed-monitor markets; only original 16 retain manual order permission',()=>{
+test('all 30 are confirmed-monitor markets; only original 16 retain manual order permission',()=>{
  assert.deepEqual(markets.TRADE_SYMBOLS,original);
  assert.equal(markets.TRADE_SYMBOLS.length,16);
  assert.deepEqual(markets.SYMBOLS,[...original,...added]);
  assert.deepEqual(markets.FORECAST_SYMBOLS,[...original,...added]);
- assert.equal(new Set(markets.SYMBOLS).size,31);
+ assert.equal(new Set(markets.SYMBOLS).size,30);
  for(const symbol of added){
   assert.ok(markets.SYMBOLS.includes(symbol));
   assert.ok(!markets.TRADE_SYMBOLS.includes(symbol));
@@ -31,13 +31,13 @@ test('all 31 are confirmed-monitor markets; only original 16 retain manual order
  assert.match(api,/Math\.min\(4,SYMBOLS\.length\)/);
 });
 
-test('forecast dashboard and server use same 31 contract symbols',()=>{
+test('forecast dashboard and server use same 30 contract symbols',()=>{
  const page=readFileSync(new URL('../forecast.html',import.meta.url),'utf8');
  const found=page.match(/const SYMBOLS=\[([\s\S]*?)\];/);
  assert.ok(found);
  const displayed=[...found[1].matchAll(/'([0-9A-Z]+USDT)'/g)].map(m=>m[1]);
  assert.deepEqual(displayed,markets.FORECAST_SYMBOLS);
- assert.match(page,/31 инструмент/);
+ assert.match(page,/30 инструмент/);
  assert.doesNotThrow(()=>new Script(page.match(/<script>([\s\S]*?)<\/script>/)[1]));
 });
 
@@ -64,3 +64,4 @@ test('new symbols are allowed for read-only forecast, but never order permission
  for(const banned of [/trade-prepare/,/trade-confirm/,/placeOrder\(/,/WEEX_API_SECRET/])
   assert.doesNotMatch(notifications,banned);
 });
+
