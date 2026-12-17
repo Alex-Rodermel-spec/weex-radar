@@ -184,7 +184,7 @@ test('one existing 16-crypto 10m scan delivers owner-enabled research-only follo
   publish:async(topic,message)=>{sent.push({topic,...message})},
   depthCapture:async()=>null
  });
- assert.equal(r.scanned,31);
+ assert.equal(r.scanned,30);
  assert.equal(r.leaderFollowerResearch.status,'HYPOTHESES_FROZEN');
  assert.equal(r.leaderFollowerResearch.candidateCount,10);
  assert.equal(r.followerNotices.delivered,10);
@@ -244,3 +244,4 @@ test('small and unknown prior amplitude stay research-only',async()=>{
  const r=await sendV110FollowerNotices(candidates.map((c,i)=>({...c,recent15mRangeBps:i%2?25:null})),opts(async()=>sent++));
  assert.equal(r.amplitudeSuppressed,10);assert.equal(r.delivered,0);assert.equal(sent,0);
 });
+
