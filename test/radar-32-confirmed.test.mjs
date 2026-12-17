@@ -28,7 +28,7 @@ test('30 confirmed 5m/15m markets scan with at most 4 workers and no order endpo
   assert.equal(scanned.length,30);
   assert.deepEqual(scanned.map(x=>x.symbol),radar.SYMBOLS);
   assert.ok(scanned.every(x=>x.status==='ok'&&x.exchange==='WEEX'));
-  assert.equal(seen.length,62,'2 read-only candle fetches per market');
+  assert.equal(seen.length,60,'2 read-only candle fetches per market');
   assert.ok(peak<=8,'four workers x 2 parallel candle requests');
   assert.ok(seen.every(x=>!x.includes('/order')&&!x.includes('/account')));
  }finally{globalThis.fetch=originalFetch}
@@ -78,7 +78,7 @@ test('authenticated dispatch receives packed five-minute context for all 30 mark
   }
   const internal=await get({'x-radar-shared-scan':'1','x-radar-cron-key':key});
   assert.ok(internal.every(x=>x.exchange==='WEEX'&&x.status==='ok'&&x.forecastBars5m?.length===125));
-  assert.equal(calls,5*62,'same candle request count, no separate fetch');
+  assert.equal(calls,5*60,'same candle request count, no separate fetch');
  }finally{globalThis.fetch=originalFetch;if(oldKey===undefined)delete process.env.PUSH_CRON_KEY;else process.env.PUSH_CRON_KEY=oldKey}
 });
 
