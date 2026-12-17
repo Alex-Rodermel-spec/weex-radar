@@ -130,3 +130,9 @@ test('phase boundary excludes unsettled candidates without changing original stu
  const before=JSON.stringify(batch);stepStudy391(s,batch,{groupOf:()=> 'CRYPTO',session:()=>true});
  assert.equal(s.boundaryRefused,1);assert.equal(s.pending.length,0);assert.equal(JSON.stringify(batch),before);
 });
+test('a complete minute timeline without all configured market bars is not a complete source',()=>{
+ const s=createStudy391(first,'TRAIN');s.slot=s.start+10080*M-2*M;s.cycles=10079;
+ const at=s.slot+M, batch={policy:'market-memory-v1',slot:at,canonicalDecision:{slot:at,observedAt:at+1},canonicalTiming:{slot:at,pending:[]},rows:[]};
+ stepStudy391(s,batch,{groupOf:()=> 'CRYPTO',session:()=>true,expectedSymbols:['BTCUSDT','ETHUSDT']});
+ const r=report391(s);assert.equal(r.checked,10080);assert.equal(r.marketMissing,2);assert.equal(r.complete,false);
+});

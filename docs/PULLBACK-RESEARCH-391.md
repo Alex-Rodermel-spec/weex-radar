@@ -45,7 +45,8 @@ node scripts/weex-pullback-replay-391.mjs HOLDOUT <next-phase-start-UTC-ISO> --p
 node scripts/weex-pullback-replay-391.mjs FORWARD <next-phase-start-UTC-ISO> --prior holdout-report.json <private-jsonl-files...> > forward-report.json
 ```
 
-The phase runner rejects missing/duplicate minute slots, requires a complete
+The phase runner rejects missing/duplicate minute slots, refuses qualification if any
+configured market lacks its required closed minute, and requires a complete
 previous phase for HOLDOUT/FORWARD, and evaluates only frozen selections plus
 the comparator after TRAIN. A candidate that fails HOLDOUT cannot be evaluated
 as a selected FORWARD candidate. Groups are CRYPTO/METALS/FX/EQUITY x LONG/SHORT.

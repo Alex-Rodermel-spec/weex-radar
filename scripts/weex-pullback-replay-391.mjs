@@ -5,14 +5,14 @@ import {readFile} from 'node:fs/promises';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {memoryGroup} from '../memory-universe.mjs';
+import {MEMORY_SYMBOLS,memoryGroup} from '../memory-universe.mjs';
 import {sessionForMarket} from '../lib/mega-market-entry.mjs';
 import {POLICY391,SPAN391,SPECS391,createStudy391,stepStudy391,report391,qualified391} from '../lib/pullback-research-391.mjs';
 
 export function priorSelection391(prior,phase,start){
  if(phase==='TRAIN'){if(prior)throw Error('TRAIN_MUST_NOT_READ_PRIOR');return null;}
  if(prior?.policy!==POLICY391||prior.phase!==(phase==='HOLDOUT'?'TRAIN':'HOLDOUT')||prior.complete!==true||
-  prior.checked!==10080||prior.start+SPAN391!==start||prior.end!==start||prior.notTrade!==true||prior.ordersSent!==0||
+  prior.checked!==10080||prior.marketMissing!==0||prior.start+SPAN391!==start||prior.end!==start||prior.notTrade!==true||prior.ordersSent!==0||
   prior.automaticPromotion!==false||prior.marketProfitProven!==false||! /^[a-f0-9]{64}$/.test(prior.sourceSha256??''))throw Error('PREVIOUS_COMPLETE_PHASE_REQUIRED');
  const out={};
  for(const g of ['CRYPTO','METALS','FX','EQUITY'].flatMap(x=>['LONG','SHORT'].map(y=>x+'/'+y))){
@@ -28,7 +28,7 @@ export function priorSelection391(prior,phase,start){
 export async function replay391(batches,{start,phase,prior=null,groupOf=memoryGroup,session=sessionForMarket}){
  const selection=priorSelection391(prior,phase,start),state=createStudy391(start,phase,selection),hash=createHash('sha256');
  for await(const b of batches){
-  stepStudy391(state,b,{groupOf,session});
+  stepStudy391(state,b,{groupOf,session,expectedSymbols:MEMORY_SYMBOLS});
   hash.update(JSON.stringify(b)+'\n');
  }
  if(!state.cycles)throw Error('NO_SOURCE');
