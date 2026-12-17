@@ -27,3 +27,28 @@ test('stop first even if target touched, and gaps not hidden',()=>{
 test('launch review cannot activate or reuse legacy balance',()=>{
  assert.equal(createUnifiedPaper(t,{}),null);const r=unifiedPaperReview(null,{state:'RUNNING',balance:230});assert.equal(r.state,'NOT_STARTED');assert.equal(r.initialReference,250);assert.ok(r.reasons.includes('LEGACY_EXPERIMENT_RUNNING'));assert.equal(r.automaticPromotion,false);
 });
+
+
+test('pilot restored at existing drawdown threshold latches halt before any new fill and preserves capital',()=>{
+ let s={...createUnifiedPaper(t,arm),pilot:'weex-unified-paper-347-v1',balance:225,equity:225,peak:250,maxDrawdown:25};
+ s=stepUnifiedPaper(s,[p],rows(t),t,now);
+ assert.equal(s.halt,'TOTAL_DRAWDOWN');assert.equal(s.pending.length,0);assert.equal(s.positions.length,0);
+ const n=stepUnifiedPaper(s,[],rows(t+3*M),t+3*M,t+3*M+1000);
+ assert.equal(n.halt,'TOTAL_DRAWDOWN');assert.equal(n.balance,225);assert.equal(n.history.length,0);assert.equal(n.ordersSent,0);
+});
+test('pilot halt with unresolved exit cancels waiting plans without inventing closed position',()=>{
+ const liveRows=slot=>[{symbol:'BTCUSDT',at:slot+500,closedBars:bars.filter(b=>b.t<slot)}];
+ let s={...createUnifiedPaper(t,arm),pilot:'weex-unified-paper-347-v1',audit:[]};
+ s=stepUnifiedPaper(s,[p],liveRows(t),t,now);
+ s=stepUnifiedPaper(s,[],liveRows(t+3*M),t+3*M,t+3*M+1000);assert.equal(s.positions.length,1);
+ s=stepUnifiedPaper(s,[],[],t+4*M,t+4*M+1000);assert.equal(s.positions.length,1);
+ const at=t+7*M,seed={...p,id:'later',first:at+2*M,checkFrom:at,observedAt:at+1000};
+ s=stepUnifiedPaper(s,[seed],[],at,at+1000);
+ assert.equal(s.halt,'EXIT_PATH_MISSING');assert.equal(s.state,'INCOMPLETE');assert.equal(s.pending.length,0);assert.equal(s.positions.length,1);assert.equal(s.history.length,0);assert.equal(s.balance,250);assert.equal(s.ordersSent,0);
+});
+test('daily realized loss threshold rejects otherwise valid paper fill',()=>{
+ const liveRows=slot=>[{symbol:'BTCUSDT',at:slot+500,closedBars:bars.filter(b=>b.t<slot)}];
+ let s={...createUnifiedPaper(t,arm),pilot:'weex-unified-paper-347-v1',daily:{[Math.floor(t/86400000)]:-10},audit:[]};
+ s=stepUnifiedPaper(s,[p],liveRows(t),t,now);s=stepUnifiedPaper(s,[],liveRows(t+3*M),t+3*M,t+3*M+1000);
+ assert.equal(s.positions.length,0);assert.equal(s.pending.length,0);assert.equal(s.reasons.RISK_HALT,1);assert.equal(s.ordersSent,0);
+});
