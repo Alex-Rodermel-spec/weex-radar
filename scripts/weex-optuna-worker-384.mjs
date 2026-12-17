@@ -51,7 +51,7 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  const {first,last}=window,slot=Math.floor(now/M)*M;
  const end=await read(last),study=end?.entryExit370;
  if(end?.slot!==last||study?.slot!==last||study?.since!==first||study?.cycles!==COUNT||study?.pending?.length!==0||!optunaStudyReady380(study,slot))return result('BLOCKED_END_CHECKPOINT',{sourceStart:first});
- const path=optunaPath380(first),existing=await readReport(path,{access:'private'});
+ const path=optunaPath380(first),existing=await readReport(path,{access:'private',useCache:false});
  if(existing?.stream){
   const check=await readOptunaCandidate380(study,slot,{read:async()=>existing});
   return result(check.status.reportVerified?'ALREADY_VERIFIED':'BLOCKED_EXISTING_REPORT',{sourceStart:first,intake:check.status.state});
@@ -75,7 +75,7 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  const body=JSON.stringify(envelope);
  if(body.length>MAX_REPORT)throw Error('ENVELOPE_SIZE');
  await writeReport(path,body,{access:'private',allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'});
- const saved=await readReport(path,{access:'private'});
+ const saved=await readReport(path,{access:'private',useCache:false});
  if(!saved?.stream||await new Response(saved.stream).text()!==body)throw Error('REPORT_READBACK_FAILED');
  return result('PRIVATE_REPORT_VERIFIED',{sourceStart:first,sourceEnd:last,checked:train.checked,pilotChecked:train.pilotChecked,winners:Object.values(report.groups).filter(g=>g.nomination).length});
 }

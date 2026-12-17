@@ -62,7 +62,7 @@ test('worker waits with no private reads before complete train and rejects stale
 test('worker freezes exact TRAIN window, streams all slots once, verifies immutable report and reuses it',async()=>{
  const {a,s,train,report}=complete(),x=status(s);let reads=0,blob=null,writeCount=0,optimized=0;
  const read=async t=>{assert.ok(t>=T&&t<=END);reads++;const b=batch(t);b.entryExit370=t===END?s:a.entryExit370;b.unifiedPilot=a.unifiedPilot;return b;};
- const readReport=async(path,options)=>{assert.equal(path,optunaPath380(T));assert.equal(options.access,'private');return blob?{stream:new Response(blob).body}:null;};
+ const readReport=async(path,options)=>{assert.equal(path,optunaPath380(T));assert.equal(options.access,'private');assert.equal(options.useCache,false);return blob?{stream:new Response(blob).body}:null;};
  const writeReport=async(path,body,options)=>{assert.equal(path,optunaPath380(T));assert.equal(options.access,'private');assert.equal(options.allowOverwrite,false);writeCount++;blob=body;};
  const replay=async iterable=>{let i=0;for await(const b of iterable){assert.equal(b.slot,T+i*M);i++;}assert.equal(i,10080);return train;};
  const optimize=async r=>{assert.equal(r.holdoutExposed,false);optimized++;return report;};
