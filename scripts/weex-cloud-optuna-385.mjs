@@ -49,14 +49,14 @@ export async function cloudWorker385(first,{statusFetch=fetchWorkerStatus384,wor
  return safe;
 }
 export async function blobProbe385(read=get,write=put){
- const b=await read(PROBE_CLAIM,{access:'private'});
+ const b=await read(PROBE_CLAIM,{access:'private',useCache:false});
  if(!b?.stream)throw Error('PROBE_CLAIM_MISSING');
  const claim=JSON.parse(await new Response(b.stream).text());
  if(claim?.policy!=='optuna-cloud-claim-385-v1'||claim.kind!=='SMOKE'||claim.ordersSent!==0)throw Error('PROBE_INVALID');
  const result={policy:'optuna-cloud-probe-385-v1',state:'VERIFIED',at:Date.now(),...flags};
  const body=JSON.stringify(result);
  await write(PROBE_RESULT,body,{access:'private',allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'});
- const check=await read(PROBE_RESULT,{access:'private'});
+ const check=await read(PROBE_RESULT,{access:'private',useCache:false});
  if(!check?.stream||await new Response(check.stream).text()!==body)throw Error('PROBE_READBACK');
  return result;
 }
