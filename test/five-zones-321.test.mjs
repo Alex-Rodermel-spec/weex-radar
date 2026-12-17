@@ -19,7 +19,7 @@ test('respect denied publisher access, no repeat requests to same host during ba
  let calls=0;await verifyOfficialPublication({events},()=>T+M,async()=>{calls++;throw Error('unexpected');});assert.equal(calls,0);
 });
 test('price-only markets never increase synchronized coverage or authorize entry',()=>{
- const x=evolutionView({slot:T-M,completedAt:T,rows:[],missing:[{symbol:'JPYUSDT',reason:'BOOK_NO_VOLUME_IN_BAND'},{symbol:'CSCOUSDT',reason:'EXECUTED_VOLUME_UNAVAILABLE'}],partialMarkets:[{symbol:'JPYUSDT',spreadBps:51},{symbol:'CSCOUSDT',spreadBps:8}]},T,{WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:'CONTINUOUS'});
+ const x=evolutionView({slot:T-M,completedAt:T,rows:[],missing:[{symbol:'EURUSDT',reason:'BOOK_NO_VOLUME_IN_BAND'},{symbol:'CSCOUSDT',reason:'EXECUTED_VOLUME_UNAVAILABLE'}],partialMarkets:[{symbol:'EURUSDT',spreadBps:51},{symbol:'CSCOUSDT',spreadBps:8}]},T,{WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:'CONTINUOUS'});
  assert.equal(x.marketCoverage.full,0);assert.equal(x.marketCoverage.priceOnly,2);assert.equal(x.marketCoverage.diagnostics[0].detail,'SPREAD_EXCEEDS_10BPS_EACH_SIDE');assert.ok(x.marketCoverage.diagnostics.every(p=>!p.tradeEligible));
 });
 test('fixed-horizon paired study separate from absent scenario native exit',()=>{
@@ -31,3 +31,4 @@ test('fixed-horizon paired study separate from absent scenario native exit',()=>
  let v=entryExitView(s).scenario;assert.equal(v.fixed15.completed,1);assert.equal(v.completed,0);
  s=stepEntryExitStudy(s,{accounts:[]},[],[],T+60*M,T+60*M);v=entryExitView(s).scenario;assert.equal(v.missingReasons.BOTH_EXITS_MISSING,1);assert.equal(v.fixed15.completed,1);
 });
+
