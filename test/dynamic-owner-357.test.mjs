@@ -9,7 +9,7 @@ const M=60000,t=1800000000000,now=t+2000;
 const base=()=>applyOwnerPaperMode(createUnifiedPilot(t),t);
 test('capacity migration is idempotent and preserves the entire existing ledger',()=>{
  const s=base();s.balance=247;s.equity=246.8;s.history=[{id:'closed',netBeforeFunding:-3,stressBeforeFunding:-3.1}];s.positions=[{id:'open',plannedRisk:.247,reserved:2,leverage:20}];s.pending=[{id:'waiting'}];
- const n=applyDynamicCapacity(s,t+M);assert.equal(n.maxConcurrent,31);assert.equal(n.balance,s.balance);assert.equal(n.equity,s.equity);assert.equal(n.endAt,s.endAt);assert.deepEqual(n.history,s.history);assert.deepEqual(n.positions,s.positions);assert.deepEqual(n.pending,s.pending);assert.equal(n.capacityMode.previousMaxConcurrent,5);assert.equal(applyDynamicCapacity(n,t+2*M),n);assert.equal(s.maxConcurrent,5);assert.equal(unifiedPilotView(n).riskPerPosition,null);assert.equal(unifiedPilotView(n).ordersSent,0);
+ const n=applyDynamicCapacity(s,t+M);assert.equal(n.maxConcurrent,30);assert.equal(n.balance,s.balance);assert.equal(n.equity,s.equity);assert.equal(n.endAt,s.endAt);assert.deepEqual(n.history,s.history);assert.deepEqual(n.positions,s.positions);assert.deepEqual(n.pending,s.pending);assert.equal(n.capacityMode.previousMaxConcurrent,5);assert.equal(applyDynamicCapacity(n,t+2*M),n);assert.equal(s.maxConcurrent,5);assert.equal(unifiedPilotView(n).riskPerPosition,null);assert.equal(unifiedPilotView(n).ordersSent,0);
  const halted={...s,halt:'TOTAL_DRAWDOWN'};assert.equal(applyDynamicCapacity(halted,t+M),halted);
 });
 test('owner ledger opens seven eligible distinct symbols within aggregate risk; duplicate symbol is refused',()=>{
@@ -27,10 +27,11 @@ test('continuation does not silently reintroduce a five-position limit or promot
  const slot=p.endAt+M,prev=slot-M,life={slot:prev,observedAt:prev+1000,records:{}};
  const desk=stepDecisionDesk(null,{slot:prev,pending:[]},life,[],prev,prev+1000);
  const n=stepAdaptivePilot(p,{slot,pending:[]},{slot,observedAt:slot+1000,records:{}},[],slot,slot+1000,desk);
- assert.equal(n.adaptive.active,'OWNER_DYNAMIC_X20');assert.equal(n.maxConcurrent,31);assert.equal(n.balance,p.balance);assert.equal(unifiedPilotView(n).automaticPaperSelection,false);
+ assert.equal(n.adaptive.active,'OWNER_DYNAMIC_X20');assert.equal(n.maxConcurrent,30);assert.equal(n.balance,p.balance);assert.equal(unifiedPilotView(n).automaticPaperSelection,false);
 });
 test('LIVE accepts more than ten configured positions and preserves display-only validation',()=>{
  const positions=MEMORY_SYMBOLS.slice(0,12).map((symbol,i)=>({id:String(i),symbol,d:1,entryAt:t-60000,entryPrice:100,notional:5,cost:30}));
  const d={state:'FRESH',completedAt:t,unifiedPilot:{policy:'weex-unified-paper-347-v1',notTrade:true,ordersSent:0,initial:250,balanceBeforeFunding:247,positions}};
  assert.equal(paperSnapshot(d,now).p.positions.length,12);assert.equal(paperSnapshot({...d,unifiedPilot:{...d.unifiedPilot,ordersSent:1}},now),null);
 });
+
