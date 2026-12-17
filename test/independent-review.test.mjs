@@ -32,3 +32,16 @@ test('funding query records explicit boundary ambiguity and no fabricated zero o
  await checkSettlements(s,trial,slot,async()=>new Response(JSON.stringify([{symbol:'ETHUSDT',fundingTime:T+4*M,fundingRate:'.0001',markPrice:'100'}])));
  const f=independentView(s,slot).fundingHistory[0];assert.equal(f.status,'PUBLIC_HISTORY');assert.equal(f.accounts[0].estimatedFundingEur,null);assert.equal(f.accounts[0].boundaryAmbiguous,true);
 });
+
+
+test('news impact paired control is prospective, same symbol, and not duplicated by another headline',()=>{
+ const past=Array.from({length:30},(_,j)=>({t:T+(j-30)*M,o:100,h:102,l:99,c:100.5}));
+ const events=['a','b'].map(id=>({id,firstSeenAt:T,symbols:['ETHUSDT'],sourceKind:'MEDIA_DISCOVERY'}));
+ const first=stepIndependent(null,null,{events},[{symbol:'ETHUSDT',closedBars:past}],T,T);
+ assert.equal(first.newsPending.length,2);
+ assert.equal(first.newsPending.filter(x=>x.preControl!==null).length,1);
+ const later=stepIndependent(first,null,null,[{symbol:'ETHUSDT',closedBars:bars}],T+31*M,T+31*M);
+ const r=independentView(later,T+31*M).newsResults.find(x=>x.key==='MEDIA_UNVERIFIED/30');
+ assert.equal(r.measured,2);assert.equal(r.pairedControls,1);
+ assert.ok(Math.abs(r.meanPreAbsBps-50)<1e-8);assert.ok(Math.abs(r.meanPostAbsPairedBps-100)<1e-8);assert.ok(Math.abs(r.meanExcessAbsBps-50)<1e-8);
+});

@@ -11,3 +11,10 @@ test('desktop active selector is generated from shared universe; retired symbol 
  assert.equal(MEMORY_SYMBOLS.includes('JPYUSDT'),false);assert.equal(HISTORICAL_MEMORY_SYMBOLS.includes('JPYUSDT'),true);
  assert.match(finance,/История по инструментам \(включая архивные\)/);
 });
+
+test('mobile active labels derive from the same active universe, not historical roster',()=>{
+ const mobile=readFileSync(new URL('../mobile-brain.mjs',import.meta.url),'utf8');
+ assert.match(mobile,/'Все '\+MEMORY_SYMBOLS\.length/);
+ assert.match(mobile,/MEMORY_SYMBOLS\.length\+' инструментов/);
+ assert.doesNotMatch(mobile,/Все 31|31 инструмент/);
+});
