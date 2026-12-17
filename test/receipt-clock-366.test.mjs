@@ -4,6 +4,7 @@ import {recordUnifiedStudy} from '../lib/unified-structure-study.mjs';
 import {readMasterInput} from '../lib/master-quality.mjs';
 import {canonicalDecisions} from '../lib/canonical-decision.mjs';
 import {sixPointEvidence} from '../lib/six-point-358.mjs';
+import {MEMORY_SYMBOLS,MEMORY_GROUPS} from '../memory-universe.mjs';
 const M=60000,t=1800000000000;
 const env={WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:'CONTINUOUS'};
 const batch={slot:t,completedAt:t+1000,rows:[{symbol:'BTCUSDT',at:t+1000,mtf:{asOf:t,decision:'LONG_WATCH'},sessionPreference:'IN_MODEL_SESSION'}]};
@@ -36,7 +37,7 @@ test('direct RADAR plus aligned receipts is route evidence, not three direct ind
  a=summary([receipt(),receipt({source:'FORECAST',id:'f',direction:'SHORT'})]);assert.equal(a.allThreeAligned,0);
 });
 test('fresh sampled scanner health does not invent a common candidate or independent trigger',()=>{
- const sources=Object.fromEntries(Object.entries({RADAR:31,FORECAST:31,FOLLOWER:16}).map(([k,n])=>[k,{state:'FULL',checked:n,available:n,expected:n}]));
+ const sources=Object.fromEntries(Object.entries({RADAR:MEMORY_SYMBOLS.length,FORECAST:MEMORY_SYMBOLS.length,FOLLOWER:MEMORY_GROUPS.CRYPTO.length}).map(([k,n])=>[k,{state:'FULL',checked:n,available:n,expected:n}]));
  const scan={policy:'weex-evidence-360-v1',state:'OBSERVED',http:200,at:t,ageMs:2000,sources};
  const a=summary([],scan);assert.equal(a.scannerHealthVerified,true);assert.equal(a.state,'NOT_VERIFIED');assert.equal(a.allThreeAligned,0);
  assert.equal(summary([],{...scan,state:'STALE'}).scannerHealthVerified,false);
