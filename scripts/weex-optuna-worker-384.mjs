@@ -8,7 +8,10 @@ import {replay370} from './weex-entry-exit-370.mjs';
 import {optunaEnvelope380,optunaPath380,optunaStudyReady380,readOptunaCandidate380} from '../lib/optuna-intake-380.mjs';
 import {ENTRY_EXIT_370} from '../lib/entry-exit-370.mjs';
 import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {promisify,isDeepStrictEqual} from 'node:util';
+import {MEMORY_SYMBOLS,memoryGroup} from '../memory-universe.mjs';
+import {sessionForMarket} from '../lib/mega-market-entry.mjs';
+import {createTrain393,collectTrain393,finishTrain393,verifyPullbackReport393} from '../lib/pullback-auto-393.mjs';
 import {mkdtemp,readFile,writeFile,rm,mkdir,lstat,open} from 'node:fs/promises';
 import {join,isAbsolute} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -38,7 +41,7 @@ export async function optimizePython384(train,{python=process.env.WEEX_OPTUNA_PY
   // No Blob credential or exchange key is inherited by Python.
   const env={PATH:process.env.PATH??'/usr/bin:/bin',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'};
   await promisify(execFile)(python,[fileURLToPath(new URL('./weex-optuna-entry-exit-370.py',import.meta.url)),input,output],{env,timeout:120000,maxBuffer:256000});
-  const body=await readFile(output,'utf8');if(body.length>MAX_REPORT)throw Error('NOMINATION_SIZE');
+  const body=await readFile(output,'utf8');if(body.length>64000)throw Error('NOMINATION_SIZE');
   return JSON.parse(body);
  }finally{await rm(temp,{recursive:true,force:true});}
 }
@@ -60,24 +63,38 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  if(seed?.slot!==first)throw Error('MISSING_TRAIN_SEED');
  const predecessor=seed.entryExit370?.previousEpoch379?await read(first-M):null;
  if(seed.entryExit370?.previousEpoch379&&predecessor?.slot!==first-M)throw Error('MISSING_SEED_PREDECESSOR');
+ // Optional fixed #393 research is computed from the SAME already-read
+ // TRAIN batches. It must not extend the worker's reads or block #370.
+ const sidecar=createTrain393(first);
+ const workerStart=performance.now();
  async function* trainOnly(){
   for(let t=first;t<=last;t+=M){
    const b=t===first?seed:t===last?end:await read(t);
    if(b?.slot!==t)throw Error('MISSING_TRAIN_BATCH');
-   yield compact370(b);
+   const compact=compact370(b);
+   if(performance.now()-workerStart>210*60*1000)sidecar.aborted='WORKER_BUDGET';
+   if(!sidecar.aborted)try{collectTrain393(sidecar,compact,{groupOf:memoryGroup,session:sessionForMarket,expectedSymbols:MEMORY_SYMBOLS});}catch{sidecar.aborted='OPTIONAL_ERROR';}
+   yield compact;
   }
  }
  const train=await replay(trainOnly(),{seedPrevious:predecessor});
  if(train?.complete!==true||train.first!==first||train.last!==last||train.checked!==COUNT||train.pilotChecked!==COUNT-1||train.holdoutExposed!==false)throw Error('EXACT_TRAIN_REPLAY_REQUIRED');
- const report=await optimize(train);
- const envelope=optunaEnvelope380(train,report,Math.max(now,Date.now()));
+ let pullbackTrain=null;
+ try{pullbackTrain=finishTrain393(sidecar,train);}catch{/* Optional research never blocks primary. */}
+ if(pullbackTrain)train.pullbackTrain393=pullbackTrain;
+ const report=await optimize(train),generatedAt=Math.max(now,Date.now());
+ let optional=report?.pullback393;
+ const {pullback393:ignored,...primary}=report??{};
+ if(!pullbackTrain||!isDeepStrictEqual(optional?.train,pullbackTrain)||!verifyPullbackReport393(optional,primary,generatedAt))optional=null;
+ let envelope=optunaEnvelope380(train,optional?{...primary,pullback393:optional}:primary,generatedAt);
  if(!envelope)throw Error('OPTUNA_REPORT_REJECTED');
- const body=JSON.stringify(envelope);
+ let body=JSON.stringify(envelope);
+ if(body.length>MAX_REPORT&&optional){optional=null;envelope=optunaEnvelope380(train,primary,generatedAt);body=JSON.stringify(envelope);}
  if(body.length>MAX_REPORT)throw Error('ENVELOPE_SIZE');
  await writeReport(path,body,{access:'private',allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'});
  const saved=await readReport(path,{access:'private',useCache:false});
  if(!saved?.stream||await new Response(saved.stream).text()!==body)throw Error('REPORT_READBACK_FAILED');
- return result('PRIVATE_REPORT_VERIFIED',{sourceStart:first,sourceEnd:last,checked:train.checked,pilotChecked:train.pilotChecked,winners:Object.values(report.groups).filter(g=>g.nomination).length});
+ return result('PRIVATE_REPORT_VERIFIED',{sourceStart:first,sourceEnd:last,checked:train.checked,pilotChecked:train.pilotChecked,winners:Object.values(report.groups).filter(g=>g.nomination).length,pullback393:optional?.state??'OPTIONAL_NOT_VERIFIED'});
 }
 // Persistent exclusive attempt marker prevents hourly retries from repeatedly
 // downloading an entire week if a data/compute failure needs investigation.
@@ -116,3 +133,4 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   console.error(JSON.stringify(result('WORKER_BLOCKED',{reason:'CHECK_LOCAL_CONFIGURATION_AND_PARITY'})));process.exitCode=1;
  }
 }
+

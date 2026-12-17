@@ -15,6 +15,42 @@ def screen(m):
     return n>0 and 100<=m["measured"]<=n and .95*n<=m["paired"]<=n and 0<=m["missing"]<=.05*n and isinstance(m.get("days"),list) and len(set(m["days"]))>=3 and m["pairedNet"]>0 and m["pairedStress"]>0
 def qualifies(m):
     return screen(m) and numeric(m,("net","stress","gains","losses")) and m["net"]>0 and m["stress"]>0 and m["losses"]>0 and m["gains"]/m["losses"]>=1.25
+PULLBACK_ARMS = ("BREAKOUT_30", "PULLBACK_30", "PULLBACK_120", "PULLBACK_ATR_120", "STRUCTURE_120", "PARTIAL_120", "FULL_60", "FULL_120", "FULL_240")
+def pullback_qualifies(m):
+    if not isinstance(m, list) or len(m)!=11 or not all(type(x) in (int,float) and math.isfinite(x) for x in m):
+        return False
+    return (m[0]>0 and 100<=m[1]<=m[0] and 0<=m[2]<=.05*m[0] and .95*m[0]<=m[3]<=m[0] and
+            m[10]>=3 and m[9]>0 and m[8]/m[9]>=1.25 and min(m[4],m[5],m[6],m[7])>0)
+
+def research_pullback(t, primary):
+    if (t.get("policy")!="pullback-train-393-v1" or t.get("scope")!="RETROSPECTIVE_TRAIN_ONLY" or
+        t.get("sourceSha256")!=primary["sourceSha256"] or t.get("sourceStart")!=primary["first"] or
+        t.get("sourceEnd")!=primary["last"] or t.get("ordersSent")!=0 or t.get("automaticPromotion") is not False or
+        set(t.get("groups",{}))!=GROUPS or set(t.get("coverageMissing",{}))!={"CRYPTO","METALS","FX","EQUITY"}):
+        raise ValueError("PULLBACK_TRAIN_SOURCE")
+    complete=t.get("complete") is True
+    if complete and t.get("checked")!=10080: raise ValueError("PULLBACK_TRAIN_INCOMPLETE")
+    selection={g:None for g in sorted(GROUPS)}
+    import optuna
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    arms=list(PULLBACK_ARMS[1:])
+    for g in sorted(GROUPS):
+        v=t["groups"][g]
+        if set(v)!=set(PULLBACK_ARMS): raise ValueError("PULLBACK_ARM_SCHEMA")
+        if not complete or t["coverageMissing"][g.split("/")[0]]!=0: continue
+        study=optuna.create_study(direction="maximize",sampler=optuna.samplers.GridSampler({"arm":arms},seed=393))
+        def objective(trial):
+            a=trial.suggest_categorical("arm",arms)
+            m=v[a]
+            if not pullback_qualifies(m): raise optuna.TrialPruned()
+            return m[7]/m[0]  # paired stress per identical opportunity
+        study.optimize(objective,n_trials=len(arms),n_jobs=1)
+        trials=[x for x in study.trials if x.state==optuna.trial.TrialState.COMPLETE]
+        if trials: selection[g]=sorted(trials,key=lambda x:(-x.value,x.params["arm"]))[0].params["arm"]
+    return dict(policy="pullback-optuna-393-v1",engine="OPTUNA_4.6.0_GRID",train=t,selection=selection,
+                state="TRAIN_INCOMPLETE" if not complete else "TRAIN_NOMINATION_VERIFIED" if any(selection.values()) else "NO_TRAIN_WINNER",
+                holdoutExposed=False,ordersSent=0,automaticPromotion=False)
+
 def research(report):
     if report.get("policy")!="entry-exit-train-370-v1" or report.get("phase")!="TRAIN" or report.get("holdoutExposed") is not False or report.get("ordersSent")!=0 or report.get("automaticPromotion") is not False or set(report.get("groups",{}))!=GROUPS or not re.fullmatch(r"[a-f0-9]{64}",report.get("sourceSha256","")):
         raise ValueError("REQUIRE_EXACT_TRAIN_ONLY_REPORT")
@@ -46,9 +82,13 @@ def research(report):
         if trials:
             t=sorted(trials,key=lambda t:(-t.value,t.params["arm"]))[0]
             item.update(nomination=t.params["arm"],state="REQUIRES_HOLDOUT_FORWARD_PORTFOLIO",stressPerOpportunityBps=t.value)
+    if complete and isinstance(report.get("pullbackTrain393"),dict):
+        try: out["pullback393"]=research_pullback(report["pullbackTrain393"],report)
+        except Exception: pass  # optional research must not block #370
     return out
 if __name__=="__main__":
     if len(sys.argv)!=3: raise SystemExit("Usage: python scripts/weex-optuna-entry-exit-370.py train.json nomination.json")
     with open(sys.argv[1],encoding="utf-8") as f: r=research(json.load(f))
-    with open(sys.argv[2],"x",encoding="utf-8") as f: json.dump(r,f,indent=2,allow_nan=False)
+    with open(sys.argv[2],"x",encoding="utf-8") as f: json.dump(r,f,separators=(",",":"),allow_nan=False)
     print(json.dumps(r,allow_nan=False))
+
