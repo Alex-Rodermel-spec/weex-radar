@@ -16,11 +16,11 @@ function validateNomination(n,s,digest){
  for(const k of GROUPS_370)if(!Object.hasOwn(n.groups,k)||n.groups[k].nomination!==expected[k])throw Error('NOMINATION_MISMATCH '+k);
  return expected;
 }
-export async function replay370(batches,{nomination=null}={}){
+export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
  let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={};
  for await(const b of batches){
   if(b?.policy!=='market-memory-v1'||b.entryExit370?.policy!==ENTRY_EXIT_370)throw Error('SOURCE_UNAVAILABLE');
-  if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
+  if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b,{seedPrevious}).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
   else{
    if(b.slot!==last+M||entryExitReplay370(previous,b).state!=='EXACT_STATE_MATCH')throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
    if(pilotReplay370(previous,b).state!=='EXACT_PILOT_STATE_MATCH')throw Error('PILOT_PARITY_FAILED '+b.slot);
@@ -42,7 +42,7 @@ export async function replay370(batches,{nomination=null}={}){
    }
   }else hash.update(JSON.stringify(b)+'\n');
   const events=[];
-  state=stepEntryExit370(state,b.canonicalTiming,b.rows,b.slot,b.canonicalDecision.observedAt,ph==='TRAIN'?{}:{onBar:e=>events.push(e)});
+  state=previous===null?structuredClone(b.entryExit370):stepEntryExit370(state,b.canonicalTiming,b.rows,b.slot,b.canonicalDecision.observedAt,ph==='TRAIN'?{}:{onBar:e=>events.push(e)});
   if(ph!=='TRAIN')for(const k of ['base','candidate'])portfolios[ph][k]=stepPortfolio370(portfolios[ph][k],events,b.rows,b.slot,b.canonicalDecision.observedAt);
   previous=b;last=b.slot;checked++;
  }
@@ -62,8 +62,10 @@ export async function replay370(batches,{nomination=null}={}){
  return {policy:'entry-exit-validation-370-v1',phase:'VALIDATION_ONLY',sourceSha256:trainDigest,checked,pilotChecked,selection:selected,reports,portfolioVerified:passed,state:passed?'RESEARCH_REVIEW_ONLY':'NOT_QUALIFIED',...flags,notes:'Independent frozen candidate maps, same capital/risk admission and sampled anchors, X20 matched; actual funding, fills, liquidation and account costs remain unverified. No activation.'};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const [mode,path,file]=process.argv.slice(2);
- if(!path||!['train','validate'].includes(mode)||(mode==='validate'&&!file))throw Error('Usage: node scripts/weex-entry-exit-370.mjs train batches.jsonl OR validate batches.jsonl nomination.json');
+ const [mode,path,file,seedFile]=process.argv.slice(2);
+ if(!path||!['train','validate'].includes(mode)||(mode==='validate'&&!file))throw Error('Usage: node scripts/weex-entry-exit-370.mjs train batches.jsonl [predecessor.json] OR validate batches.jsonl nomination.json [predecessor.json]');
  const nomination=mode==='validate'?JSON.parse(await readFile(file,'utf8')):null;
- console.log(JSON.stringify(await replay370(readBatches(path),{nomination}),null,2));
+ const predecessor=mode==='train'?file:seedFile;
+ const seedPrevious=predecessor?JSON.parse(await readFile(predecessor,'utf8')):null;
+ console.log(JSON.stringify(await replay370(readBatches(path),{nomination,seedPrevious}),null,2));
 }
