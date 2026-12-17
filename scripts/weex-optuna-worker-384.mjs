@@ -2,7 +2,7 @@
 // in GitHub CI, a shared runner, a browser or an exchange-connected process.
 // The public status is an eligibility hint; exact private source is authoritative.
 import {get,put} from '@vercel/blob';
-import {readBatch} from '../lib/market-memory.mjs';
+import {readBatch} from '../lib/private-memory-reader-385.mjs';
 import {compact370} from './weex-private-export-370.mjs';
 import {replay370} from './weex-entry-exit-370.mjs';
 import {optunaEnvelope380,optunaPath380,optunaStudyReady380,readOptunaCandidate380} from '../lib/optuna-intake-380.mjs';
