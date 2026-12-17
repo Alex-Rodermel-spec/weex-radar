@@ -25,8 +25,9 @@ mountReceiptPanel(document.getElementById('receiptPanel'));
 import {makeProView} from './mega-pro-view.mjs';
 import {decisionView} from './desktop-decision.mjs';
 import {marketWatch,radarCandidates,overviewDue,freshWeexRow} from './desktop-watch.mjs';
+import {MEMORY_SYMBOLS,MEMORY_GROUPS} from './memory-universe.mjs';
 const $=id=>document.getElementById(id);
-const symbols=['BTC','ETH','XRP','ALGO','SOL','BNB','DOGE','HYPE','1000SHIB','ZEC','1000PEPE','ADA','LINK','SUI','AVAX','TRX','XAUT','XAU','XAG','AUD','JPY','GBP','CHF','EUR','GOOGL','MRNA','NVDA','AMD','MSFT','CSCO','KO'].map(x=>x+'USDT');
+const symbols=MEMORY_SYMBOLS;
 const intervals={'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240};
 let selected='ETHUSDT',interval='1m',seq=0,controller=null,busy=false,chartRows=null;
 if(document.documentElement.classList.contains('mobile-brain'))document.getElementById('liveEnabled').checked=false;
@@ -52,7 +53,8 @@ const clock=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',hour:'2
 const stamp=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(t);
 const fmt=x=>new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:9}).format(x);
 const pos=x=>Number.isFinite(x)&&x>0;
-const groupStarts={BTCUSDT:'КРИПТОВАЛЮТЫ · 16',XAUTUSDT:'МЕТАЛЛЫ · 3',AUDUSDT:'FOREX · 5',GOOGLUSDT:'АКЦИИ · 7'};
+const groupNames={CRYPTO:'КРИПТОВАЛЮТЫ',METALS:'МЕТАЛЛЫ',FX:'FOREX',EQUITY:'АКЦИИ'};
+const groupStarts=Object.fromEntries(Object.entries(MEMORY_GROUPS).map(([k,a])=>[a[0],groupNames[k]+' · '+a.length]));
 for(const s of symbols){if(groupStarts[s]){const h=document.createElement('div');h.className='market-group';h.textContent=groupStarts[s];$('markets').append(h)}const b=document.createElement('button');const name=document.createElement('span'),tag=document.createElement('span');name.textContent=s;tag.className='market-label muted';tag.textContent='—';b.append(name,tag);marketButtons.set(s,tag);b.setAttribute('aria-pressed',String(s===selected));b.onclick=()=>{if(selected!==s){visibleCount=75;cursor=null}selected=s;for(const c of $('markets').querySelectorAll('button'))c.setAttribute('aria-pressed',String(c===b));refresh()};$('markets').append(b)}
 let ticker24=null,tickerSymbol='',tickerAttempt=0,tickerCtl=null;
 function paintTicker(){
