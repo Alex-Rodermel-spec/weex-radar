@@ -20,8 +20,8 @@ function status(now,complete=false){const s=study();return {state:'FRESH',orders
 function mockSDK(store){
  let creates=[],commands=[],updates=[],stops=0,boxes=new Map();
  return {creates,commands,updates,get stops(){return stops;},sdk:{
-  async create(opts){creates.push(opts);assert.equal(opts.persistent,false);assert.equal(opts.resources.vcpus,1);const b={status:'running',async mkDir(){},async writeFiles(){},
-   async runCommand(c){commands.push(c);if(c.args?.includes('--probe'))await blobProbe385(store.read,store.write);return {exitCode:0};},
+  async create(opts){creates.push(opts);assert.equal(opts.persistent,false);assert.equal(opts.resources.vcpus,1);const b={cwd:'/vercel',status:'running',async mkDir(){},async writeFiles(){},
+   async runCommand(c){commands.push(c);assert.equal(c.cwd,'/vercel');if(c.args?.includes('--probe'))await blobProbe385(store.read,store.write);return {exitCode:0};},
    async update(c){updates.push(c);},
    async stop(){stops++;this.status='stopped';}};boxes.set(opts.name,b);return b;},async get({name,resume}){assert.equal(resume,false);const b=boxes.get(name);if(!b)throw Error('missing');return b;}}};
 }
@@ -42,7 +42,7 @@ test('one bounded worker launches only with exact private end and never repeats 
  store.m.set(CLOUD_CONTROL,JSON.stringify(control));let privateReads=0;
  const opt={now:NOW,env,...store,sdk:m.sdk,packageFiles:async()=>[],statusFetch:async()=>status(NOW,true),privateRead:async t=>{privateReads++;assert.equal(t,END);return {slot:END,entryExit370:s};}};
  const r=await cloudCron385(opt);assert.equal(r.state,'WORKER_RUNNING');assert.equal(m.creates.length,1);assert.equal(m.creates[0].timeout,4*60*M);assert.equal(privateReads,1);
- const cmd=m.commands.at(-1);assert.equal(cmd.detached,true);assert.equal(cmd.args.at(-1),String(T));assert.deepEqual(Object.keys(cmd.env).sort(),['BLOB_READ_WRITE_TOKEN','WEEX_OPTUNA_PYTHON']);
+ const cmd=m.commands.at(-1);assert.equal(cmd.detached,true);assert.equal(cmd.env.WEEX_OPTUNA_PYTHON,'/vercel/.venv-optuna/bin/python');assert.equal(cmd.args.at(-1),String(T));assert.deepEqual(Object.keys(cmd.env).sort(),['BLOB_READ_WRITE_TOKEN','WEEX_OPTUNA_PYTHON']);
  const next=await cloudCron385({...opt,now:NOW+5*M});assert.equal(next.state,'WORKER_RUNNING');assert.equal(m.creates.length,1);
  store.m.set(resultPath385(T),JSON.stringify({state:'ATTEMPT_BLOCKED',ordersSent:0}));
  const stopped=await cloudCron385({...opt,now:NOW+10*M});assert.equal(stopped.state,'WORKER_BLOCKED');assert.equal(m.stops,1);
