@@ -3,7 +3,7 @@ import {open,unlink,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createHash,randomBytes,scryptSync,createCipheriv,createDecipheriv} from 'node:crypto';
 import {get} from '@vercel/blob';
-import {readBatch} from '../lib/market-memory.mjs';
+import {readBatch} from '../lib/private-memory-reader-385.mjs';
 import {ENTRY_EXIT_370} from '../lib/entry-exit-370.mjs';
 const M=60000,sha=b=>createHash('sha256').update(b).digest('hex');
 export function compact370(b){
