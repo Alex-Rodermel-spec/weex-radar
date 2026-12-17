@@ -5,7 +5,7 @@ import {fetchWorkerStatus384,selectTrainWindow384,runOptunaWorker384} from './we
 import {MAX_WIRE_376} from '../lib/checkpoint-storage-376.mjs';
 import {pathToFileURL} from 'node:url';
 export const CLOUD_MAX_READS=10081,CLOUD_MAX_BYTES=51000000000;
-export const PROBE_CLAIM='optuna-cloud-385/claim/smoke-v1.json',PROBE_RESULT='optuna-cloud-385/probe-v1.json';
+export const PROBE_CLAIM='optuna-cloud-385/claim/smoke-v2.json',PROBE_RESULT='optuna-cloud-385/probe-v2.json';
 export const resultPath385=first=>'optuna-cloud-385/result/'+first+'.json';
 const flags={notTrade:true,ordersSent:0,automaticPromotion:false,changesPortfolio:false};
 export function budgetReader385(read=get,{maxReads=CLOUD_MAX_READS,maxBytes=CLOUD_MAX_BYTES,maxBlob=MAX_WIRE_376}={}){
