@@ -22,7 +22,7 @@ test('batch completed during read is available without lookahead; no candidate d
  assert.equal(r.state,'SAVED');assert.equal(writes,1);
  const noTimes=[t+2000,t+3000];
  const empty=await recordUnifiedStudy({env,clock:()=>noTimes.shift(),read:async()=>({...batch,rows:[]}),write:async()=>writes++});
- assert.equal(empty.state,'NO_CANDIDATES');assert.equal(empty.receiptHistory.RADAR,null);assert.equal(writes,1);
+ assert.equal(empty.state,'INPUT_INCOMPLETE');assert.equal(empty.receiptHistory.RADAR,null);assert.equal(writes,1);
 });
 const now=t+2000;
 const market={symbol:'BTCUSDT',at:t+1000,sessionPreference:'IN_MODEL_SESSION',book:{spreadBps:5}};
