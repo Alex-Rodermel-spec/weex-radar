@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {stepEntryExit370,GROUPS_370} from '../lib/entry-exit-370.mjs';
+import {optunaEnvelope380,optunaPath380,readOptunaCandidate380} from '../lib/optuna-intake-380.mjs';
+import {stepDynamicDesk} from '../lib/decision-desk-350.mjs';
+import {candidatePlan378,validateCandidatePlan378} from '../lib/dynamic-candidates-378.mjs';
+const M=60000,DAY=1440*M,T=1800000000000,END=T+7*DAY-M,SLOT=END+2*M;
+const metrics={expected:120,measured:110,paired:120,missing:0,net:250,stress:120,gains:300,losses:50,pairedNet:200,pairedStress:100,days:[1,2,3]};
+function fixture(){const s=stepEntryExit370(null,{slot:T,pending:[]},[],T,T+100);s.slot=END;s.cycles=10080;const g=s.cohorts.TRAIN['CRYPTO/LONG'];Object.assign(g.ATR_COST,metrics,{stress:60});Object.assign(g.ATR_RETEST_120,metrics);const train={policy:'entry-exit-train-370-v1',phase:'TRAIN',complete:true,holdoutExposed:false,ordersSent:0,automaticPromotion:false,checked:10080,pilotChecked:10079,first:T,last:END,sourceSha256:'a'.repeat(64),groups:s.cohorts.TRAIN};const groups=Object.fromEntries(GROUPS_370.map(k=>[k,{state:'NO_COST_ADVANTAGE',nomination:null}]));groups['CRYPTO/LONG']={state:'REQUIRES_HOLDOUT_FORWARD_PORTFOLIO',nomination:'ATR_RETEST_120',stressPerOpportunityBps:1};const report={policy:'entry-exit-optuna-370-v1',phase:'TRAIN',complete:true,state:'RESEARCH_ONLY',holdoutExposed:false,ordersSent:0,automaticPromotion:false,sourceSha256:train.sourceSha256,sourceStart:T,sourceEnd:END,groups};return {s,train,report};}
+const stream=x=>({stream:new Response(JSON.stringify(x)).body});
+test('complete exact train and matching private report are required; incomplete archive does not read Blob',async()=>{const {s,train,report}=fixture(),e=optunaEnvelope380(train,report,END+1000);assert.ok(e);let reads=0;const read=async p=>{assert.equal(p,optunaPath380(T));reads++;return stream(e);};
+ const bad=await readOptunaCandidate380({...s,archiveGapRecovery:{count:1}},SLOT,{read});assert.equal(bad.status.state,'WAITING_COMPLETE_TRAIN');assert.equal(reads,0);
+ const valid=await readOptunaCandidate380(s,SLOT,{read});assert.deepEqual(valid.plan.ids,['DYN_RETEST_ROOM']);assert.equal(valid.plan.source,'OPTUNA_OFFLINE');assert.equal(reads,1);
+ assert.equal((await readOptunaCandidate380({...s,cohorts:{...s.cohorts,TRAIN:{...s.cohorts.TRAIN,'CRYPTO/LONG':{...s.cohorts.TRAIN['CRYPTO/LONG'],ATR_COST:{...metrics,net:5}}}}},SLOT,{read})).plan,null);
+ assert.equal(optunaEnvelope380({...train,checked:10079},report,END+1000),null);assert.equal(optunaEnvelope380(train,{...report,sourceSha256:'b'.repeat(64)},END+1000),null);
+ assert.equal((await readOptunaCandidate380(s,SLOT,{read:async()=>stream({...e,trainDigest:'b'.repeat(64)})})).status.state,'REPORT_REJECTED');
+});
+test('Optuna queues independently of daily ASTRA and can be consumed only at a new TRAIN',async()=>{const {s,train,report}=fixture(),e=optunaEnvelope380(train,report,END+1000),{plan}=await readOptunaCandidate380(s,SLOT,{read:async()=>stream(e)});
+ const step=(p,slot,astra=null,opt=null)=>stepDynamicDesk(p,{slot,pending:[]},{slot,observedAt:slot+100,records:{}},[],slot,slot+100,astra,opt);
+ let d=step(null,SLOT);const astra=candidatePlan378(['DYN_DELAY10'],{source:'ASTRA',sourceSlot:SLOT,generatedAt:SLOT+100});d=step(d,SLOT+M,astra,plan);assert.equal(d.candidatePlan,null);assert.deepEqual(d.queuedOptunaPlan.ids,plan.ids);assert.deepEqual(d.queuedCandidatePlan.ids,astra.ids);
+ const end=d.phaseEnd;d=step({...d,phase:'HOLDOUT',slot:end-M,nomination:null},end);assert.deepEqual(d.candidatePlan.ids,plan.ids);assert.equal(d.queuedOptunaPlan,null);assert.equal(d.usedOptunaSources[0],plan.sourceSha256);
+ d=step(d,end+M,null,plan);assert.equal(d.queuedOptunaPlan,null);assert.equal(validateCandidatePlan378(plan,END+22*DAY),null);
+});
