@@ -42,7 +42,7 @@ test('separate observation only, never primary entry and dedup by receipt',async
  assert.equal(dup.sent,0);
 });
 
-test('all 31 active markets get OI; only 15 additional candle feeds; no CAD',async()=>{
+test('all 30 active markets get OI; only 14 additional candle feeds; no CAD',async()=>{
  const calls=[];let active=0,peak=0;
  const t=at+3000;
  const raw=Array.from({length:20},(_,i)=>[at-(20-i)*m,'100','101','99','100','10',at-(19-i)*m-1,'1000',10,'7']);
@@ -52,14 +52,14 @@ test('all 31 active markets get OI; only 15 additional candle feeds; no CAD',asy
   const payload=u.pathname.endsWith('openInterest')?{symbol,time:t-1000,openInterest:'1000'}:raw;
   return {ok:true,text:async()=>JSON.stringify(payload)};
  }});
- assert.equal(PRESSURE_POLICY.expectedMarkets,31);assert.equal(calls.length,46);assert.equal(data.oi.size,31);
- assert.equal(data.candles.size,15);assert.equal(data.snapshots.size,15);assert.ok(peak<=8);
+ assert.equal(PRESSURE_POLICY.expectedMarkets,30);assert.equal(calls.length,44);assert.equal(data.oi.size,30);
+ assert.equal(data.candles.size,14);assert.equal(data.snapshots.size,14);assert.ok(peak<=8);
  assert.equal(calls.some(u=>u.searchParams.get('symbol')==='CADUSDT'),false);
  const all=new Map(PRESSURE_POLICY.oiMarkets.map(symbol=>[symbol,snap]));
  const rows=freezePressureRows(all,data.oi,[],t);
- assert.equal(rows.length,31);assert.equal(mergePressureJournal([],rows,new Map(),t).rows.length,31);
+ assert.equal(rows.length,30);assert.equal(mergePressureJournal([],rows,new Map(),t).rows.length,30);
  const coverage=summarizePressureJournal(rows,t).marketCoverage;
- assert.equal(coverage.length,31);assert.equal(coverage.every(x=>x.oiSnapshots===1),true);
+ assert.equal(coverage.length,30);assert.equal(coverage.every(x=>x.oiSnapshots===1),true);
  assert.equal(coverage.find(x=>x.symbol==='CSCOUSDT').observations,1);
 });
 test('failed extra market or OI remains missing and does not erase healthy observations',async()=>{
@@ -69,5 +69,5 @@ test('failed extra market or OI remains missing and does not erase healthy obser
   if(symbol==='CSCOUSDT'||!u.pathname.endsWith('openInterest'))return {ok:false};
   return {ok:true,text:async()=>JSON.stringify({symbol,time:t-1000,openInterest:'100'})};
  }});
- assert.equal(d.oi.size,30);assert.equal(d.oi.has('CSCOUSDT'),false);assert.equal(d.snapshots.size,0);
+ assert.equal(d.oi.size,29);assert.equal(d.oi.has('CSCOUSDT'),false);assert.equal(d.snapshots.size,0);
 });
