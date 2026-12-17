@@ -25,3 +25,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run checks
         run: npm test
+      - name: Synthetic Python Optuna smoke (no private market data or credentials)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/weex-optuna-test"
+          "$RUNNER_TEMP/weex-optuna-test/bin/pip" install --disable-pip-version-check -r requirements-optuna-384.txt
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-smoke-384.py
