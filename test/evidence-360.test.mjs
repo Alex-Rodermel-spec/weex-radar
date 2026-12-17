@@ -4,7 +4,7 @@ import {scenarioPivots} from '../lib/video-scenario-study.mjs';
 import {stepFibZones} from '../lib/fib-context.mjs';
 const M=60000,t=1800000000000;
 test('zero candidates distinct from no scanner evidence; follower is 16 crypto',()=>{
- const v=scannerEvidence(200,{signals:0,independentForecast:{scanned:31,available:30,eligible:0,leaderFollowerResearch:{validCrypto:16,candidateCount:0}}},{total:31,weex:31,unavailable:0},t);
+ const v=scannerEvidence(200,{signals:0,independentForecast:{scanned:30,available:29,eligible:0,leaderFollowerResearch:{validCrypto:16,candidateCount:0}}},{total:30,weex:30,unavailable:0},t);
  assert.equal(v.sources.RADAR.state,'FULL');assert.equal(v.sources.FORECAST.state,'PARTIAL');assert.equal(v.sources.FOLLOWER.expected,16);assert.equal(v.sources.FOLLOWER.state,'FULL');
  assert.equal(scannerEvidence(503,{},null,t).sources.RADAR.state,'UNKNOWN');assert.equal(scannerView(v,t+16*M).state,'STALE');
 });
