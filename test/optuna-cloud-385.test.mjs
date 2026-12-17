@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stepEntryExit370} from '../lib/entry-exit-370.mjs';
+import {stepEntryExit370,GROUPS_370} from '../lib/entry-exit-370.mjs';
+import {optunaEnvelope380,optunaPath380} from '../lib/optuna-intake-380.mjs';
 import {cloudCron385,CLOUD_CONTROL,publicCloud385} from '../lib/optuna-cloud-385.mjs';
 import {blobProbe385,budgetReader385,PROBE_CLAIM,PROBE_RESULT,resultPath385} from '../scripts/weex-cloud-optuna-385.mjs';
 import {cloudFiles385} from '../lib/optuna-cloud-files-385.mjs';
@@ -77,4 +78,29 @@ test('verified private probe recovered after control readback lag, no additional
  const read=async(path,opt)=>{assert.equal(opt.useCache,false);reads++;return store.read(path,opt);};
  const r=await cloudCron385({now,env,read,write:store.write,sdk:m.sdk,statusFetch:async()=>status(now),privateRead:async()=>assert.fail('no TRAIN reads')});
  assert.equal(r.connected,true);assert.equal(r.state,'WAITING_COMPLETE_TRAIN');assert.equal(r.nextCheckAt,END+M);assert.equal(m.creates.length,0);assert.ok(reads>=2);
+});
+
+
+function negativeEnvelope(s,generatedAt){
+ const train={policy:'entry-exit-train-370-v1',phase:'TRAIN',complete:true,holdoutExposed:false,ordersSent:0,automaticPromotion:false,checked:10080,pilotChecked:10079,first:T,last:END,sourceSha256:'a'.repeat(64),groups:s.cohorts.TRAIN};
+ const report={policy:'entry-exit-optuna-370-v1',phase:'TRAIN',complete:true,state:'RESEARCH_ONLY',holdoutExposed:false,ordersSent:0,automaticPromotion:false,sourceSha256:train.sourceSha256,sourceStart:T,sourceEnd:END,groups:Object.fromEntries(GROUPS_370.map(k=>[k,{state:'NO_COST_ADVANTAGE',nomination:null}]))};
+ const e=optunaEnvelope380(train,report,generatedAt);assert.ok(e);return e;
+}
+test('same-minute immutable report is not rejected before prior-slot intake; no second worker',async()=>{
+ const store=storage(),m=mockSDK(store),s=study(),control={policy:'optuna-cloud-385-v1',state:'WAITING_COMPLETE_TRAIN',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:END+M,...flags};
+ store.m.set(CLOUD_CONTROL,JSON.stringify(control));
+ const opt={now:NOW,env,...store,sdk:m.sdk,packageFiles:async()=>[],statusFetch:async()=>status(NOW,true),privateRead:async t=>{assert.equal(t,END);return {slot:END,entryExit370:s};}};
+ const start=await cloudCron385(opt);assert.equal(start.state,'WORKER_RUNNING');assert.equal(m.creates.length,1);
+ store.m.set(optunaPath380(T),JSON.stringify(negativeEnvelope(s,NOW+1000)));
+ store.m.set(resultPath385(T),JSON.stringify({state:'PRIVATE_REPORT_VERIFIED',ordersSent:0}));
+ const same=await cloudCron385({...opt,now:NOW+2000});assert.equal(same.state,'WORKER_RUNNING');assert.equal(m.creates.length,1);assert.equal(m.stops,1);
+ const later=await cloudCron385({...opt,now:NOW+5*M});assert.equal(later.state,'REPORT_VERIFIED');assert.equal(later.syntheticSmokeOnly,false);assert.equal(later.marketProfitProven,false);assert.equal(m.creates.length,1);
+});
+test('preexisting same-minute offline report waits for next slot without creating a VM',async()=>{
+ const store=storage(),m=mockSDK(store),s=study();
+ store.m.set(CLOUD_CONTROL,JSON.stringify({policy:'optuna-cloud-385-v1',state:'WAITING_COMPLETE_TRAIN',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:END+M,...flags}));
+ store.m.set(optunaPath380(T),JSON.stringify(negativeEnvelope(s,NOW+1000)));
+ const opt={now:NOW+2000,env,...store,sdk:m.sdk,statusFetch:async()=>status(NOW+2000,true),privateRead:async t=>{assert.equal(t,END);return {slot:END,entryExit370:s};}};
+ const same=await cloudCron385(opt);assert.equal(same.state,'WAITING_REPORT_SLOT');assert.equal(same.nextCheckAt,NOW+M);assert.equal(m.creates.length,0);
+ const later=await cloudCron385({...opt,now:NOW+M,statusFetch:async()=>status(NOW+M,true)});assert.equal(later.state,'ALREADY_REPORTED');assert.equal(later.syntheticSmokeOnly,false);assert.equal(m.creates.length,0);
 });

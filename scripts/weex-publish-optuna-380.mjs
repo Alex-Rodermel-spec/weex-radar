@@ -10,5 +10,5 @@ const train=await parse(trainPath),nomination=await parse(nominationPath),envelo
 if(!envelope)throw Error('INCOMPLETE_OR_UNSUPPORTED_TRAIN_REPORT');
 const path=optunaPath380(train.first),body=JSON.stringify(envelope);
 await put(path,body,{access:'private',allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'});
-const saved=await get(path,{access:'private'});if(!saved?.stream||await new Response(saved.stream).text()!==body)throw Error('READBACK_FAILED');
+const saved=await get(path,{access:'private',useCache:false});if(!saved?.stream||await new Response(saved.stream).text()!==body)throw Error('READBACK_FAILED');
 console.log(JSON.stringify({state:'PRIVATE_REPORT_VERIFIED',sourceStart:train.first,sourceEnd:train.last,ordersSent:0,automaticPromotion:false}));
