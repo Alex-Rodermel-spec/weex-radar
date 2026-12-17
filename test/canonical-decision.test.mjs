@@ -8,11 +8,11 @@ const input=rows=>({policy:'mega-confluence-v1',slot:t,observedAt:t+1000,rows});
 const market=(symbol='BTCUSDT')=>({symbol,at:t+1000,sessionPreference:'IN_MODEL_SESSION',book:{spreadBps:5}});
 const run=(xs,rs=[market()],partial=[])=>canonicalDecisions([input(xs)],rs,partial,t,now);
 const btc=s=>s.decisions.find(x=>x.symbol==='BTCUSDT');
-test('all 31 markets, explicit missing receipts and price-only status',()=>{
- const s=run([receipt()],[market()],[{symbol:'JPYUSDT'}]);
- assert.deepEqual(s.decisions.map(x=>x.symbol),MEMORY_SYMBOLS);assert.equal(s.decisions.length,31);
+test('all 30 markets, explicit missing receipts and price-only status',()=>{
+ const s=run([receipt()],[market()],[{symbol:'EURUSDT'}]);
+ assert.deepEqual(s.decisions.map(x=>x.symbol),MEMORY_SYMBOLS);assert.equal(s.decisions.length,30);
  assert.equal(btc(s).state,'CANDIDATE_WATCH');assert.equal(btc(s).tradeReady,false);assert.equal(s.ordersSent,0);
- assert.ok(s.decisions.find(x=>x.symbol==='JPYUSDT').reasons.includes('PRICE_ONLY'));
+ assert.ok(s.decisions.find(x=>x.symbol==='EURUSDT').reasons.includes('PRICE_ONLY'));
  assert.ok(s.decisions.find(x=>x.symbol==='ETHUSDT').reasons.includes('NO_COMMON_RECEIPT'));
 });
 test('source order does not change decision; stable ID and merged alignment',()=>{
@@ -95,7 +95,7 @@ test('receipt audit distinguishes direct, declared, alignment-only, invalid and 
  assert.equal(a.sources.FOLLOWER.declaredMarkets,1);
  assert.equal(a.sources.FORECAST.alignmentMarkets,1);
  assert.equal(a.sources.FORECAST.invalidMarkets,1);
- assert.equal(a.sources.FORECAST.noEvidenceMarkets,29);
+ assert.equal(a.sources.FORECAST.noEvidenceMarkets,28);
  assert.equal(a.sources.FORECAST.scanState,'UNKNOWN');
  assert.equal(btc(s).receiptStates.RADAR,'UNKNOWN');
  assert.equal(btc(s).tradeReady,false);assert.equal(s.ordersSent,0);
@@ -105,6 +105,7 @@ test('empty versus missing snapshot is explicit; neither proves source scan heal
  assert.equal(e.sourceAudit.inputState,'OBSERVED');assert.equal(e.sourceAudit.inputRows,0);
  assert.equal(m.sourceAudit.inputState,'COMMON_INPUT_MISSING');assert.equal(m.sourceAudit.inputRows,null);
  for(const a of [e,m])for(const x of Object.values(a.sourceAudit.sources)){
-  assert.equal(x.noEvidenceMarkets,31);assert.equal(x.scanState,'UNKNOWN');
+  assert.equal(x.noEvidenceMarkets,30);assert.equal(x.scanState,'UNKNOWN');
  }
 });
+

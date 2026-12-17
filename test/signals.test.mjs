@@ -25,10 +25,10 @@ test('indicators valid',()=>{const bars=normalizeRows(sample(),'5m');assert.ok(N
 test('no breakout means WAIT',()=>{const five=normalizeRows(sample(),'5m'),fifteen=normalizeRows(sample(125,900000),'15m');assert.equal(getAnalysis(five,fifteen).level,'WAIT')});
 test('stale candles rejected',()=>{const a=sample().map(r=>[r[0]-86400000,...r.slice(1)]);assert.throws(()=>normalizeRows(a,'5m'),/Stale/)});
 
-test('31 unique WEEX radar markets keep all original symbols and add stocks/FX/metals',()=>{
- assert.equal(SYMBOLS.length,31);
- assert.equal(new Set(SYMBOLS).size,31);
- for(const symbol of ['ZECUSDT','1000PEPEUSDT','HYPEUSDT','BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT','TRXUSDT','XAUUSDT','XAGUSDT','JPYUSDT','EURUSDT','NVDAUSDT','GOOGLUSDT','KOUSDT'])
+test('30 unique WEEX radar markets keep all original symbols and add stocks/FX/metals',()=>{
+ assert.equal(SYMBOLS.length,30);
+ assert.equal(new Set(SYMBOLS).size,30);
+ for(const symbol of ['ZECUSDT','1000PEPEUSDT','HYPEUSDT','BNBUSDT','ADAUSDT','LINKUSDT','SUIUSDT','AVAXUSDT','TRXUSDT','XAUUSDT','XAGUSDT','EURUSDT','NVDAUSDT','GOOGLUSDT','KOUSDT'])
    assert.ok(SYMBOLS.includes(symbol));
 });
 
@@ -57,3 +57,4 @@ test('WEEX and Bybit fresh futures quotes are validated independently',async()=>
  await assert.rejects(fetchCurrentQuote('ALGOUSDT','WEEX',mock([{symbol:'BTCUSDT',bidPrice:'0.09490',askPrice:'0.09492',time:now}]),now),/stale|Invalid/);
  await assert.rejects(fetchCurrentQuote('ALGOUSDT','WEEX',mock([{symbol:'ALGOUSDT',bidPrice:'0.09490',askPrice:'0.09600',time:now}]),now),/wide-spread/);
 });
+

@@ -28,7 +28,7 @@ test('363 paper continuation picks qualified dynamic policy only after frozen tr
  let p=applyEntryQuality(applyDynamicCapacity(applyOwnerPaperMode(createUnifiedPilot(t),t),t),t);p={...p,state:'FINISHED',slot:p.endAt,balance:245,equity:245};
  const at=p.endAt+M,desk=qualified(at),n=at+1000;
  let s=stepAdaptivePilot(p,{slot:at,pending:[]},{slot:at,observedAt:n,records:{}},[],at,n,null,desk);
- assert.equal(s.adaptive.active,'DYN_CHASE8');assert.equal(s.balance,245);assert.equal(s.maxConcurrent,31);assert.equal(s.research.maxChaseBps,8);assert.equal(s.ordersSent,0);assert.equal(unifiedPilotView(s).dynamicPaperSelection,true);assert.equal(unifiedPilotView(s).automaticPaperSelection,false);
+ assert.equal(s.adaptive.active,'DYN_CHASE8');assert.equal(s.balance,245);assert.equal(s.maxConcurrent,30);assert.equal(s.research.maxChaseBps,8);assert.equal(s.ordersSent,0);assert.equal(unifiedPilotView(s).dynamicPaperSelection,true);assert.equal(unifiedPilotView(s).automaticPaperSelection,false);
  s={...s,equity:242};const next=at+M,update={...desk,slot:at};
  s=stepAdaptivePilot(s,{slot:next,pending:[]},{slot:next,observedAt:next+1000,records:{}},[],next,next+1000,null,update);
  assert.equal(s.adaptive.active,'OWNER_DYNAMIC_X20');assert.equal(s.adaptive.blockedGeneration,desk.activatedAt);assert.equal(s.balance,245);assert.equal(unifiedPilotView(s).dynamicPaperSelection,false);

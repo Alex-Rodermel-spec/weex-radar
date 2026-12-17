@@ -9,10 +9,10 @@ import {HEARTBEAT_MS,STALE_MS,ALERT_COOLDOWN_MS,monitorTopic,
 const env={NTFY_TOPIC:'wr-'+'a'.repeat(32),PUSH_CRON_KEY:'B'.repeat(42)};
 const healthTopic=monitorTopic(env);
 const now=HEARTBEAT_MS*100000+30_000;
-const sample={total:31,weex:31,bybit:0,unavailable:0};
-const activeEarly={checked:31,failedMarkets:0,ntfy:{failed:0}};
+const sample={total:30,weex:30,bybit:0,unavailable:0};
+const activeEarly={checked:30,failedMarkets:0,ntfy:{failed:0}};
 const data=(at,overrides={})=>({v:1,source:'cron',at,bucket:Math.floor(at/HEARTBEAT_MS),
- http:200,five:sample,early:{checked:31,failedMarkets:0},ntfyFailed:false,
+ http:200,five:sample,early:{checked:30,failedMarkets:0},ntfyFailed:false,
  healthy:true,...overrides});
 const ndjson=(topic,messages=[])=>messages.map(message=>
  JSON.stringify({event:'message',topic,...message})).join('\n');
@@ -110,7 +110,7 @@ test('zero trading signals do not mark a successful scanner unhealthy',async()=>
  assert.equal(JSON.parse(posted.message).ntfyFailed,false);
 });
 
-test('31-market cron health rejects silently truncated early/five scans',async()=>{
+test('30-market cron health rejects silently truncated early/five scans',async()=>{
  let posted=[];
  const mock=async(_,init)=>{
   if(init.method==='POST'){

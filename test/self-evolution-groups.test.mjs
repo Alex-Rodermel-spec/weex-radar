@@ -4,12 +4,12 @@ import {MEMORY_GROUPS,MEMORY_SYMBOLS} from '../memory-universe.mjs';
 import {stepSelfEvolution,selfEvolutionSummary} from '../lib/self-evolution.mjs';
 import {researchSession,stepGroupedEvolution,groupedEvolutionSummary} from '../lib/self-evolution-groups.mjs';
 const M=60000,FRI=Date.parse('2026-12-11T15:00:00Z'),SAT=Date.parse('2026-12-12T15:00:00Z'),MON=Date.parse('2026-12-14T15:00:00Z');
-test('all 31 distinct markets in four independent ledgers; preserve prior crypto research',()=>{
+test('all 30 distinct markets in four independent ledgers; preserve prior crypto research',()=>{
  const old=stepSelfEvolution(null,[],FRI,FRI+1000,MEMORY_GROUPS.CRYPTO);
  const s=stepGroupedEvolution(old,[],FRI+M,FRI+M+1000),v=groupedEvolutionSummary(s);
- assert.equal(v.universe,31);
- assert.deepEqual(Object.fromEntries(Object.entries(v.groups).map(([g,x])=>[g,x.configured])),{CRYPTO:16,METALS:3,FX:5,EQUITY:7});
- assert.equal(new Set(MEMORY_SYMBOLS).size,31);
+ assert.equal(v.universe,30);
+ assert.deepEqual(Object.fromEntries(Object.entries(v.groups).map(([g,x])=>[g,x.configured])),{CRYPTO:16,METALS:3,FX:4,EQUITY:7});
+ assert.equal(new Set(MEMORY_SYMBOLS).size,30);
  assert.equal(s.groups.CRYPTO.epoch,old.epoch);
  assert.deepEqual(s.groups.CRYPTO.days,old.days);
  assert.notEqual(s.groups.FX,s.groups.EQUITY);
@@ -42,3 +42,4 @@ test('missed eligible blocks count against coverage; noneligible blocks do not',
  assert.equal(selfEvolutionSummary(s).metrics.B4.measured,0);
  assert.equal(s.epoch,FRI);
 });
+
