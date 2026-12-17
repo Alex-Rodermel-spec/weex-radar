@@ -78,3 +78,18 @@ test('worker blocks if any TRAIN batch disappears; optimizer and publisher are n
  const replay=async seq=>{for await(const b of seq){assert.ok(b.slot<=END);}assert.fail('should stop at gap');};
  await assert.rejects(runOptunaWorker384(x,{now:NOW,read,readReport:async()=>null,replay,optimize:async()=>assert.fail('no optimize'),writeReport:async()=>assert.fail('no write')}),/MISSING_TRAIN_BATCH/);assert.equal(reads,3);
 });
+
+test('lagged archived research checkpoint is reconstructed exactly, never fabricated',async()=>{
+ const {p,a,b}=rollover();
+ const c=batch(T+2*M);
+ c.entryExit370=stepEntryExit370(b.entryExit370,c.canonicalTiming,c.rows,c.slot,c.slot+100);
+ const x=applyEntryQuality(applyDynamicCapacity(applyOwnerPaperMode(b.unifiedPilot,c.slot),c.slot),c.slot);
+ c.unifiedPilot=stepUnifiedPilot(x,c.canonicalTiming,c.canonicalLifecycle,c.rows,c.slot,c.slot+100);
+ const lag={...b,entryExit370:a.entryExit370};
+ const r=await replay370([a,lag,c],{seedPrevious:p});
+ assert.equal(r.checked,3);assert.equal(r.recoveredLagSnapshots,1);
+ const bad=structuredClone(lag);bad.entryExit370.resolved=999;
+ await assert.rejects(replay370([a,bad,c],{seedPrevious:p}));
+ await assert.rejects(replay370([a,c],{seedPrevious:p}));
+});
+

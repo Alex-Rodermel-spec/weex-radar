@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {readBatches} from './weex-profile-replay-367.mjs';
 import {preStudyFinance372} from '../lib/financial-reporting-372.mjs';
 import {ENTRY_EXIT_370,GROUPS_370,stepEntryExit370,nominate370,qualifies370,costScreen370} from '../lib/entry-exit-370.mjs';
@@ -17,12 +18,12 @@ function validateNomination(n,s,digest){
  return expected;
 }
 export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
- let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={};
+ let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={},recentStates=new Map();let recoveredLag=0;
  for await(const b of batches){
   if(b?.policy!=='market-memory-v1'||b.entryExit370?.policy!==ENTRY_EXIT_370)throw Error('SOURCE_UNAVAILABLE');
   if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b,{seedPrevious}).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
   else{
-   if(b.slot!==last+M||entryExitReplay370(previous,b).state!=='EXACT_STATE_MATCH')throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
+   if(b.slot!==last+M||b.entryExit370.since!==first||b.entryExit370.state==='INCOMPLETE'||b.entryExit370.archiveGapRecovery||b.canonicalTiming?.slot!==b.slot||b.canonicalDecision?.slot!==b.slot||!Number.isSafeInteger(b.canonicalDecision.observedAt)||b.canonicalDecision.observedAt<b.slot||b.canonicalDecision.observedAt>=b.slot+M||!Array.isArray(b.rows)||new Set(b.rows.map(r=>r.symbol)).size!==b.rows.length)throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
    if(pilotReplay370(previous,b).state!=='EXACT_PILOT_STATE_MATCH')throw Error('PILOT_PARITY_FAILED '+b.slot);
    pilotChecked++;
   }
@@ -32,7 +33,7 @@ export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
   if(ph!=='TRAIN'){
    if(!nomination)throw Error('HOLDOUT_IN_TRAIN_INPUT');
    if(trainDigest===null){
-    if(last!==first+SPAN-M||!complete(state))throw Error('TRAIN_INCOMPLETE');
+    if(last!==first+SPAN-M||previous.entryExit370.slot!==last||!complete(state))throw Error('TRAIN_INCOMPLETE');
     trainDigest=hash.digest('hex');selected=validateNomination(nomination,state,trainDigest);
    }
    if(!portfolios[ph]){
@@ -43,17 +44,29 @@ export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
   }else hash.update(JSON.stringify(b)+'\n');
   const events=[];
   state=previous===null?structuredClone(b.entryExit370):stepEntryExit370(state,b.canonicalTiming,b.rows,b.slot,b.canonicalDecision.observedAt,ph==='TRAIN'?{}:{onBar:e=>events.push(e)});
+  // A budget-delayed archived checkpoint may be an EXACT earlier state,
+  // while all intervening immutable input snapshots exist. Reconstruct
+  // sequentially; verify the persisted state at its own slot and require
+  // exact full replay at the end. Never waive a missing input or mismatch.
+  const stored=b.entryExit370,persistedAt=stored.slot;
+  if(state?.slot!==b.slot||!Number.isSafeInteger(persistedAt)||persistedAt>b.slot)throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
+  const corresponding=persistedAt===b.slot?state:recentStates.get(persistedAt);
+  if(!corresponding||!isDeepStrictEqual(corresponding,stored))throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
+  if(persistedAt!==b.slot)recoveredLag++;
+  recentStates.set(b.slot,state);
+  // Bounded references to immutable previous replay states, not full archives.
+  while(recentStates.size>8)recentStates.delete(recentStates.keys().next().value);
   if(ph!=='TRAIN')for(const k of ['base','candidate'])portfolios[ph][k]=stepPortfolio370(portfolios[ph][k],events,b.rows,b.slot,b.canonicalDecision.observedAt);
   previous=b;last=b.slot;checked++;
  }
  if(!state||checked<2)throw Error('NO_REPLAY_SOURCE');
  if(!nomination){
-  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:last===first+SPAN-M&&complete(state),groups:state.cohorts.TRAIN,portfolioDiagnostic372,holdoutExposed:false,portfolioVerified:false,...flags};
+  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:last===first+SPAN-M&&previous.entryExit370.slot===last&&complete(state),recoveredLagSnapshots:recoveredLag,groups:state.cohorts.TRAIN,portfolioDiagnostic372,holdoutExposed:false,portfolioVerified:false,...flags};
  }
  if(!trainDigest)throw Error('HOLDOUT_SOURCE_REQUIRED');
  const reports={};
  for(const ph of Object.keys(portfolios)){
-  const end=first+(ph==='HOLDOUT'?2:3)*SPAN,done=last>=end-M&&!state.pending.some(p=>p.phase===ph);
+  const end=first+(ph==='HOLDOUT'?2:3)*SPAN,done=last>=end-M&&previous.entryExit370.slot===last&&!state.pending.some(p=>p.phase===ph);
   const a=portfolioSummary370(portfolios[ph].base),c=portfolioSummary370(portfolios[ph].candidate);
   const groups=Object.fromEntries(GROUPS_370.map(k=>[k,{arm:selected[k],passed:!!(done&&selected[k]&&qualifies370(state.cohorts[ph][k][selected[k]],60))}]));
   reports[ph]={complete:done,groups,base:a,candidate:c,state:!done?'COLLECTING':Object.values(groups).some(x=>x.arm&&!x.passed)?'GROUP_REJECTED':!Object.values(selected).some(Boolean)?'NO_TRAIN_WINNER':comparePortfolios370(a,c)};
@@ -69,3 +82,4 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const seedPrevious=predecessor?JSON.parse(await readFile(predecessor,'utf8')):null;
  console.log(JSON.stringify(await replay370(readBatches(path),{nomination,seedPrevious}),null,2));
 }
+
