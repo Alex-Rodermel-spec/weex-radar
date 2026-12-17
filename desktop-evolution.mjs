@@ -134,7 +134,7 @@ export function renderEvolution(root,data){
  for(const f of ir.fundingHistory){d.append(el('small',f.symbol+' · '+local(f.entryAt)+' · funding '+f.status+' · записей '+fmt(f.records.length)));d.append(table(['Счёт','Расчёт funding €','Неясная граница'],f.accounts.map(x=>['X'+x.leverage,x.estimatedFundingEur===null?'—':x.estimatedFundingEur.toFixed(5),x.boundaryAmbiguous?'Да':'Нет'])));}
  root.append(d);
  const n=details('NEWS REACTION · ожидают '+fmt(ir.newsPending));n.append(el('small','Движение после обнаружения, не причина движения. 1/5/10/15/30м; ограниченная выборка. Пропущено при лимите: '+fmt(ir.newsSkipped)));
- n.append(table(['Источник/минуты','Измерено','Нет данных','Среднее движение','Амплитуда'],ir.newsResults.map(x=>[x.key,fmt(x.measured),fmt(x.missing),pct(x.meanMoveBps),pct(x.meanAbsBps)])));root.append(n);}
+ n.append(table(['Источник/минуты','Измерено','Нет данных','Среднее движение','Амплитуда'],ir.newsResults.map(x=>[x.key,fmt(x.measured),fmt(x.missing),pct(x.meanMoveBps),pct(x.meanAbsBps)])));n.append(el('small','Парный контроль: одинаковый горизонт до обнаружения и после, один контроль на инструмент/запланированную минуту. Не доказывает причинность.'));n.append(table(['Источник/минуты','Пар','До','После','Разница'],ir.newsResults.map(x=>[x.key,fmt(x.pairedControls??0),pct(x.meanPreAbsBps),pct(x.meanPostAbsPairedBps),pct(x.meanExcessAbsBps)])));root.append(n);}
  const research=data.entryExitStudy;
  if(research){
  const e=research.early,d=details('EARLY ENTRY · ожидают '+fmt(e.pending));

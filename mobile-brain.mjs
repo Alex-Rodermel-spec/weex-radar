@@ -124,12 +124,12 @@ export function mountMobileBrain(){
   const groups={CRYPTO:'Криптовалюты',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
   const reasonLabel=x=>({POSITION_LIMIT:'Лимит открытых позиций',TARGET_BELOW_COST:'Цель не покрывает расходы',INVALIDATED_BEFORE_ENTRY:'План потерял актуальность',NO_COMMON_RECEIPT:'Нет общего кандидата',COMMON_INPUT_MISSING:'Нет свежего общего решения',MISSING_TIMEFRAME:'Не хватает данных таймфрейма',SHADOW_ONLY:'Только наблюдение',BOOK_NO_VOLUME_IN_BAND:'Нет объёма в рабочей зоне стакана',EXECUTED_VOLUME_UNAVAILABLE:'Нет подтверждённого объёма',NO_FRESH_SYNCHRONIZED_FEED:'Нет синхронных свежих данных',SPREAD_OR_BOOK:'Спред или стакан вне условий',DIRECTION_CONFLICT:'Конфликт направлений',DECISION_TOO_LATE:'Решение устарело'})[x]??x;
   const cover=coverage371(last,Date.now()),marketTools=e('div',undefined,'mb371-filters');
-  marketTools.append(select371('Рыночная группа',[['ALL','Все 31'],...Object.entries(groups).map(([k,t])=>[k,t+' · '+MEMORY_GROUPS[k].length])],marketGroup,x=>{marketGroup=x;render();}));
+  marketTools.append(select371('Рыночная группа',[['ALL','Все '+MEMORY_SYMBOLS.length],...Object.entries(groups).map(([k,t])=>[k,t+' · '+MEMORY_GROUPS[k].length])],marketGroup,x=>{marketGroup=x;render();}));
   const search=e('input',undefined,'mb371-select');search.type='search';search.placeholder='Поиск инструмента';search.value=marketSearch;search.setAttribute('aria-label','Поиск инструмента');
   search.oninput=()=>{marketSearch=search.value;for(const row of marketContent.querySelectorAll('[data-market-symbol]'))row.hidden=!row.dataset.marketSymbol.includes(marketSearch.trim().toUpperCase());};marketTools.append(search);marketContent.append(marketTools);if(searchFocused){search.focus();if(searchCursor!==null)try{search.setSelectionRange(searchCursor,searchCursor);}catch{}}
   marketContent.append(e('b',cover.full===null?'Нет свежего покрытия':cover.full+' / '+cover.total+' · полное покрытие'));
   if(cover.fresh)for(const x of cover.exceptions)marketContent.append(e('small',x.symbol+' · '+reasonText(x.reason??x.coverage),'neutral'));
-  marketContent.append(e('small',marketFresh?'Снимок '+stamp(marketData.slot)+' · Берлин · 31 инструмент · нажми рынок для графика':'Нет свежего общего снимка · список сохранён','mb-meta'));
+  marketContent.append(e('small',marketFresh?'Снимок '+stamp(marketData.slot)+' · Берлин · '+MEMORY_SYMBOLS.length+' инструментов · нажми рынок для графика':'Нет свежего общего снимка · список сохранён','mb-meta'));
   for(const [group,symbols] of Object.entries(MEMORY_GROUPS)){
    if(marketGroup!=='ALL'&&marketGroup!==group)continue;
    marketContent.append(e('h3',groups[group]+' · '+symbols.length,'mb-trade-heading'));
