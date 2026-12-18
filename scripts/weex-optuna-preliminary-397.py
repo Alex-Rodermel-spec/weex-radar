@@ -86,8 +86,37 @@ def recorded_entry_grid398(data):
 
 
 
+def rejected_structure_grid399(data):
+    # Small, selected-on-refusal sample: hypothesis screen only, never
+    # a market-profit or portfolio qualification. Use conservative 46bps +10.
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    keys = ("BASE_30", "HOLD_BRACKET_120", "STRUCTURE_TP_120", "STRUCTURE_TPSL_120")
+    groups = {}
+    for direction in ("LONG", "SHORT"):
+        rows = sorted([r for r in data["results"] if r.get("direction") == direction and r.get("mature") and r.get("hi") and r.get("lo") and all(r["hi"][k]["state"] in ("SKIP", "MEASURED") and r["lo"][k]["state"] in ("SKIP", "MEASURED") for k in keys)], key=lambda r:r["at"])
+        def totals(records, cost):
+            return {k: {"n": len(records), "admitted": sum(r[cost][k]["state"] == "MEASURED" for r in records), "netBps": sum(r[cost][k]["net"] for r in records), "stressBps": sum(r[cost][k]["stress"] for r in records)} for k in keys}
+        whole = totals(rows, "hi")
+        split = len(rows)*2//3
+        train = totals(rows[:split], "hi")
+        holdout = totals(rows[split:], "hi")
+        eligible = [k for k in keys[2:] if split >= 8 and train[k]["admitted"] >= 3]
+        out = {"state":"SAMPLE_ONLY", "n":len(rows), "cost26":totals(rows,"lo"), "cost46":whole, "train":train, "holdout":holdout}
+        if eligible and len(rows)-split >= 4 and rows[split-1]["at"]+120*60000 <= rows[split]["at"]:
+            study=optuna.create_study(direction="maximize", sampler=optuna.samplers.GridSampler({"arm":eligible}, seed=399))
+            study.optimize(lambda t:train[t.suggest_categorical("arm",eligible)]["stressBps"]/split,n_trials=len(eligible),timeout=5,n_jobs=1)
+            out.update({"state":"EXPLORATORY_ONLY","arm":study.best_params["arm"],"trials":len(study.trials)})
+        else:
+            out["state"]="INSUFFICIENT_NONOVERLAPPING_SAMPLE"
+        groups[direction]=out
+    return {"state":"RECENT_REJECTED_SAMPLE_ONLY","groups":groups,"optuna":optuna.__version__,"ordersSent":0,"promotion":False}
+
 if __name__ == "__main__":
     try:
+        if len(sys.argv) > 2 and sys.argv[1] == "--rejected-structure":
+            with open(sys.argv[2], encoding="utf-8") as f:
+                print("WEEX_OPTUNA_STRUCTURE_399 " + json.dumps(rejected_structure_grid399(json.load(f)), allow_nan=False))
+            sys.exit(0)
         if len(sys.argv) > 2 and sys.argv[1] == "--recorded-entry":
             with open(sys.argv[2], encoding="utf-8") as f:
                 print("WEEX_OPTUNA_ENTRY_398 " + json.dumps(recorded_entry_grid398(json.load(f)), allow_nan=False))
