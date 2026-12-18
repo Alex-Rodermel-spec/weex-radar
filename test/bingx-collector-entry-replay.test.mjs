@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {replayCollectorControls} from '../lib/bingx-collector-entry-replay.mjs';
+test('collector writes full synthetic LONG/SHORT plans and exact costs; immutable retry and WATCH fail closed',async()=>{const [l,s,w]=await replayCollectorControls();for(const x of [l,s]){assert.equal(x.duplicate.files,3);assert.equal(x.duplicate.successfulWrites,3);assert.equal(x.duplicate.conflicts,2);assert.equal(x.collector.id,x.journal.id);assert.equal(x.journal.id,x.pc.entryCard.id);assert.equal(x.pc.entryCard.state,'WAIT_FRESH_QUOTE');assert.equal(x.archivedPC.entryCard.state,'EXPIRED');assert.equal(x.networkCalls,0);assert.ok(x.collector.entryCostEstimate.stopLossPct>2);assert.ok(x.collector.entryCostEstimate.targetNetPct<4);assert.match(x.ntfyPreview,new RegExp(x.journal.id))}assert.equal(w.pc.decision,'NO_SIGNAL');assert.equal(w.pc.entryCard,undefined);assert.equal(w.networkCalls,0)});

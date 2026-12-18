@@ -1,0 +1,4 @@
+// Fixed synthetic fixtures from the local disk-journal test. Not market quotes.
+export const slot=1796836500000;
+export const demoDecisions=[['BTCUSDT','LONG','50d521e345c30cd4719ccdc8',98,104],['ETHUSDT','SHORT','6c2a20500c01f07dbbebd0a8',102,96]].map(([symbol,direction,id,stop,target])=>({symbol,direction,id,status:'CONFIRMED',gate:'PHONE_LONG_SHORT',exchange:'BingX',price:100,candleCloseTime:slot,observedAt:slot+2000,expiresAt:slot+180000,entryPlan:{source:'ORIGINAL_RADAR_CONFIRMATION_V1',decisionId:id,direction,entry:100,entryLow:99.98,entryHigh:100.02,stop,invalidation:stop,target,bid:99.98,ask:100.02,quoteAt:slot+1000,entryBasis:'MID_REFERENCE; ORIGINAL_BID_ASK_BAND',invalidationBasis:'ORIGINAL_RADAR_ATR_STOP; CARD_CANCEL_BOUNDARY',feeBpsEntry:5,feeBpsExit:5,slippageBpsEntry:3,slippageBpsExit:3}}));
+export function demoReference(symbol){return {symbol,bars:Array.from({length:18},(_,i)=>({at:slot-(17-i)*60000,close:symbol==='BTCUSDT'?98+i*.1:102-i*.1}))}}

@@ -96,12 +96,12 @@ export function closedFiveMinuteMoveBps(direction,open,close){
 }
 
 // The fifth argument is used ONLY by the offline research replay; live callers never supply it.
-function getAnalysis(five,fifteen,livePrice=null,referenceNow=Date.now(),researchOmit=null){
+function getAnalysis(five,fifteen,livePrice=null,referenceNow=Date.now(),researchOmit=null,researchBreakoutBars=12){
  const last=five.at(-1),c5=five.map(c=>c.close),c15=fifteen.map(c=>c.close);
  // ADX and rolling VWAP are observations only; never alter selection/score/entry.
  const contextOnly=shadowIndicators(five);
  const e20=ema(c5,20),e50=ema(c5,50),t20=ema(c15,20),t50=ema(c15,50);
- const r=rsi(c5),volatility=atr(five),previous=five.slice(-13,-1);
+ const r=rsi(c5),volatility=atr(five),previous=five.slice(-(researchBreakoutBars===4?5:13),-1);
  // Potential stop sweeps / failed breaks are contextual warnings only.
  const trapReview=evaluateTrapRisk(five,volatility);
  // Advisor-only 5m level explanation; never changes the existing signal gates.

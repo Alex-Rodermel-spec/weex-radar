@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {buildScenarioDemo} from '../bingx-scenario-demo.mjs';
+import {reconcileWindow,breakoutAnchor} from '../lib/bingx-scenario-lineage.mjs';
+const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+test('synthetic demo uses actual EARLY anchor and RADAR lineage rules, common scenario ID and original decision ID',async()=>{for(const cancel of [false,true]){const d=await buildScenarioDemo({cancel,hash});assert.equal(d.scenarioId,breakoutAnchor(d.symbol,'LONG',d.target,d.five).id);const r=reconcileWindow({symbol:d.symbol,target:d.target,checks:d.checks,decision:d.decision,five:d.five,now:d.decision.observedAt+1000});assert.deepEqual(r.outcomes,[d.outcome]);assert.ok(d.steps.every(x=>x.id===d.scenarioId));assert.ok(d.follow.every(x=>x.id===d.scenarioId));assert.equal(d.actualEarlyCredit,false);assert.equal(d.marketPush,false);assert.equal(d.ordersSent,0);if(cancel){assert.equal(d.card,null);assert.match(d.preview,/нет подтверждённого входа/)}else{assert.equal(d.card.scenarioId,d.scenarioId);assert.equal(d.card.id,d.decisionId);assert.equal(d.card.stop,99.8);assert.ok(d.card.costs.stopLossPct>0);assert.ok(d.card.costs.targetNetPct>0);assert.match(d.preview,new RegExp(d.scenarioId));assert.match(d.preview,new RegExp(d.decisionId));assert.equal(d.follow[1].state,'INVALIDATED')}}});

@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {retestEntry,matchMarks} from '../lib/bingx-breakout-research.mjs';
+const F=300000,t=1800000000000;
+const candle=(l,h,c)=>({l,h,c});
+test('long touch and directional close; no hindsight',()=>{const s={t,d:1,level:100};const b=new Map([[t,candle(101,104,103)],[t+F,candle(99,104,102)]]);assert.equal(retestEntry(s,b,t+F).state,'PENDING_RETURN');assert.deepEqual(retestEntry(s,b,t+2*F),{state:'ENTRY',at:t+2*F});});
+test('short mirror and failed return stops permanently',()=>{const s={t,d:-1,level:100};assert.deepEqual(retestEntry(s,new Map([[t,candle(96,101,99)]]),t+F),{state:'ENTRY',at:t+F});const b=new Map([[t,candle(96,101,101)],[t+F,candle(95,102,98)]]);assert.equal(retestEntry(s,b,t+2*F).state,'CANCEL_BACK_IN_RANGE');});
+test('no touch in two bars cancels, missing data stays unknown',()=>{const s={t,d:1,level:100};const b=new Map([[t,candle(101,104,103)],[t+F,candle(102,105,104)]]);assert.equal(retestEntry(s,b,t+2*F).state,'CANCEL_NO_RETURN');assert.equal(retestEntry(s,new Map(),t+2*F).state,'MISSING_RETURN_CANDLE');});
+test('early match requires same direction and no invalidation',()=>{const B=[{t,d:1,level:100}],A=[{t:t+F,d:1,level:102}];assert.equal(matchMarks(A,B,new Map([[t,candle(100,104,103)]]),t+7*F).pairs[0].leadMinutes,5);assert.equal(matchMarks(A,B,new Map([[t,candle(98,104,99)]]),t+7*F).extra.length,1);});
