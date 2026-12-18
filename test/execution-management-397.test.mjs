@@ -36,11 +36,11 @@ test('trailing and structure are active on incomplete path; exits are causal',()
 test('397 starts five independent arms, holds longer than 30m through same actual kernel',()=>{
  let s=stepExecutionChallenge396(null,[],[],t,t+1000,true,EXECUTION397);
  assert.equal(Object.keys(s.arms).length,5);
- assert.equal(s.arms.RETEST_PARTIAL_120.ledger.research.exitPolicy,'PARTIAL_1R');
- assert.equal(s.arms.RETEST_TRAIL_120.ledger.research.horizon396,120);
+ assert.equal(s.arms.PARTIAL_120.ledger.research.exitPolicy,'PARTIAL_1R');
+ assert.equal(s.arms.TRAIL_120.ledger.research.horizon396,120);
  const arm={'CRYPTO/LONG/SMART_LINKED':'DELAY_0'};
  const p={...seed,id:'a',symbol:'BTCUSDT',key:'CRYPTO/LONG',source:'SMART_LINKED',first:t+2*M,checkFrom:t,observedAt:t+1000,level:100,take1:102};
- let l={...createUnifiedPaper(t,arm),pilot:'weex-unified-paper-347-v1',adaptive:{active:'EXEC397_RETEST_PARTIAL_120',generation:t-M},research:{policy396:'OWNER_EXECUTION_397',exitPolicy:'PARTIAL_1R',horizon396:120}};
+ let l={...createUnifiedPaper(t,arm),pilot:'weex-unified-paper-347-v1',adaptive:{active:'EXEC397_PARTIAL_120',generation:t-M},research:{policy396:'OWNER_EXECUTION_397',exitPolicy:'PARTIAL_1R',horizon396:120}};
  const bars=Array.from({length:125},(_,i)=>candle(i,100,101,99.8,100.5));
  for(let i=0;i<=32;i++)l=stepUnifiedPaper(l,i===0?[p]:[],[{symbol:'BTCUSDT',at:t+i*M+500,closedBars:bars.slice(0,i)}],t+i*M,t+i*M+1000);
  assert.equal(l.positions.length,1);assert.equal(l.history.length,0);
@@ -48,13 +48,13 @@ test('397 starts five independent arms, holds longer than 30m through same actua
  assert.equal(l.history[0].reason,'TIME');assert.equal(l.history[0].executionHorizon,120);assert.equal(l.ordersSent,0);
 });
 test('owner selection rejects weak or stale proof; independent 100/60 gate accepts and rollback revokes',()=>{
- const winner='RETEST_PARTIAL_120';
+ const winner='PARTIAL_120';
  const stat=(n,good)=>({state:'MODEL_RUNNING',halt:null,trades:n,days:3,net:good?3:-1,stress:good?2:-2,pf:good?2:.5,drawdown:1,cycles:300,missing:0});
  const before=t-7*1440*M,mid=t-4*1440*M,after=t-2*M;
  const s=stepExecutionChallenge396(null,[],[],t-M,t-M+1000,true,EXECUTION397);
  Object.assign(s,{phase:'MONITOR',phaseCycles:1,phaseStart:after+M,active:winner,nomination:winner,completed:[
- {phase:'TRAIN',from:before,to:mid,missing:0,results:{BASE_30:stat(100,false),[winner]:stat(100,true)}},
- {phase:'HOLDOUT',from:mid+M,to:after,missing:0,nomination:winner,results:{BASE_30:stat(60,false),[winner]:stat(60,true)}}]});
+ {phase:'TRAIN',from:before,to:mid,missing:0,results:{BASE_30:stat(100,false),HOLD_BRACKET_120:stat(100,false),[winner]:stat(100,true)}},
+ {phase:'HOLDOUT',from:mid+M,to:after,missing:0,nomination:winner,results:{BASE_30:stat(60,false),HOLD_BRACKET_120:stat(60,false),[winner]:stat(60,true)}}]});
  const desk={policy:DYNAMIC_POLICY,slot:t-M,universeSize:MEMORY_SYMBOLS.length,lastInputFresh:true,execution397:s};
  assert.equal(executionOwnerPolicy397(desk,t)?.exitPolicy,'PARTIAL_1R');
  s.completed[1].results[winner].trades=59;assert.equal(executionOwnerPolicy397(desk,t),null);
