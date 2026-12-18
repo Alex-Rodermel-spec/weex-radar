@@ -79,3 +79,46 @@ test('read bound remains one archived snapshot, no requests on empty ledger',asy
  batch.unifiedPilot.history=[];batch.unifiedPilot.balance=250;
  const empty=await runClosedExitReplay375(batch,slot,read);assert.equal(empty.state,'NO_TRADES');assert.equal(reads,1);
 });
+
+
+test('#402 joint entry x exit matrix matches logged baseline, uses actual-fill horizons and separate causal delays',async()=>{
+ const {replayJoint402,JOINT_ARMS402,JOINT_WINDOW402,jointTotals402}=await import('../lib/closed-exit-replay-375.mjs');
+ const t={id:'joint',symbol:'BTCUSDT',direction:'LONG',arm:'DELAY_0',plannedLevel:100,plannedEntryAt:first,entryAt:first,observedAt:first-M+1000,entryPrice:100,exitAt:first+30*M,exitPrice:100,notional:20,costBps:26,plannedRisk:1,netBeforeFunding:-.052,reason:'TIME',stop:99,target:102};
+ const map=new Map(Array.from({length:JOINT_WINDOW402+29},(_,i)=>{const b=candle(i-29);return [b.t,b];}));
+ const copy=structuredClone(t),r=replayJoint402(t,map);
+ assert.deepEqual(t,copy);assert.equal(r.state,'MEASURED');
+ assert.equal(Object.keys(r.out).length,25);assert.equal(r.out.BASE_30.net,t.netBeforeFunding);
+ for(const d of [5,10,15])for(const h of [30,60,120]){
+  const v=r.out['DELAY'+d+'_H'+h];assert.equal(v.admitted,true);assert.equal(v.entryAt,first+d*M);assert.equal(v.exitAt,first+(d+h)*M);assert.ok(v.stress<v.net);
+ }
+ assert.equal(r.out.RETEST5_H60.entryAt,first+2*M);
+ const totals=jointTotals402([r,{state:'MISSING_PATH'}]);
+ assert.equal(totals.DELAY15_H120.opportunities,1);assert.equal(totals.DELAY15_H120.admitted,1);
+ assert.equal(Object.keys(totals).length,Object.keys(JOINT_ARMS402).length);
+ const broken=new Map(map);broken.delete(first+10*M);
+ assert.equal(replayJoint402(t,broken).state,'MISSING_PATH');
+ assert.equal(replayJoint402({...t,plannedRisk:null},map).state,'RISK_UNAVAILABLE');
+ assert.equal(replayJoint402({...t,exitPrice:101},map).state,'BASELINE_MISMATCH');
+});
+test('#402 short delays never fill before observation or after invalidation',async()=>{
+ const {replayJoint402,JOINT_WINDOW402}=await import('../lib/closed-exit-replay-375.mjs');
+ const t={id:'joint-short',symbol:'BTCUSDT',direction:'SHORT',arm:'DELAY_0',plannedLevel:100,plannedEntryAt:first,entryAt:first,observedAt:first-2*M+1000,entryPrice:100,exitAt:first+30*M,exitPrice:100,notional:20,costBps:26,plannedRisk:1,netBeforeFunding:-.052,reason:'TIME',stop:101,target:98};
+ const bars=Array.from({length:JOINT_WINDOW402+30},(_,i)=>candle(i-30));
+ bars[30+3]=candle(3,100,100,98.9,100); // crosses take1 but not target; delayed seed invalidated.
+ const map=new Map(bars.map(b=>[b.t,b]));
+ const r=replayJoint402(t,map);assert.equal(r.state,'MEASURED');
+ assert.equal(r.out.FIRST_OBSERVABLE_H30.entryAt,first-M);
+ assert.equal(r.out.DELAY5_H30.admitted,false);assert.equal(r.out.DELAY15_H120.net,0);
+ assert.equal(r.out.DELAY5_H30.reason,'INVALIDATED_BEFORE_ENTRY');
+});
+test('#402 hourly uses existing archive, sparse results, no extra reads or activation',()=>{
+ const bars=Array.from({length:269},(_,i)=>candle(i-29));
+ const {batch,older}=fixture(bars.slice(29)); // fixture needs original 240 bars.
+ const t=batch.unifiedPilot.history[0];
+ Object.assign(t,{observedAt:first-M+1000,plannedLevel:100,plannedRisk:5.25});
+ older.rows[0].closedBars=bars.filter(b=>b.t<older.slot);
+ const r=closedExitReplay375(batch,older,slot);
+ assert.equal(r.matched,1);assert.equal(r.joint402.sampled,1);assert.equal(r.joint402.matched,1);
+ assert.equal(r.joint402.selectionEligible,false);assert.equal(r.joint402.byInstrumentDirection['BTCUSDT/LONG'].length,25);
+ assert.equal(r.joint402.byInstrumentDirection['BTCUSDT/SHORT'],undefined);
+});

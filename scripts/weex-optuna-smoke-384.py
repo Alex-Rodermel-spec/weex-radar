@@ -44,3 +44,30 @@ assert side["selection"]["EQUITY/LONG"] is None
 assert all(v is None for k,v in side["selection"].items() if k!="CRYPTO/LONG")
 assert not side["holdoutExposed"] and not side["automaticPromotion"] and side["ordersSent"]==0
 print("OPTUNA 4.6.0: #393 synthetic paired grid verified, incomplete group blocked; no market result.")
+
+# #402: frozen TRAIN winner must not be replaced by a HOLDOUT winner, and
+# no pooled winner is transferred to a symbol lacking matching evidence.
+path = Path(__file__).with_name("weex-optuna-preliminary-397.py")
+spec = importlib.util.spec_from_file_location("weex_optuna_397", path)
+pre = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pre)
+def score(n, net, stress):
+    return dict(opportunities=n,admitted=n,net=net,stress=stress,baseline=-5,baselineStress=-6)
+def cohort(n, a, b):
+    return dict(trainExpected=n,holdoutExpected=n,trainMeasured=n,holdoutMeasured=n,
+                train={"BASE_30":score(n,-5,-6),"A":score(n,10,9),"B":score(n,5,4)},
+                holdout={"BASE_30":score(n,-5,-6),"A":score(n,a,a-1),"B":score(n,b,b-1)})
+empty = dict(cohort(0,0,0),ledgerTrades=0,eligible=0)
+cells = {f"SYN{i}/{side}":empty for i in range(30) for side in ("LONG","SHORT")}
+cells["SYN0/LONG"]=dict(cohort(24,-1,50),ledgerTrades=48,eligible=48)
+joint = dict(policy="joint-replay-402-v1",ordersSent=0,automaticPromotion=False,fundingVerified=False,
+             groups={"LONG":cohort(24,5,2),"SHORT":cohort(0,0,0)},byInstrumentDirection=cells,
+             journal=48,eligible=48,requests=0,reasons={},cut=start)
+report=pre.recorded_entry_grid398(joint)
+assert len(report["byInstrumentDirection"])==60
+assert report["byDirection"]["LONG"]["arm"]=="A"
+assert report["byInstrumentDirection"]["SYN0/LONG"]["arm"]=="A"
+assert report["byInstrumentDirection"]["SYN0/LONG"]["state"]=="NOT_QUALIFIED"
+assert report["byInstrumentDirection"]["SYN0/SHORT"]["state"]=="INSUFFICIENT_MATCHED_TRAIN"
+assert report["independentValidation"] is False and report["promotion"] is False
+print("OPTUNA 4.6.0: #402 frozen train winner rejected on holdout; sparse cells cannot inherit pooled winner.")

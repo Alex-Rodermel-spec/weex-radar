@@ -48,7 +48,14 @@ def evaluate(data):
 def recorded_entry_grid398(data):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     groups = {}
-    for direction, group in data.get("groups", {}).items():
+    joint = data.get("policy") == "joint-replay-402-v1"
+    scopes = dict(data.get("groups", {}))
+    if joint:
+        cells = data.get("byInstrumentDirection", {})
+        if len(cells) != 60 or data.get("ordersSent") != 0 or data.get("automaticPromotion") is not False or data.get("fundingVerified") is not False:
+            raise ValueError("JOINT_SCOPE_OR_FLAGS")
+        scopes.update(cells)
+    for direction, group in scopes.items():
         train, holdout = group["train"], group["holdout"]
         eligible = {k: v for k, v in train.items() if k != "BASE_30" and
                     v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
@@ -80,6 +87,21 @@ def recorded_entry_grid398(data):
         study.optimize(lambda t: eligible[t.suggest_categorical("arm",sorted(eligible))]["stress"]/eligible[t.params["arm"]]["opportunities"], n_trials=len(eligible), timeout=5, n_jobs=1)
         arm=study.best_params["arm"]
         ledger[direction]={"state":"CLOSED_FILL_SCREEN_ONLY","arm":arm,"trials":len(study.trials),"train":group["train"][arm],"holdout":group["holdout"][arm]}
+    by_instrument = {}
+    if joint:
+        by_instrument = {k:groups.pop(k) for k in data["byInstrumentDirection"]}
+        for k, item in by_instrument.items():
+            src = data["byInstrumentDirection"][k]
+            item.update(ledgerTrades=src["ledgerTrades"], eligible=src["eligible"],
+                        trainExpected=src["trainExpected"], holdoutExpected=src["holdoutExpected"],
+                        trainMeasured=src["trainMeasured"], holdoutMeasured=src["holdoutMeasured"])
+        # Per-direction aggregate hypotheses are not transferable to symbols.
+        return {"state":"HISTORICAL_SCREEN_ONLY","scope":"CLOSED_FILL_SELECTED_SAMPLE_ONLY",
+                "optuna":optuna.__version__,"journal":data["journal"],"eligible":data["eligible"],
+                "requests":data["requests"],"reasons":data["reasons"],"cut":data["cut"],
+                "byDirection":groups,"byInstrumentDirection":by_instrument,
+                "fundingVerified":False,"actualFillsVerified":False,"independentValidation":False,
+                "ordersSent":0,"promotion":False}
     return {"state":"HISTORICAL_SCREEN_ONLY","ledgerChase":ledger,"optuna":optuna.__version__,"journal":data["journal"],
             "eligible":data["eligible"],"requests":data["requests"],"reasons":data["reasons"],
             "cut":data["cut"],"groups":groups,"ordersSent":0,"promotion":False}
@@ -133,7 +155,9 @@ if __name__ == "__main__":
             sys.exit(0)
         if len(sys.argv) > 2 and sys.argv[1] == "--recorded-entry":
             with open(sys.argv[2], encoding="utf-8") as f:
-                print("WEEX_OPTUNA_ENTRY_398 " + json.dumps(recorded_entry_grid398(json.load(f)), allow_nan=False))
+                data = json.load(f)
+                tag = "WEEX_OPTUNA_JOINT_402" if data.get("policy") == "joint-replay-402-v1" else "WEEX_OPTUNA_ENTRY_398"
+                print(tag + " " + json.dumps(recorded_entry_grid398(data), allow_nan=False))
             sys.exit(0)
         if len(sys.argv) > 1:
             with open(sys.argv[1], encoding="utf-8") as f:
@@ -147,3 +171,4 @@ if __name__ == "__main__":
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps(evaluate(data), allow_nan=False))
     except Exception as e:
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps({"state": "UNAVAILABLE", "reason": type(e).__name__}))
+
