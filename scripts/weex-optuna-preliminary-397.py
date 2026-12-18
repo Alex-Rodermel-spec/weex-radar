@@ -45,9 +45,53 @@ def evaluate(data):
     return {"state": "PARTIAL_TRAIN_ONLY", "sourceSlot": s.get("slot"), "optuna": optuna.__version__,
             "groups": result, "ordersSent": 0, "promotion": False, "independentValidation": False}
 
+def recorded_entry_grid398(data):
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    groups = {}
+    for direction, group in data.get("groups", {}).items():
+        train, holdout = group["train"], group["holdout"]
+        eligible = {k: v for k, v in train.items() if k != "BASE_30" and
+                    v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
+        if not eligible:
+            groups[direction] = {"state": "INSUFFICIENT_MATCHED_TRAIN", "trainMeasured": group["trainMeasured"],
+                                 "holdoutMeasured": group["holdoutMeasured"]}
+            continue
+        def objective(trial):
+            v = eligible[trial.suggest_categorical("arm", sorted(eligible))]
+            return v["stress"] / v["opportunities"]
+        study = optuna.create_study(direction="maximize",
+            sampler=optuna.samplers.GridSampler({"arm": sorted(eligible)}, seed=398))
+        study.optimize(objective, n_trials=len(eligible), timeout=5, n_jobs=1)
+        arm = study.best_params["arm"]
+        a, b = train[arm], holdout[arm]
+        def passed(v):
+            return v["admitted"] >= 10 and v["stress"] > 0 and v["net"] > 0 and v["stress"] > v["baselineStress"]
+        passed_screen = passed(a) and passed(b) and group["trainMeasured"] >= .8*group["trainExpected"] and group["holdoutMeasured"] >= .8*group["holdoutExpected"]
+        groups[direction] = {"state": "REQUIRES_PROSPECTIVE_PORTFOLIO" if passed_screen else "NOT_QUALIFIED",
+                             "arm": arm, "trials": len(study.trials), "train": a, "holdout": b,
+                             "trainExpected": group["trainExpected"],"holdoutExpected": group["holdoutExpected"]}
+    ledger = {}
+    for direction, group in data.get("ledgerChase", {}).items():
+        eligible = {k:v for k,v in group["train"].items() if v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
+        if not eligible:
+            ledger[direction] = {"state":"INSUFFICIENT_SAMPLE"}
+            continue
+        study = optuna.create_study(direction="maximize", sampler=optuna.samplers.GridSampler({"arm":sorted(eligible)}, seed=398))
+        study.optimize(lambda t: eligible[t.suggest_categorical("arm",sorted(eligible))]["stress"]/eligible[t.params["arm"]]["opportunities"], n_trials=len(eligible), timeout=5, n_jobs=1)
+        arm=study.best_params["arm"]
+        ledger[direction]={"state":"CLOSED_FILL_SCREEN_ONLY","arm":arm,"trials":len(study.trials),"train":group["train"][arm],"holdout":group["holdout"][arm]}
+    return {"state":"HISTORICAL_SCREEN_ONLY","ledgerChase":ledger,"optuna":optuna.__version__,"journal":data["journal"],
+            "eligible":data["eligible"],"requests":data["requests"],"reasons":data["reasons"],
+            "cut":data["cut"],"groups":groups,"ordersSent":0,"promotion":False}
+
+
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) > 2 and sys.argv[1] == "--recorded-entry":
+            with open(sys.argv[2], encoding="utf-8") as f:
+                print("WEEX_OPTUNA_ENTRY_398 " + json.dumps(recorded_entry_grid398(json.load(f)), allow_nan=False))
+            sys.exit(0)
         if len(sys.argv) > 1:
             with open(sys.argv[1], encoding="utf-8") as f:
                 data = json.load(f)

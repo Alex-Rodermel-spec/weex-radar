@@ -35,3 +35,10 @@ jobs:
         if: github.event_name == 'pull_request' && github.head_ref == 'research/397-position-management'
         run: |
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py
+      - name: Bounded recorded-entry replay and Optuna
+        if: github.event_name == 'pull_request' && github.head_ref == 'research/398-entry-recovery' && github.event.pull_request.head.sha == '4a46dd4ddbb5171e704bee748202f0f28fad0265'
+        run: |
+          node scripts/weex-entry-replay-398.mjs "$RUNNER_TEMP/entry398.json"
+          if test -f "$RUNNER_TEMP/entry398.json"; then
+            "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/entry398.json"
+          fi
