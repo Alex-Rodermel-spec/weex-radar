@@ -50,3 +50,11 @@ jobs:
           if test -f "$RUNNER_TEMP/structure399.json"; then
             "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --rejected-structure "$RUNNER_TEMP/structure399.json"
           fi
+
+      - name: Bounded H30 decision research and chronological Optuna screen
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/401-adaptive-exit'
+        run: |
+          node scripts/weex-adaptive-exit-401.mjs "$RUNNER_TEMP/exit401.json"
+          if test -f "$RUNNER_TEMP/exit401.json"; then
+            "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/exit401.json"
+          fi
