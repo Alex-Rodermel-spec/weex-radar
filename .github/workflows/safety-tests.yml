@@ -42,3 +42,11 @@ jobs:
           if test -f "$RUNNER_TEMP/entry398.json"; then
             "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/entry398.json"
           fi
+
+      - name: One-shot recent rejected-signal structure replay
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.head_ref == 'research/399-structure-replan'
+        run: |
+          node scripts/weex-rejected-structure-399.mjs "$RUNNER_TEMP/structure399.json"
+          if test -f "$RUNNER_TEMP/structure399.json"; then
+            "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --rejected-structure "$RUNNER_TEMP/structure399.json"
+          fi
