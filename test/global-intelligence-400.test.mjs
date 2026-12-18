@@ -81,3 +81,17 @@ test('training export excludes future results, holdout and headlines',async()=>{
  s.results=[{...base,first:now,observedAt:now+M},{...base,first:now+8*DAY,observedAt:now+8*DAY+M}];
  const e=trainingExport(s,now+9*DAY);assert.equal(e.optuna.rows.length,1);assert.equal(e.astra.n,1);assert.equal(e.optuna.readyForEconomicOptimization,false);assert.ok(!JSON.stringify(e).includes('Untrusted'));
 });
+
+test('existing cron hook only runs after saved production checkpoint, on due slot and time budget',async()=>{
+ const {globalAfterMemory}=await import('../lib/global-intelligence-400.mjs');
+ const slot=Math.floor(now/(5*M))*5*M,base={state:'SAVED',slot},env={VERCEL_ENV:'production',GLOBAL_INTELLIGENCE_ENABLED:'true'};
+ let calls=0;const args={env,startedAt:slot,clock:()=>slot+12000,run:async()=>{calls++;return {state:'OBSERVATION',slot,events:2,sourceStates:{TRUMP_ARCHIVE:{status:'FETCHED'}}};}};
+ assert.equal((await globalAfterMemory(base,{...args,env:{...env,VERCEL_ENV:'preview'}})).state,'DISABLED');
+ assert.equal((await globalAfterMemory(base,{...args,env:{VERCEL_ENV:'production'}})).state,'DISABLED');
+ assert.equal((await globalAfterMemory({...base,state:'STORAGE_UNAVAILABLE'},args)).state,'NOT_DUE');
+ assert.equal((await globalAfterMemory({...base,slot:slot+M},args)).state,'NOT_DUE');
+ assert.equal((await globalAfterMemory(base,{...args,clock:()=>slot+23000})).state,'TIME_BUDGET');
+ assert.equal(calls,0);
+ const result=await globalAfterMemory(base,args);assert.equal(calls,1);assert.equal(result.sourceStates.TRUMP_ARCHIVE,'FETCHED');assert.equal(result.ordersSent,0);assert.deepEqual(base,{state:'SAVED',slot});
+ assert.equal((await globalAfterMemory(base,{...args,run:async()=>{throw Error('network');}})).state,'UNAVAILABLE');
+});
