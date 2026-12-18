@@ -93,7 +93,7 @@ def rejected_structure_grid399(data):
     keys = ("BASE_30", "HOLD_BRACKET_120", "STRUCTURE_TP_120", "STRUCTURE_TPSL_120")
     groups = {}
     for direction in ("LONG", "SHORT"):
-        rows = sorted([r for r in data["results"] if r.get("direction") == direction and r.get("mature") and r.get("hi") and r.get("lo") and all(r["hi"][k]["state"] in ("SKIP", "MEASURED") and r["lo"][k]["state"] in ("SKIP", "MEASURED") for k in keys)], key=lambda r:r["at"])
+        rows = sorted([r for r in data["results"] if r.get("sample") == "REJECTED" and r.get("direction") == direction and r.get("mature") and r.get("hi") and r.get("lo") and all(r["hi"][k]["state"] in ("SKIP", "MEASURED") and r["lo"][k]["state"] in ("SKIP", "MEASURED") for k in keys)], key=lambda r:r["at"])
         def totals(records, cost):
             return {k: {"n": len(records), "admitted": sum(r[cost][k]["state"] == "MEASURED" for r in records), "netBps": sum(r[cost][k]["net"] for r in records), "stressBps": sum(r[cost][k]["stress"] for r in records)} for k in keys}
         whole = totals(rows, "hi")
@@ -109,7 +109,21 @@ def rejected_structure_grid399(data):
         else:
             out["state"]="INSUFFICIENT_NONOVERLAPPING_SAMPLE"
         groups[direction]=out
-    return {"state":"RECENT_REJECTED_SAMPLE_ONLY","groups":groups,"optuna":optuna.__version__,"ordersSent":0,"promotion":False}
+    recorded = {}
+    for direction in ("LONG", "SHORT"):
+        rows=sorted([r for r in data["results"] if r.get("sample")=="RECORDED" and r.get("direction")==direction and r.get("parity") and r.get("lo") and all(r["lo"][k]["state"] in ("SKIP","MEASURED") for k in keys)],key=lambda r:r["at"])
+        def stats(records):
+            return {k: {"n":len(records),"admitted":sum(r["lo"][k]["state"]=="MEASURED" for r in records),"netBps":sum(r["lo"][k]["net"] for r in records),"stressBps":sum(r["lo"][k]["stress"] for r in records)} for k in keys}
+        split=len(rows)*2//3
+        train,holdout=stats(rows[:split]),stats(rows[split:])
+        eligible=[k for k in keys[2:] if split>=6 and train[k]["admitted"]>=2]
+        out={"state":"INSUFFICIENT_NONOVERLAPPING_SAMPLE","n":len(rows),"all":stats(rows),"train":train,"holdout":holdout}
+        if eligible and len(rows)-split>=3 and rows[split-1]["at"]+120*60000<=rows[split]["at"]:
+            study=optuna.create_study(direction="maximize",sampler=optuna.samplers.GridSampler({"arm":eligible},seed=399))
+            study.optimize(lambda t:train[t.suggest_categorical("arm",eligible)]["stressBps"]/split,n_trials=len(eligible),timeout=5,n_jobs=1)
+            out.update({"state":"EXPLORATORY_RECORDED_FILLS_ONLY","arm":study.best_params["arm"],"trials":len(study.trials)})
+        recorded[direction]=out
+    return {"state":"RETROSPECTIVE_ONLY","groups":groups,"recorded":recorded,"optuna":optuna.__version__,"ordersSent":0,"promotion":False}
 
 if __name__ == "__main__":
     try:
