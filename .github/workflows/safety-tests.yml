@@ -30,3 +30,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/weex-optuna-test"
           "$RUNNER_TEMP/weex-optuna-test/bin/pip" install --disable-pip-version-check -r requirements-optuna-384.txt
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-smoke-384.py
+
+      - name: One-shot preliminary Optuna #397 (public TRAIN aggregates only)
+        if: github.event_name == 'pull_request' && github.head_ref == 'research/397-position-management'
+        run: |
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py
