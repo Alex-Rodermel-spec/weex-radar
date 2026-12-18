@@ -1,6 +1,7 @@
 // Dedicated Vercel Cron route. No signal dispatcher or private exchange APIs.
 import {timingSafeEqual} from 'node:crypto';
 import {collectMarketMemory} from '../lib/market-memory.mjs';
+import {globalAfterMemory} from '../lib/global-intelligence-400.mjs';
 export function memoryAuthorized(header,secret){
  if(typeof secret!=='string'||secret.length<32||typeof header!=='string')return false;
  const a=Buffer.from(header),b=Buffer.from('Bearer '+secret);
@@ -11,6 +12,7 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  if(!memoryAuthorized(req.headers.authorization,process.env.CRON_SECRET))return res.status(401).json({error:'Unauthorized'});
  try{
+  const startedAt=Date.now();
   const result=await collectMarketMemory();
   console.info('WEEX_MEMORY_CRON '+JSON.stringify(result));
   for(const [group,summary] of Object.entries(result.selfEvolution?.groups??{}))console.info('WEEX_SELF_EVOLUTION_GROUP '+JSON.stringify({group,slot:result.slot,state:result.state,...summary}));
@@ -24,6 +26,11 @@ export default async function handler(req,res){
   if(result.fundingHedge&&result.slot%900000===0)console.info('WEEX_FUNDING_HEDGE '+JSON.stringify(result.fundingHedge));
   if(result.newsDue)console.info('WEEX_NEWS_MEMORY '+JSON.stringify(result.newsMemory??{state:'UNAVAILABLE'}));
   if(result.state==='SAVED')console.info('WEEX_MEMORY_COVERAGE '+JSON.stringify({slot:result.slot,recorded:result.recorded,universe:result.universe,missing:result.missingMarkets??[],partial:result.partialMarkets??[]}));
+  // A failure here can never invalidate the already-saved core checkpoint.
+  if(result.state==='SAVED'&&result.slot%300000===0){
+   const global=await globalAfterMemory(result,{startedAt,run:async()=>{const {runGlobal}=await import('./global-intelligence-cron.mjs');return runGlobal();}});
+   console.info('WEEX_GLOBAL_400_HOOK '+JSON.stringify(global));
+  }
   return res.status(['STORAGE_UNAVAILABLE','NO_VALID_SAMPLES'].includes(result.state)?503:200).json(result);
  }catch{console.warn('WEEX_MEMORY_CRON_UNAVAILABLE');return res.status(503).json({state:'UNAVAILABLE',ordersSent:0,changesLiveSignals:false})}
 }
