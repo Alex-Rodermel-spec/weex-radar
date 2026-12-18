@@ -27,3 +27,15 @@ test('398 loss review keeps financial outcomes with missing planned levels',()=>
  const r=lossReview397({slot:t+40*M,history:[{...p,plannedLevel:null}]},t+40*M);
  assert.equal(r.all.n,1);assert.equal(r.all.chaseMissing,1);assert.equal(r.all.net,p.netBeforeFunding);
 });
+import {earlyEntrySeed398} from '../lib/canonical-timing.mjs';
+import {EXECUTION398,stepExecutionChallenge396,executionChallengeView396} from '../lib/decision-desk-350.mjs';
+test('398 historic nominee becomes independent prospective arm without changing baseline clock or admitting pre-observation entry',()=>{
+ const {p,map}=fixture(),seed={id:'a',symbol:p.symbol,key:'CRYPTO/LONG',source:'SMART_LINKED',d:1,first:p.entryAt,checkFrom:t,observedAt:p.observedAt,level:100,stop:98,take1:102,target:104,cost:30,plan:{netRR:1.6}};
+ assert.equal(earlyEntrySeed398(seed).first,t+M);assert.equal(earlyEntrySeed398(seed).originalPlannedEntryAt,t+2*M);
+ assert.equal(earlyEntrySeed398({...seed,first:t}),null);
+ let s=stepExecutionChallenge396(null,[seed],[],t,t+1000,true,EXECUTION398);
+ for(let i=1;i<=3;i++)s=stepExecutionChallenge396(s,[],[{symbol:'BTCUSDT',at:t+i*M,closedBars:[...map.values()].filter(b=>b.t<t+i*M)}],t+i*M,t+i*M+1000,true,EXECUTION398);
+ assert.equal(s.arms.EARLY_CHASE8_H30.ledger.positions[0].entryAt,t+M);
+ assert.equal(s.arms.BASE_30.ledger.positions[0].entryAt,t+2*M);
+ assert.equal(executionChallengeView396(s).automaticPromotion,false);
+});
