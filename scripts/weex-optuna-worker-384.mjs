@@ -6,6 +6,7 @@ import {readBatch} from '../lib/private-memory-reader-385.mjs';
 import {compact370} from './weex-private-export-370.mjs';
 import {replay370} from './weex-entry-exit-370.mjs';
 import {optunaEnvelope380,optunaPath380,optunaStudyReady380,readOptunaCandidate380} from '../lib/optuna-intake-380.mjs';
+import {studyCoverage413} from '../lib/study-recovery-376.mjs';
 import {ENTRY_EXIT_370} from '../lib/entry-exit-370.mjs';
 import {execFile} from 'node:child_process';
 import {promisify,isDeepStrictEqual} from 'node:util';
@@ -23,7 +24,7 @@ const result=(state,extra={})=>({state,...extra,...flags});
 const int=Number.isSafeInteger;
 export function selectTrainWindow384(status,now=Date.now()){
  const s=status?.entryExit370;
- if(status?.state!=='FRESH'||status.ordersSent!==0||status.notTrade!==true||!int(status.completedAt)||status.completedAt>now||now-status.completedAt>=3*M||s?.policy!==ENTRY_EXIT_370||s.state!=='SHADOW'||s.archiveGapRecovery||!int(s.since)||s.since%M||!int(s.slot)||s.slot!==status.slot||s.cycles<COUNT||s.missingCycles!==0||s.inputMissing!==0||s.capacityRefused!==0)return null;
+ if(status?.state!=='FRESH'||status.ordersSent!==0||status.notTrade!==true||!int(status.completedAt)||status.completedAt>now||now-status.completedAt>=3*M||s?.policy!==ENTRY_EXIT_370||s.state!=='SHADOW'||!int(s.since)||s.since%M||!int(s.slot)||s.slot!==status.slot||s.cycles<COUNT||!studyCoverage413(s))return null;
  const end=s.since+SPAN-M;
  return s.slot>=end&&now>=end+M?{first:s.since,last:end,count:COUNT}:null;
 }
@@ -54,6 +55,7 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  const {first,last}=window,slot=Math.floor(now/M)*M;
  const end=await read(last),study=end?.entryExit370;
  if(end?.slot!==last||study?.slot!==last||study?.since!==first||study?.cycles!==COUNT||study?.pending?.length!==0||!optunaStudyReady380(study,slot))return result('BLOCKED_END_CHECKPOINT',{sourceStart:first});
+ const coverage=studyCoverage413(study),gapSlots=coverage.gapSlots,gapSet=new Set(gapSlots);
  const path=optunaPath380(first),existing=await readReport(path,{access:'private',useCache:false});
  if(existing?.stream){
   const check=await readOptunaCandidate380(study,slot,{read:async()=>existing});
@@ -69,18 +71,19 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  const workerStart=performance.now();
  async function* trainOnly(){
   for(let t=first;t<=last;t+=M){
+   if(gapSet.has(t)){yield {policy:'market-memory-gap-413-v1',slot:t};continue;}
    const b=t===first?seed:t===last?end:await read(t);
    if(b?.slot!==t)throw Error('MISSING_TRAIN_BATCH');
    const compact=compact370(b);
    if(performance.now()-workerStart>210*60*1000)sidecar.aborted='WORKER_BUDGET';
-   if(!sidecar.aborted)try{collectTrain393(sidecar,compact,{groupOf:memoryGroup,session:sessionForMarket,expectedSymbols:MEMORY_SYMBOLS});}catch{sidecar.aborted='OPTIONAL_ERROR';}
+   if(!gapSlots.length&&!sidecar.aborted)try{collectTrain393(sidecar,compact,{groupOf:memoryGroup,session:sessionForMarket,expectedSymbols:MEMORY_SYMBOLS});}catch{sidecar.aborted='OPTIONAL_ERROR';}
    yield compact;
   }
  }
- const train=await replay(trainOnly(),{seedPrevious:predecessor});
- if(train?.complete!==true||train.first!==first||train.last!==last||train.checked!==COUNT||train.pilotChecked!==COUNT-1||train.holdoutExposed!==false)throw Error('EXACT_TRAIN_REPLAY_REQUIRED');
+ const train=await replay(trainOnly(),{seedPrevious:predecessor,declaredGaps:gapSlots});
+ if(train?.complete!==true||train.first!==first||train.last!==last||train.checked!==COUNT||train.pilotChecked!==coverage.pilotChecked||train.holdoutExposed!==false||(gapSlots.length?!isDeepStrictEqual(train.sourceCoverage,coverage):train.sourceCoverage!=null))throw Error('EXACT_TRAIN_REPLAY_REQUIRED');
  let pullbackTrain=null;
- try{pullbackTrain=finishTrain393(sidecar,train);}catch{/* Optional research never blocks primary. */}
+ try{if(!gapSlots.length)pullbackTrain=finishTrain393(sidecar,train);}catch{/* Optional research never blocks primary. */}
  if(pullbackTrain)train.pullbackTrain393=pullbackTrain;
  const report=await optimize(train),generatedAt=Math.max(now,Date.now());
  let optional=report?.pullback393;
@@ -94,7 +97,7 @@ export async function runOptunaWorker384(status,{now=Date.now(),read=readBatch,r
  await writeReport(path,body,{access:'private',allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'});
  const saved=await readReport(path,{access:'private',useCache:false});
  if(!saved?.stream||await new Response(saved.stream).text()!==body)throw Error('REPORT_READBACK_FAILED');
- return result('PRIVATE_REPORT_VERIFIED',{sourceStart:first,sourceEnd:last,checked:train.checked,pilotChecked:train.pilotChecked,winners:Object.values(report.groups).filter(g=>g.nomination).length,pullback393:optional?.state??'OPTIONAL_NOT_VERIFIED'});
+ return result('PRIVATE_REPORT_VERIFIED',{sourceStart:first,sourceEnd:last,checked:train.checked,pilotChecked:train.pilotChecked,...(gapSlots.length?{gapCount:gapSlots.length,observedCount:coverage.observedCount}:{}),winners:Object.values(report.groups).filter(g=>g.nomination).length,pullback393:optional?.state??'OPTIONAL_NOT_VERIFIED'});
 }
 // Persistent exclusive attempt marker prevents hourly retries from repeatedly
 // downloading an entire week if a data/compute failure needs investigation.

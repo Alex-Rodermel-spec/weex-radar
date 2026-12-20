@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {readBatches} from './weex-profile-replay-367.mjs';
+import {gapCoverage413,studyCoverage413,recordArchiveGap413} from '../lib/study-recovery-376.mjs';
 import {preStudyFinance372} from '../lib/financial-reporting-372.mjs';
 import {ENTRY_EXIT_370,GROUPS_370,stepEntryExit370,nominate370,qualifies370,costScreen370} from '../lib/entry-exit-370.mjs';
 import {pilotReplay370,entryExitReplay370,createPortfolio370,stepPortfolio370,portfolioSummary370,comparePortfolios370} from '../lib/portfolio-replay-370.mjs';
@@ -17,17 +18,28 @@ function validateNomination(n,s,digest){
  for(const k of GROUPS_370)if(!Object.hasOwn(n.groups,k)||n.groups[k].nomination!==expected[k])throw Error('NOMINATION_MISMATCH '+k);
  return expected;
 }
-export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
- let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={},recentStates=new Map();let recoveredLag=0;
+export async function replay370(batches,{nomination=null,seedPrevious=null,declaredGaps=[]}={}){
+ let state=null,previous=null,first=null,last=null,checked=0,pilotChecked=0,trainDigest=null,selected=null,portfolioDiagnostic372=null;const hash=createHash('sha256'),portfolios={},recentStates=new Map();let recoveredLag=0,declaredCoverage=null,seenGaps=0;
  for await(const b of batches){
-  if(b?.policy!=='market-memory-v1'||b.entryExit370?.policy!==ENTRY_EXIT_370)throw Error('SOURCE_UNAVAILABLE');
-  if(first===null){first=b.slot;if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b,{seedPrevious}).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
-  else{
-   if(b.slot!==last+M||b.entryExit370.since!==first||b.entryExit370.state==='INCOMPLETE'||b.entryExit370.archiveGapRecovery||b.canonicalTiming?.slot!==b.slot||b.canonicalDecision?.slot!==b.slot||!Number.isSafeInteger(b.canonicalDecision.observedAt)||b.canonicalDecision.observedAt<b.slot||b.canonicalDecision.observedAt>=b.slot+M||!Array.isArray(b.rows)||new Set(b.rows.map(r=>r.symbol)).size!==b.rows.length)throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
-   if(pilotReplay370(previous,b).state!=='EXACT_PILOT_STATE_MATCH')throw Error('PILOT_PARITY_FAILED '+b.slot);
-   pilotChecked++;
+  if(b?.policy==='market-memory-gap-413-v1'){
+   if(nomination||first===null||!declaredCoverage||b.slot!==last+M||b.slot!==declaredGaps[seenGaps])throw Error('UNDECLARED_TRAIN_GAP');
+   const next=stepEntryExit370(state,null,[],b.slot,b.slot);
+   if(next?.slot!==b.slot||next.inputMissing!==state.inputMissing+1)throw Error('GAP_TRANSITION_FAILED');
+   state=recordArchiveGap413(state,next,b.slot);seenGaps++;last=b.slot;checked++;
+   hash.update(JSON.stringify(b)+'\n');recentStates.set(b.slot,state);
+   while(recentStates.size>8)recentStates.delete(recentStates.keys().next().value);
+   continue;
   }
-  if(b.entryExit370.missingCycles||b.entryExit370.inputMissing||b.entryExit370.capacityRefused)throw Error('INCOMPLETE_STUDY_SOURCE');
+  if(b?.policy!=='market-memory-v1'||b.entryExit370?.policy!==ENTRY_EXIT_370)throw Error('SOURCE_UNAVAILABLE');
+  if(first===null){first=b.slot;declaredCoverage=gapCoverage413(first,declaredGaps);if(!declaredCoverage||declaredCoverage.gapCount!==declaredGaps.length||nomination&&declaredGaps.length)throw Error('INVALID_TRAIN_GAP_MANIFEST');if(b.entryExit370.since!==first||b.entryExit370.cycles!==1||entryExitReplay370(null,b,{seedPrevious}).state!=='EXACT_SEED_MATCH')throw Error('ORIGINAL_370_SEED_REQUIRED');portfolioDiagnostic372=preStudyFinance372(b);}
+  else{
+   if(b.slot!==last+M||b.entryExit370.since!==first||b.entryExit370.state==='INCOMPLETE'||b.canonicalTiming?.slot!==b.slot||b.canonicalDecision?.slot!==b.slot||!Number.isSafeInteger(b.canonicalDecision.observedAt)||b.canonicalDecision.observedAt<b.slot||b.canonicalDecision.observedAt>=b.slot+M||!Array.isArray(b.rows)||new Set(b.rows.map(r=>r.symbol)).size!==b.rows.length)throw Error('ENTRY_EXIT_PARITY_FAILED '+b.slot);
+   if(previous.slot===b.slot-M){
+    if(pilotReplay370(previous,b).state!=='EXACT_PILOT_STATE_MATCH')throw Error('PILOT_PARITY_FAILED '+b.slot);
+    pilotChecked++;
+   }else if(!declaredGaps.includes(b.slot-M))throw Error('PILOT_SOURCE_GAP');
+  }
+  if(!studyCoverage413(b.entryExit370)||(!declaredGaps.length&&b.entryExit370.archiveGapRecovery)||declaredGaps.includes(b.slot))throw Error('INCOMPLETE_STUDY_SOURCE');
   if(b.slot>=first+3*SPAN)throw Error('OUTSIDE_FROZEN_WINDOWS');
   const ph=b.slot<first+SPAN?'TRAIN':b.slot<first+2*SPAN?'HOLDOUT':'FORWARD';
   if(ph!=='TRAIN'){
@@ -61,7 +73,10 @@ export async function replay370(batches,{nomination=null,seedPrevious=null}={}){
  }
  if(!state||checked<2)throw Error('NO_REPLAY_SOURCE');
  if(!nomination){
-  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:last===first+SPAN-M&&previous.entryExit370.slot===last&&complete(state),recoveredLagSnapshots:recoveredLag,groups:state.cohorts.TRAIN,portfolioDiagnostic372,holdoutExposed:false,portfolioVerified:false,...flags};
+  const coverage=studyCoverage413(state);
+  if(seenGaps!==declaredGaps.length||!coverage||!isDeepStrictEqual(coverage,declaredCoverage))throw Error('TRAIN_GAP_MANIFEST_MISMATCH');
+  const full=last===first+SPAN-M&&previous.entryExit370.slot===last&&checked===10080&&pilotChecked===coverage.pilotChecked&&state.pending.length===0;
+  return {policy:'entry-exit-train-370-v1',phase:'TRAIN',first,last,checked,pilotChecked,sourceSha256:hash.digest('hex'),complete:full,...(seenGaps?{sourceCoverage:coverage}:{}),recoveredLagSnapshots:recoveredLag,groups:state.cohorts.TRAIN,portfolioDiagnostic372,holdoutExposed:false,portfolioVerified:false,...flags};
  }
  if(!trainDigest)throw Error('HOLDOUT_SOURCE_REQUIRED');
  const reports={};

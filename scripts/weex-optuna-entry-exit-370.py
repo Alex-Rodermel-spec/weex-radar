@@ -55,11 +55,31 @@ def research(report):
     if report.get("policy")!="entry-exit-train-370-v1" or report.get("phase")!="TRAIN" or report.get("holdoutExposed") is not False or report.get("ordersSent")!=0 or report.get("automaticPromotion") is not False or set(report.get("groups",{}))!=GROUPS or not re.fullmatch(r"[a-f0-9]{64}",report.get("sourceSha256","")):
         raise ValueError("REQUIRE_EXACT_TRAIN_ONLY_REPORT")
     complete=report.get("complete") is True
-    if complete and (report.get("checked")!=10080 or report.get("pilotChecked")!=10079 or report.get("last")-report.get("first")!=10079*60000):
+    cov=report.get("sourceCoverage")
+    pilot_expected=10079
+    if cov is not None:
+        first=report.get("first")
+        slots=cov.get("gapSlots",[]) if isinstance(cov,dict) else []
+        if type(first) is not int or not isinstance(slots,list) or not 1<=len(slots)<=50 or any(type(t) is not int or t%60000 or not first<t<first+10079*60000 for t in slots) or slots!=sorted(set(slots)):
+            raise ValueError("GAP_MANIFEST")
+        runs=0;run=0;last=first
+        for t in slots:
+            if t==last+60000:
+                run+=1
+                if last==first: runs+=1
+            else:
+                runs+=1;run=1
+            if run>5: raise ValueError("GAP_RUN")
+            last=t
+        pilot_expected=10079-len(slots)-runs
+        expected=dict(policy="bounded-train-gaps-413-v1",gapSlots=slots,gapCount=len(slots),observedCount=10080-len(slots),pilotChecked=pilot_expected,minimumCoverage=.995,actualPortfolioVerified=False)
+        if cov!=expected: raise ValueError("GAP_COVERAGE")
+    if complete and (report.get("checked")!=10080 or report.get("pilotChecked")!=pilot_expected or report.get("last")-report.get("first")!=10079*60000):
         raise ValueError("INCOMPLETE_SOURCE")
     out={"policy":"entry-exit-optuna-370-v1","phase":"TRAIN","sourceSha256":report["sourceSha256"],"complete":complete,"state":"RESEARCH_ONLY" if complete else "TRAIN_INCOMPLETE","groups":{},"holdoutExposed":False,"ordersSent":0,"automaticPromotion":False,"objective":"MODELED_NET_AFTER_COSTS_PLUS_10BPS_PER_FILL_STRESS_PER_OPPORTUNITY","fundingVerified":False}
     if complete:
         out.update(sourceStart=report['first'],sourceEnd=report['last'])
+        if cov is not None: out['sourceCoverage']=cov
     diagnostic=report.get('portfolioDiagnostic372')
     if isinstance(diagnostic,dict) and diagnostic.get('purpose')=='RETROSPECTIVE_BEFORE_370_NOT_HOLDOUT' and diagnostic.get('cutoff')==report.get('first') and diagnostic.get('fundingVerified') is False and diagnostic.get('changesPortfolio') is False and numeric(diagnostic,('n','wins','netUSD','grossUSD','costUSD')) and 0<=diagnostic['wins']<=diagnostic['n']:
         out['portfolioDiagnostic372']={k:diagnostic[k] for k in ('purpose','cutoff','n','wins','netUSD','grossUSD','costUSD','fundingVerified','changesPortfolio')}
@@ -82,7 +102,7 @@ def research(report):
         if trials:
             t=sorted(trials,key=lambda t:(-t.value,t.params["arm"]))[0]
             item.update(nomination=t.params["arm"],state="REQUIRES_HOLDOUT_FORWARD_PORTFOLIO",stressPerOpportunityBps=t.value)
-    if complete and isinstance(report.get("pullbackTrain393"),dict):
+    if complete and cov is None and isinstance(report.get("pullbackTrain393"),dict):
         try: out["pullback393"]=research_pullback(report["pullbackTrain393"],report)
         except Exception: pass  # optional research must not block #370
     return out
