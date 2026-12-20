@@ -206,8 +206,49 @@ def timing_screen403(data):
             "fundingVerified": False, "ordersSent": 0, "promotion": False, "independentValidation": False}
 
 
+def volume_screen404(data):
+    """Fixed recorded fill filter hypotheses, not a reconstruction of missed entries."""
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    if data.get("policy") != "volume-replay-404-v1" or data.get("ordersSent") != 0:
+        raise ValueError("VOLUME_SCOPE")
+    arms = ("CONTROL", "OUTSIDE_VALUE_MID", "DAY_DIRECTION", "BOTH")
+    def admitted(r, arm):
+        same = r["regime"] == "BALANCE" or r["regime"] == ("TREND_UP" if r["direction"] == "LONG" else "TREND_DOWN")
+        return arm == "CONTROL" or arm == "OUTSIDE_VALUE_MID" and r["mid"] is True or arm == "DAY_DIRECTION" and same or arm == "BOTH" and same and r["mid"] is True
+    def totals(rows):
+        return {k: {"expected": len(rows), "admitted": sum(admitted(r, k) for r in rows),
+                    "net": sum(r["net"] for r in rows if admitted(r, k)),
+                    "stress": sum(r["stress"] for r in rows if admitted(r, k))} for k in arms}
+    scopes = {}
+    for direction in ("LONG", "SHORT"):
+        groups = {}
+        for phase in ("TRAIN", "HOLDOUT"):
+            full = [r for r in data["reports"] if r["phase"] == phase and r["direction"] == direction]
+            # Common complete context for EVERY arm, including control.
+            rows = [r for r in full if r["profile"] and r["mid"] is not None and r["regime"] != "UNKNOWN"]
+            groups[phase] = {"sample": len(full), "complete": len(rows), "days": len(set(r["day"] for r in rows)), "arms": totals(rows)}
+        a, b = groups["TRAIN"], groups["HOLDOUT"]
+        out = {"state": "INSUFFICIENT_COMPLETE_SAMPLE", "train": a, "holdout": b}
+        eligible = [k for k in arms[1:] if a["complete"] >= 20 and a["arms"][k]["admitted"] >= 10]
+        if eligible and b["complete"] >= 20 and a["days"] >= 2 and b["days"] >= 2:
+            study = optuna.create_study(direction="maximize", sampler=optuna.samplers.GridSampler({"arm": eligible}, seed=404))
+            study.optimize(lambda t: a["arms"][t.suggest_categorical("arm", eligible)]["stress"] / a["complete"], n_trials=len(eligible), timeout=5, n_jobs=1)
+            key = study.best_params["arm"]
+            def passes(g):
+                m = g["arms"][key]
+                return m["admitted"] >= 10 and m["net"] > 0 and m["stress"] > 0 and m["stress"] > g["arms"]["CONTROL"]["stress"]
+            out.update(state="REQUIRES_PROSPECTIVE_VALIDATION" if passes(a) and passes(b) else "NOT_QUALIFIED",
+                       trials=len(study.trials), arm=key)
+        scopes[direction] = out
+    return {"state":"HISTORICAL_FILTER_SCREEN_ONLY","optuna":optuna.__version__,"sampled":data["sampled"],"requests":data["requests"],"reasons":data["reasons"],"byDirection":scopes,"independentValidation":False,"fundingVerified":False,"ordersSent":0,"promotion":False}
+
+
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--volume-404":
+            with open(sys.argv[2], encoding="utf-8") as f:
+                print("WEEX_OPTUNA_VOLUME_404 " + json.dumps(volume_screen404(json.load(f)), allow_nan=False))
+            sys.exit(0)
         if len(sys.argv) > 1 and sys.argv[1] == "--timing-403":
             if len(sys.argv) == 3:
                 with open(sys.argv[2], encoding="utf-8") as f:
@@ -245,6 +286,6 @@ if __name__ == "__main__":
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps(evaluate(data), allow_nan=False))
     except Exception as e:
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps({"state": "UNAVAILABLE", "reason": type(e).__name__}))
-        if len(sys.argv) > 1 and sys.argv[1] == "--timing-403":
+        if len(sys.argv) > 1 and sys.argv[1] in ("--timing-403", "--volume-404"):
             sys.exit(1)
 

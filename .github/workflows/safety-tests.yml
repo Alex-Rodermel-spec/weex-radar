@@ -71,3 +71,9 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/403-canonical-audit'
         run: |
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --timing-403
+
+      - name: One-shot completed-day profile historical filter screen
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/404-volume-regime'
+        run: |
+          node scripts/weex-volume-404.mjs "$RUNNER_TEMP/volume404.json"
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --volume-404 "$RUNNER_TEMP/volume404.json"
