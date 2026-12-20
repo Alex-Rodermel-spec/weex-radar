@@ -17,6 +17,8 @@ test('actual opening price, confirmed closed 5m structure, and stress costs are 
  assert.equal(x.reason,null);assert.equal(x.evidence.state,'DIRECT_ALIGNED');assert.equal(x.evidence.asOf,T-M+100);
  assert.ok(x.stressRoomR>1);
  assert.equal(fillQuality414(p,100.11,r,T,before).reason,'CHASE_LIMIT');
+ assert.equal(fillQuality414(p,100.11,r,T,before,{minRoomR:0,maxChaseBps:20}).reason,null);
+ assert.equal(fillQuality414(p,100.21,r,T,before,{minRoomR:0,maxChaseBps:20}).reason,'CHASE_LIMIT');
  const b=r.closedBars.find(b=>b.t===T-30*M);b.h=100.2;
  const y=fillQuality414(p,100.02,r,T,before);
  assert.equal(y.reason,'ROOM_BELOW_STRESS_COST_AT_FILL');assert.equal(y.room.barrier,100.2);
@@ -40,8 +42,8 @@ test('prospective matched shadow uses t-1 receipts at fill, not t or t+1; owner 
  const a=s.arms;
  assert.equal(a.BASE_30.ledger.positions.length,1);
  assert.equal(a.ROOM_DIRECT_H30.ledger.positions.length,1);
- assert.equal(a.CONFIRMED_ROOM_H30.ledger.positions.length,1);
- const q=a.CONFIRMED_ROOM_H30.ledger.positions[0].fillQuality414;
+ assert.equal(a.CONFIRMED_ROOM_COST_H30.ledger.positions.length,1);
+ const q=a.CONFIRMED_ROOM_COST_H30.ledger.positions[0].fillQuality414;
  assert.equal(q.evidence.asOf,T-M+100);assert.equal(q.evidence.state,'DIRECT_ALIGNED');
  assert.equal(executionChallengeView396(s).ownerGateArmed,false);
  assert.equal(executionOwnerPolicy397({policy:DYNAMIC_POLICY,universeSize:MEMORY_SYMBOLS.length,slot:s.slot,lastInputFresh:true,execution414:s},s.slot+M),null);
@@ -50,9 +52,9 @@ test('unconfirmed and conflicting SMART receipts are separated from the unchange
  let s=null;for(let t=CHECK;t<=T+M;t+=M)s=cycle(s,t,'LONG',[]);
  assert.equal(s.arms.BASE_30.ledger.positions.length,1);
  assert.equal(s.arms.ROOM_DIRECT_H30.ledger.positions.length,1);
- assert.equal(s.arms.CONFIRMED_ROOM_H30.ledger.reasons.NO_DIRECT_CONFIRMATION_AT_FILL,1);
+ assert.equal(s.arms.CONFIRMED_ROOM_COST_H30.ledger.reasons.NO_DIRECT_CONFIRMATION_AT_FILL,1);
  let conflict=null;for(let t=CHECK;t<=T+M;t+=M)conflict=cycle(conflict,t,t===T-M?'SHORT':'LONG');
  assert.equal(conflict.arms.BASE_30.ledger.positions.length,1);
  assert.equal(conflict.arms.ROOM_DIRECT_H30.ledger.reasons.RECEIPT_CONFLICT_AT_FILL,1);
- assert.equal(conflict.arms.CONFIRMED_ROOM_H30.ledger.positions.length,0);
+ assert.equal(conflict.arms.CONFIRMED_ROOM_COST_H30.ledger.positions.length,0);
 });
