@@ -57,7 +57,7 @@ def research(report):
     complete=report.get("complete") is True
     if complete and (report.get("checked")!=10080 or report.get("pilotChecked")!=10079 or report.get("last")-report.get("first")!=10079*60000):
         raise ValueError("INCOMPLETE_SOURCE")
-    out={"policy":"entry-exit-optuna-370-v1","phase":"TRAIN","sourceSha256":report["sourceSha256"],"complete":complete,"state":"RESEARCH_ONLY" if complete else "TRAIN_INCOMPLETE","groups":{},"holdoutExposed":False,"ordersSent":0,"automaticPromotion":False}
+    out={"policy":"entry-exit-optuna-370-v1","phase":"TRAIN","sourceSha256":report["sourceSha256"],"complete":complete,"state":"RESEARCH_ONLY" if complete else "TRAIN_INCOMPLETE","groups":{},"holdoutExposed":False,"ordersSent":0,"automaticPromotion":False,"objective":"MODELED_NET_AFTER_COSTS_PLUS_10BPS_PER_FILL_STRESS_PER_OPPORTUNITY","fundingVerified":False}
     if complete:
         out.update(sourceStart=report['first'],sourceEnd=report['last'])
     diagnostic=report.get('portfolioDiagnostic372')
@@ -75,7 +75,7 @@ def research(report):
         def objective(trial):
             m=g[trial.suggest_categorical("arm",list(ARMS))]
             if not qualifies(m): raise optuna.TrialPruned()
-            return m["stress"]/m["expected"]
+            return m["stress"]/m["expected"]  # modeled net minus 10 bps per measured fill; not direction or win rate
         study.optimize(objective,n_trials=len(ARMS),n_jobs=1)
         trials=[t for t in study.trials if t.state==optuna.trial.TrialState.COMPLETE]
         item.update(trials=len(study.trials),qualified=len(trials),state="NO_TRAIN_WINNER")
@@ -91,4 +91,5 @@ if __name__=="__main__":
     with open(sys.argv[1],encoding="utf-8") as f: r=research(json.load(f))
     with open(sys.argv[2],"x",encoding="utf-8") as f: json.dump(r,f,separators=(",",":"),allow_nan=False)
     print(json.dumps(r,allow_nan=False))
+
 
