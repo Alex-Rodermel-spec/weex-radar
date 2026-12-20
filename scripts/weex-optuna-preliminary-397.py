@@ -48,7 +48,7 @@ def evaluate(data):
 def recorded_entry_grid398(data):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     groups = {}
-    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1")
+    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1", "direction-replay-406-v1")
     scopes = dict(data.get("groups", {}))
     if joint:
         cells = data.get("byInstrumentDirection", {})
@@ -58,7 +58,8 @@ def recorded_entry_grid398(data):
     for direction, group in scopes.items():
         train, holdout = group["train"], group["holdout"]
         eligible = {k: v for k, v in train.items() if k != "BASE_30" and
-                    v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
+                    v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"]) and
+                    (data.get("policy") != "direction-replay-406-v1" or (v["opportunities"] == train["BASE_30"]["opportunities"] and holdout[k]["opportunities"] == holdout["BASE_30"]["opportunities"]))}
         if not eligible:
             groups[direction] = {"state": "INSUFFICIENT_MATCHED_TRAIN", "trainMeasured": group["trainMeasured"],
                                  "holdoutMeasured": group["holdoutMeasured"]}
@@ -211,8 +212,18 @@ def timing_screen403(data):
                     and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)}
             # Complete common opportunity denominator only; no holdout or portfolio qualification.
             econ[key] = screen(arms, "RR1_CONTROL")
+    direction = {}
+    audit406 = timing.get("audit406") or {}
+    if audit406.get("policy") == "direction-entry-406-v1" and audit406.get("automaticPromotion") is False:
+        for key, cell in audit406.get("cells", {}).items():
+            if not key.startswith("TRAIN/"):
+                continue
+            arms = {k: dict(zip(("expected", "n", "skipped", "missing", "net", "stress", "wins"), v[:7]))
+                    for k, v in cell.items() if isinstance(v, list) and len(v) == 10
+                    and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)}
+            direction[key] = screen(arms, "CONTROL")
     return {"state": "TRAIN_DIAGNOSTIC_ONLY", "sourceSlot": timing.get("slot"),
-            "optuna": optuna.__version__, "historicalGroupSource": historical, "prospectiveInstrumentSide": future, "economics405Train": econ,
+            "optuna": optuna.__version__, "historicalGroupSource": historical, "prospectiveInstrumentSide": future, "economics405Train": econ, "direction406Train": direction,
             "newsAssociationExisting15m": (data.get("entryAudit") or {}).get("news", []),
             "newsAssociation403Train": {k:v for k,v in audit.get("news", {}).items() if k.startswith("TRAIN/")},
             "fundingVerified": False, "ordersSent": 0, "promotion": False, "independentValidation": False}
@@ -283,7 +294,7 @@ if __name__ == "__main__":
         if len(sys.argv) > 2 and sys.argv[1] == "--recorded-entry":
             with open(sys.argv[2], encoding="utf-8") as f:
                 data = json.load(f)
-                tag = "WEEX_OPTUNA_ECONOMICS_405" if data.get("policy") == "economics-replay-405-v1" else "WEEX_OPTUNA_JOINT_402" if data.get("policy") == "joint-replay-402-v1" else "WEEX_OPTUNA_ENTRY_398"
+                tag = "WEEX_OPTUNA_DIRECTION_406" if data.get("policy") == "direction-replay-406-v1" else "WEEX_OPTUNA_ECONOMICS_405" if data.get("policy") == "economics-replay-405-v1" else "WEEX_OPTUNA_JOINT_402" if data.get("policy") == "joint-replay-402-v1" else "WEEX_OPTUNA_ENTRY_398"
                 print(tag + " " + json.dumps(recorded_entry_grid398(data), allow_nan=False))
             sys.exit(0)
         if len(sys.argv) > 1:
