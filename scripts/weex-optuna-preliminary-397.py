@@ -48,7 +48,7 @@ def evaluate(data):
 def recorded_entry_grid398(data):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     groups = {}
-    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1", "direction-replay-406-v1")
+    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1", "direction-replay-406-v1", "quality-replay-414-v1")
     scopes = dict(data.get("groups", {}))
     if joint:
         cells = data.get("byInstrumentDirection", {})
@@ -103,6 +103,7 @@ def recorded_entry_grid398(data):
                 "byDirection":groups,"byInstrumentDirection":by_instrument,
                 **({"ledgerRrScreen": ledger} if data.get("policy") == "economics-replay-405-v1" else {}),
                 "fundingVerified":False,"actualFillsVerified":False,"independentValidation":False,
+                **({"receiptVerified":False} if data.get("policy") == "quality-replay-414-v1" else {}),
                 "ordersSent":0,"promotion":False}
     return {"state":"HISTORICAL_SCREEN_ONLY","ledgerChase":ledger,"optuna":optuna.__version__,"journal":data["journal"],
             "eligible":data["eligible"],"requests":data["requests"],"reasons":data["reasons"],

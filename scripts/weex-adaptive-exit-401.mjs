@@ -1,13 +1,13 @@
 // One bounded public WEEX historical research run; no account access.
 // Chronological split with 120m embargo, deterministic sample before prices.
 import {writeFile} from 'node:fs/promises';
-import {replayRecordedExit401,exitTotals401,replayJoint402,jointTotals402,JOINT_WINDOW402} from '../lib/closed-exit-replay-375.mjs';
+import {replayRecordedExit401,exitTotals401,replayJoint402,jointTotals402,JOINT_WINDOW402,replayQuality414,qualityTotals414} from '../lib/closed-exit-replay-375.mjs';
 import {MEMORY_SYMBOLS,memoryGroup} from '../memory-universe.mjs';
-const expanded=process.argv[3]==='--joint-413',joint=expanded||process.argv[3]==='--joint-402';
-const M=60000,DAY=1440*M,deadline=Date.now()+(expanded?165000:140000),output=process.argv[2],cap=expanded?32:24,MAX=expanded?256:192;
-const window=joint?JOINT_WINDOW402:120,totals=joint?jointTotals402:exitTotals401;
-const tag=joint?'WEEX_JOINT_402':'WEEX_EXIT_401';
-const startFor=t=>joint?Math.floor(t.observedAt/M)*M-28*M:t.entryAt;
+const quality=process.argv[3]==='--quality-414',expanded=process.argv[3]==='--joint-413',joint=quality||expanded||process.argv[3]==='--joint-402';
+const M=60000,DAY=1440*M,deadline=Date.now()+(quality?190000:expanded?165000:140000),output=process.argv[2],cap=quality?20:expanded?32:24,MAX=quality?320:expanded?256:192;
+const window=joint?JOINT_WINDOW402:120,totals=quality?qualityTotals414:joint?jointTotals402:exitTotals401;
+const tag=quality?'WEEX_QUALITY_414':joint?'WEEX_JOINT_402':'WEEX_EXIT_401';
+const startFor=t=>quality?Math.floor(t.observedAt/(5*M))*5*M-180*M:joint?Math.floor(t.observedAt/M)*M-28*M:t.entryAt;
 const get=async(url,ms=6500)=>{const r=await fetch(url,{signal:AbortSignal.timeout(ms),redirect:'error'});if(!r.ok)throw Error('HTTP_'+r.status);const s=await r.text();if(s.length>15000000)throw Error('SIZE');return JSON.parse(s);};
 async function main(){
  const x=await get('https://weex-radar.vercel.app/api/signals?mode=evolution-status',10000),p=x.unifiedPilot,slot=x.slot;
@@ -41,7 +41,7 @@ async function main(){
     const j=await get(u),arr=j.data??j;if(!Array.isArray(arr))throw Error('SCHEMA');
     for(const v of arr){if(!Array.isArray(v)||v.length<5)continue;const [stamp,o,h,l,c]=v.map(Number);if(Number.isSafeInteger(stamp)&&stamp%M===0&&stamp>=from&&stamp<end)bars.set(stamp,bars.has(stamp)?null:{t:stamp,o,h,l,c});}
    }
-   r=joint?replayJoint402(t,bars):replayRecordedExit401(t,Array.from({length:120},(_,i)=>bars.get(t.entryAt+i*M)));
+   r=quality?replayQuality414(t,bars):joint?replayJoint402(t,bars):replayRecordedExit401(t,Array.from({length:120},(_,i)=>bars.get(t.entryAt+i*M)));
   }catch(e){if(/HTTP_(429|403|451)/.test(e.message))stopped=true;r={state:String(e.message).slice(0,60)};}
   reports.push({symbol:t.symbol,direction:t.direction,phase,...r});
  }
@@ -60,7 +60,7 @@ async function main(){
    trainExpected:train.length,holdoutExpected:holdout.length,trainMeasured:train.filter(t=>t.state==='MEASURED').length,holdoutMeasured:holdout.filter(t=>t.state==='MEASURED').length,
    train:totals(train),holdout:totals(holdout)};
  }
- const result={state:'HISTORICAL_ONLY',...(joint?{policy:'joint-replay-402-v1',byInstrumentDirection,fundingVerified:false,actualFillsVerified:false,changesPortfolio:false}:{}),slot,cut,journal:full.length,eligible:eligible.length,sampled:jobs.length,requests,reasons,groups,byMarket,notTrade:true,ordersSent:0,automaticPromotion:false};
+ const result={state:'HISTORICAL_ONLY',...(joint?{policy:quality?'quality-replay-414-v1':'joint-replay-402-v1',...(quality?{receiptVerified:false}:{}),byInstrumentDirection,fundingVerified:false,actualFillsVerified:false,changesPortfolio:false}:{}),slot,cut,journal:full.length,eligible:eligible.length,sampled:jobs.length,requests,reasons,groups,byMarket,notTrade:true,ordersSent:0,automaticPromotion:false};
  await writeFile(output,JSON.stringify(result));console.log(tag+' '+JSON.stringify({slot,cut,journal:full.length,eligible:eligible.length,sampled:jobs.length,requests,reasons,groups,...(joint?{coverage:Object.fromEntries(Object.entries(byInstrumentDirection).map(([k,v])=>[k,[v.ledgerTrades,v.eligible,v.trainMeasured,v.holdoutMeasured]]))}:{})}));
 }
 main().catch(e=>{console.log(tag+' '+JSON.stringify({state:'UNAVAILABLE',reason:String(e.message).slice(0,100)}));process.exitCode=0;});
