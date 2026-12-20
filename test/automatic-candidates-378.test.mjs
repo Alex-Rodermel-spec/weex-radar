@@ -23,7 +23,9 @@ test('378 new proposals queue without modifying an existing epoch; future TRAIN 
  s={...s,phase:'HOLDOUT',slot:end-M,nomination:null};
  s=step(s,end,plan(end,['DYN_RETEST_ROOM','DYN_CHASE8_ROOM']));
  assert.equal(s.phase,'TRAIN');assert.deepEqual(s.candidatePlan.ids,['DYN_RETEST_ROOM','DYN_CHASE8_ROOM']);
- assert.equal(Object.keys(s.arms).length,7);
+ assert.equal(Object.keys(s.arms).length,8);
+ assert.equal(s.arms.DYN_CAP3.ledger.maxConcurrent,3);
+ assert.equal(s.arms.DYN_RR1.ledger.maxConcurrent,30);
  assert.equal(s.arms.DYN_RETEST_ROOM.ledger.arms['CRYPTO/LONG/COMMON'],'RETEST_5');
  assert.equal(s.arms.DYN_CHASE8_ROOM.ledger.research.maxChaseBps,8);
  assert.equal(s.arms.DYN_CHASE8_ROOM.ledger.research.minNetRR,1);
