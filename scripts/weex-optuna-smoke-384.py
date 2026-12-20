@@ -71,3 +71,13 @@ assert report["byInstrumentDirection"]["SYN0/LONG"]["state"]=="NOT_QUALIFIED"
 assert report["byInstrumentDirection"]["SYN0/SHORT"]["state"]=="INSUFFICIENT_MATCHED_TRAIN"
 assert report["independentValidation"] is False and report["promotion"] is False
 print("OPTUNA 4.6.0: #402 frozen train winner rejected on holdout; sparse cells cannot inherit pooled winner.")
+
+# #413: bounded gaps are explicit and cannot certify a portfolio.
+cov=dict(policy="bounded-train-gaps-413-v1",gapSlots=[start+60000],gapCount=1,observedCount=10079,pilotChecked=10077,minimumCoverage=.995,actualPortfolioVerified=False)
+gapped=module.research(dict(synthetic,sourceCoverage=cov,pilotChecked=10077))
+assert gapped["sourceCoverage"]==cov and gapped["automaticPromotion"] is False
+try:
+    module.research(dict(synthetic,sourceCoverage=cov))
+    raise AssertionError("incorrect parity count accepted")
+except ValueError:
+    pass

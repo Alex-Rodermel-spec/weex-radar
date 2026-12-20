@@ -16,7 +16,7 @@ test('no signal is a validated observation; positive candidate and corrupt candi
  assert.equal(await readMasterInput(T,async p=>p.endsWith('.empty.json')?buf(empty):buf({broken:true})),null);
  for(const invalid of [{...empty,receiptHistory:{RADAR:true,FORECAST:false,FOLLOWER:true}},{...empty,rows:[{}]},{...empty,observedAt:T+M}])assert.equal(await readMasterInput(T,async p=>p.endsWith('.empty.json')?buf(invalid):null),null);
 });
-test('three separate unavailable archive probes record one missing input; catch up and only then start a clean research epoch',async()=>{
+test('three separate unavailable archive probes record one missing input; catch up and retain the bounded-gap epoch, reject legacy unenumerated gaps',async()=>{
  let prior=seed(T);const read=async t=>t===T+M?null:input(t);
  const original=structuredClone(prior.entryExit370);
  for(let t=T+3*M;t<=T+5*M;t+=M){const r=await recoverStudies376(prior,t,{read,allowGapRecovery:true});
@@ -28,9 +28,13 @@ test('three separate unavailable archive probes record one missing input; catch 
  assert.equal(prior.entryExit370.slot,T+5*M);assert.equal(prior.entryExit370.inputMissing,1);assert.equal(prior.entryExit370.offered,original.offered);assert.deepEqual(prior.entryExit370.cohorts,original.cohorts);
  assert.ok(Object.values(entryExit370View(prior.entryExit370,T+5*M).candidates).every(x=>x.state==='INCOMPLETE_INPUT'));
  assert.ok(Object.values(marketProfilesView(prior.marketProfiles,T+5*M).candidates).every(x=>x.arm===null));
- const t=T+6*M,r=await recoverStudies376(prior,t,{read,allowGapRecovery:true});assert.equal(r.report.studies.entryExit370.rolloverFrom,t-M);
+ const t=T+6*M,r=await recoverStudies376(prior,t,{read,allowGapRecovery:true});assert.equal(r.report.studies.entryExit370.rolloverFrom,undefined);
  advanceRecoveredStudies376(r,input(t).canonicalTiming,[],t,t+100);
- assert.equal(r.states.entryExit370.since,t);assert.equal(r.states.entryExit370.inputMissing,0);assert.equal(r.states.entryExit370.previousEpoch379.checkpointSlot,t-M);assert.equal(r.states.entryExit370.previousEpoch379.gaps.count,1);assert.equal(prior.entryExit370.since,T);
+ assert.equal(r.states.entryExit370.since,T);assert.equal(r.states.entryExit370.inputMissing,1);assert.deepEqual(r.states.entryExit370.archiveGapRecovery.slots,[T+M]);
+ const legacy=structuredClone(prior);delete legacy.entryExit370.archiveGapRecovery.slots;delete legacy.marketProfiles.archiveGapRecovery.slots;
+ const r2=await recoverStudies376(legacy,t,{read,allowGapRecovery:true});assert.equal(r2.report.studies.entryExit370.rolloverFrom,t-M);
+ advanceRecoveredStudies376(r2,input(t).canonicalTiming,[],t,t+100);
+ assert.equal(r2.states.entryExit370.since,t);assert.equal(r2.states.entryExit370.inputMissing,0);assert.equal(r2.states.entryExit370.previousEpoch379.gaps.count,1);assert.equal(prior.entryExit370.since,T);
 });
 test('a recovered exact archive does not create a gap or rollover',async()=>{
  let prior=seed(T);const t=T+3*M,r=await recoverStudies376(prior,t,{read:async s=>s===T+M?null:input(s),allowGapRecovery:true});prior={...input(t),...r.states,researchRecovery376:r.report};

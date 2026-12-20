@@ -3,8 +3,8 @@
 import {writeFile} from 'node:fs/promises';
 import {replayRecordedExit401,exitTotals401,replayJoint402,jointTotals402,JOINT_WINDOW402} from '../lib/closed-exit-replay-375.mjs';
 import {MEMORY_SYMBOLS,memoryGroup} from '../memory-universe.mjs';
-const joint=process.argv[3]==='--joint-402';
-const M=60000,DAY=1440*M,deadline=Date.now()+140000,output=process.argv[2],cap=24,MAX=192;
+const expanded=process.argv[3]==='--joint-413',joint=expanded||process.argv[3]==='--joint-402';
+const M=60000,DAY=1440*M,deadline=Date.now()+(expanded?165000:140000),output=process.argv[2],cap=expanded?32:24,MAX=expanded?256:192;
 const window=joint?JOINT_WINDOW402:120,totals=joint?jointTotals402:exitTotals401;
 const tag=joint?'WEEX_JOINT_402':'WEEX_EXIT_401';
 const startFor=t=>joint?Math.floor(t.observedAt/M)*M-28*M:t.entryAt;

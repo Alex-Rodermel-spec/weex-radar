@@ -7,6 +7,8 @@ import {createUnifiedPilot,stepUnifiedPilot,applyOwnerPaperMode,applyDynamicCapa
 import {replay370} from '../scripts/weex-entry-exit-370.mjs';
 import {optunaEnvelope380,readOptunaCandidate380,optunaPath380} from '../lib/optuna-intake-380.mjs';
 import {selectTrainWindow384,runOptunaWorker384} from '../scripts/weex-optuna-worker-384.mjs';
+import {gapCoverage413,studyCoverage413,recordArchiveGap413,recoverStudies376,advanceRecoveredStudies376} from '../lib/study-recovery-376.mjs';
+import {stepMarketProfiles} from '../lib/market-profiles-367.mjs';
 const M=60000,T=1797487200000,END=T+10079*M,NOW=END+2*M;
 function batch(slot){return {policy:'market-memory-v1',slot,rows:[],canonicalTiming:{slot,pending:[]},canonicalDecision:{slot,observedAt:slot+100},canonicalLifecycle:{slot,observedAt:slot+100,records:{}}};}
 function seed(){const a=batch(T);a.entryExit370=stepEntryExit370(null,a.canonicalTiming,a.rows,T,T+100);a.unifiedPilot=stepUnifiedPilot(createUnifiedPilot(T),a.canonicalTiming,a.canonicalLifecycle,a.rows,T,T+100);return a;}
@@ -93,3 +95,53 @@ test('lagged archived research checkpoint is reconstructed exactly, never fabric
  await assert.rejects(replay370([a,c],{seedPrevious:p}));
 });
 
+
+test('bounded missing inputs preserve the epoch and never invent observations',async()=>{
+ const a=seed(),t=T+M;
+ const profile=stepMarketProfiles(null,a.canonicalTiming,[],T,T+100);
+ const gap=recordArchiveGap413(a.entryExit370,stepEntryExit370(a.entryExit370,null,[],t,t),t);
+ const profileGap=recordArchiveGap413(profile,stepMarketProfiles(profile,null,[],t,t),t);
+ assert.equal(gap.inputMissing,1);assert.equal(gap.offered,0);
+ assert.equal(studyCoverage413(gap).pilotChecked,10077);
+ assert.equal(gapCoverage413(T,[T]),null);
+ assert.equal(gapCoverage413(T,[END]),null);
+ assert.equal(gapCoverage413(T,Array.from({length:6},(_,i)=>T+(i+1)*M)),null);
+ assert.equal(gapCoverage413(T,Array.from({length:50},(_,i)=>T+(i*2+1)*M)).observedCount,10030);
+ assert.equal(gapCoverage413(T,Array.from({length:51},(_,i)=>T+(i*2+1)*M)),null);
+ const recovered=await recoverStudies376({slot:t,entryExit370:gap,marketProfiles:profileGap},t+M,{allowGapRecovery:true,read:async()=>assert.fail('unnecessary read')});
+ const b=batch(t+M),advanced=advanceRecoveredStudies376(recovered,b.canonicalTiming,b.rows,b.slot,b.slot+100);
+ for(const k of ['entryExit370','marketProfiles']){
+  assert.equal(advanced.states[k].since,T);assert.equal(advanced.states[k].cycles,3);
+  assert.deepEqual(advanced.states[k].archiveGapRecovery.slots,[t]);
+ }
+ const old=structuredClone(gap);delete old.archiveGapRecovery.slots;
+ assert.equal(studyCoverage413(old),null);
+});
+test('replay accounts for declared gaps and rejects undeclared or altered sources',async()=>{
+ const a=seed(),t=T+M,gap={policy:'market-memory-gap-413-v1',slot:t};
+ const state=recordArchiveGap413(a.entryExit370,stepEntryExit370(a.entryExit370,null,[],t,t),t);
+ const b=batch(t+M),c=batch(t+2*M);
+ b.entryExit370=stepEntryExit370(state,b.canonicalTiming,b.rows,b.slot,b.slot+100);
+ const bx=applyEntryQuality(applyDynamicCapacity(applyOwnerPaperMode(a.unifiedPilot,b.slot),b.slot),b.slot);
+ b.unifiedPilot=stepUnifiedPilot(bx,b.canonicalTiming,b.canonicalLifecycle,b.rows,b.slot,b.slot+100);
+ c.entryExit370=stepEntryExit370(b.entryExit370,c.canonicalTiming,c.rows,c.slot,c.slot+100);
+ const cx=applyEntryQuality(applyDynamicCapacity(applyOwnerPaperMode(b.unifiedPilot,c.slot),c.slot),c.slot);
+ c.unifiedPilot=stepUnifiedPilot(cx,c.canonicalTiming,c.canonicalLifecycle,c.rows,c.slot,c.slot+100);
+ const r=await replay370([a,gap,b,c],{declaredGaps:[t]});
+ assert.equal(r.checked,4);assert.equal(r.pilotChecked,1);assert.equal(r.complete,false);
+ assert.equal(r.sourceCoverage.gapCount,1);assert.equal(r.sourceCoverage.actualPortfolioVerified,false);
+ await assert.rejects(replay370([a,gap,b,c]),/UNDECLARED_TRAIN_GAP/);
+ const bad=structuredClone(b);bad.entryExit370.resolved=999;
+ await assert.rejects(replay370([a,gap,bad,c],{declaredGaps:[t]}),/ENTRY_EXIT_PARITY_FAILED/);
+});
+test('gapped TRAIN envelope must match the private manifest; no exact portfolio claim',async()=>{
+ const {s,train,report}=complete(),t=T+M;
+ s.inputMissing=1;s.archiveGapRecovery={count:1,firstSlot:t,lastSlot:t,slots:[t],reason:'ARCHIVE_INPUT_UNAVAILABLE_AFTER_RETRIES'};
+ const cov=studyCoverage413(s);train.sourceCoverage=cov;train.pilotChecked=cov.pilotChecked;report.sourceCoverage=cov;
+ assert.deepEqual(selectTrainWindow384(status(s),NOW),{first:T,last:END,count:10080});
+ const e=optunaEnvelope380(train,report,END+1000);assert.ok(e);
+ const x=await readOptunaCandidate380(s,NOW,{read:async()=>stream(e)});
+ assert.equal(x.status.reportVerified,true);assert.equal(x.status.exactFullMinuteReplay,false);assert.equal(x.plan,null);
+ assert.equal(optunaEnvelope380(train,{...report,sourceCoverage:gapCoverage413(T,[T+2*M])},END+1000),null);
+ const bad=structuredClone(s);bad.inputMissing=2;assert.equal(selectTrainWindow384(status(bad),NOW),null);
+});

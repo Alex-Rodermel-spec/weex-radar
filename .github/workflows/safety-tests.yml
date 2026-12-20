@@ -89,3 +89,11 @@ jobs:
         run: |
           node scripts/weex-direction-406.mjs "$RUNNER_TEMP/direction406.json"
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/direction406.json"
+
+      - name: One-shot expanded entry and exit economics screen
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/413-gap-aware-train-joint-replay'
+        run: |
+          node scripts/weex-adaptive-exit-401.mjs "$RUNNER_TEMP/joint413.json" --joint-413
+          if test -f "$RUNNER_TEMP/joint413.json"; then
+            "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/joint413.json"
+          fi
