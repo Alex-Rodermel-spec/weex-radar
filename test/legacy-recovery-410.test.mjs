@@ -48,3 +48,20 @@ test('predecessor scans after confirmed absence only, handles an 18-minute gap',
  const bad=await selectPredecessor410(S,{probe:async t=>({state:t===S-2*M?'UNAVAILABLE':t===S-3*M?'VALID':'ABSENT',batch:{slot:t}})});
  assert.equal(bad.batch,null);assert.equal(bad.reason,'READ_UNVERIFIED');
 });
+
+test('transient exact predecessor failure allows only a verified positive immutable cached read',async()=>{
+ let live=0,cache=0;
+ const r=await selectPredecessor410(S,{probe:async()=>{live++;return {state:'UNAVAILABLE'};},cachedProbe:async t=>{cache++;return {state:'VALID',batch:{slot:t}};}});
+ assert.equal(r.batch.slot,S-M);assert.equal(r.reason,'EXACT_PREVIOUS_IMMUTABLE_CACHE');assert.equal(live,1);assert.equal(cache,1);
+});
+test('cached absence never authorizes a fallback; one authoritative retry restores exact predecessor',async()=>{
+ let calls=0;
+ const r=await selectPredecessor410(S,{probe:async t=>{calls++;return calls===1?{state:'UNAVAILABLE'}:{state:'VALID',batch:{slot:t}};},cachedProbe:async()=>({state:'ABSENT'})});
+ assert.equal(r.batch.slot,S-M);assert.equal(r.reason,'EXACT_PREVIOUS_ORIGIN_RETRY');assert.equal(calls,2);
+ const blocked=await selectPredecessor410(S,{probe:async()=>({state:'UNAVAILABLE'}),cachedProbe:async()=>({state:'ABSENT'})});
+ assert.equal(blocked.batch,null);assert.equal(blocked.reason,'READ_UNVERIFIED');
+});
+test('invalid authoritative predecessor cannot be superseded by cached copy',async()=>{
+ const r=await selectPredecessor410(S,{probe:async()=>({state:'INVALID'}),cachedProbe:async()=>assert.fail('never trust cached over invalid origin')});
+ assert.equal(r.batch,null);
+});
