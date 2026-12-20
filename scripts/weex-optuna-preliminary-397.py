@@ -147,8 +147,82 @@ def rejected_structure_grid399(data):
         recorded[direction]=out
     return {"state":"RETROSPECTIVE_ONLY","groups":groups,"recorded":recorded,"optuna":optuna.__version__,"ordersSent":0,"promotion":False}
 
+def timing_screen403(data):
+    """Reuse recorded canonical timing aggregates; no fabricated per-symbol history."""
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    timing = data.get("canonicalTiming") or {}
+    if timing.get("policy") != "canonical-timing-v1":
+        return {"state": "UNAVAILABLE"}
+    ids = ("DELAY_0", "DELAY_5", "DELAY_10", "DELAY_15", "RETEST_5")
+    def screen(arms, base, minimum=30):
+        expected = arms.get(base, {}).get("expected", 0)
+        eligible = {k: v for k, v in arms.items()
+                    if expected >= minimum and v["expected"] == expected
+                    and v["n"] >= max(10, .05 * expected)
+                    and v["missing"] == 0 and v["n"] + v["skipped"] == expected
+                    and all(math.isfinite(v[x]) for x in ("net", "stress"))}
+        if base not in eligible or not eligible:
+            return {"state": "INSUFFICIENT_COMPLETE_SAMPLE", "expected": expected}
+        study = optuna.create_study(direction="maximize",
+            sampler=optuna.samplers.GridSampler({"arm": sorted(eligible)}, seed=403))
+        study.optimize(lambda t: eligible[t.suggest_categorical("arm", sorted(eligible))]["stress"] / expected,
+                       n_trials=len(eligible), timeout=5, n_jobs=1)
+        arm = study.best_params["arm"]
+        q = eligible[arm]
+        positive = q["n"] >= minimum and q["net"] > 0 and q["stress"] > 0 and q["stress"] > eligible[base]["stress"]
+        return {"state": "REQUIRES_INDEPENDENT_VALIDATION" if positive else "NOT_QUALIFIED",
+                "arm": arm, "trials": len(study.trials), "expected": expected, "measured": q["n"],
+                "netBps": round(q["net"], 4), "stressBps": round(q["stress"], 4),
+                "stressPerOpportunity": round(study.best_value, 4), "baselineStressBps": round(eligible[base]["stress"], 4)}
+    historical = {}
+    for cohort in timing.get("cohorts", []):
+        key = cohort.get("key", "")
+        if not key.startswith("TRAIN/"):
+            continue
+        arms = {a["arm"]: a for a in cohort.get("arms", []) if a.get("arm") in ids
+                and all(isinstance(a.get(k), (int, float)) and math.isfinite(a[k])
+                        for k in ("expected", "n", "skipped", "missing", "net", "stress"))}
+        historical[key] = screen(arms, "DELAY_0")
+    future = {}
+    audit = timing.get("audit403") or {}
+    if audit.get("policy") == "canonical-audit-403-v1" and audit.get("automaticPromotion") is False:
+        for key, cell in audit.get("cells", {}).items():
+            if not key.startswith("TRAIN/"):
+                continue
+            # Same cohort, same opportunity denominator, zero unknown rows.
+            # Compare ablating FULL only; timing alternatives use the RR1 control.
+            arms = {k: dict(zip(("expected", "n", "skipped", "missing", "net", "stress", "wins"), v))
+                    for k, v in cell.items() if isinstance(v, list) and len(v) == 7
+                    and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)}
+            future[key] = {
+                "filters": screen({k: v for k, v in arms.items() if k in
+                    ("FULL", "WITHOUT_RR1", "WITHOUT_CHASE8", "WITHOUT_ATR", "ATR_CHASE")}, "FULL"),
+                "timing": screen({k: v for k, v in arms.items() if k in
+                    ("RR1", "DELAY5_RR1", "DELAY10_RR1", "DELAY15_RR1", "RETEST_RR1")}, "RR1")}
+    return {"state": "TRAIN_DIAGNOSTIC_ONLY", "sourceSlot": timing.get("slot"),
+            "optuna": optuna.__version__, "historicalGroupSource": historical, "prospectiveInstrumentSide": future,
+            "newsAssociationExisting15m": (data.get("entryAudit") or {}).get("news", []),
+            "newsAssociation403Train": {k:v for k,v in audit.get("news", {}).items() if k.startswith("TRAIN/")},
+            "fundingVerified": False, "ordersSent": 0, "promotion": False, "independentValidation": False}
+
+
 if __name__ == "__main__":
     try:
+        if len(sys.argv) > 1 and sys.argv[1] == "--timing-403":
+            if len(sys.argv) == 3:
+                with open(sys.argv[2], encoding="utf-8") as f:
+                    data = json.load(f)
+            else:
+                with urllib.request.urlopen(URL, timeout=20) as r:
+                    body = r.read(15_000_001)
+                    if len(body) > 15_000_000:
+                        raise ValueError("SIZE_LIMIT")
+                    data = json.loads(body)
+            report = timing_screen403(data)
+            print("WEEX_OPTUNA_TIMING_403 " + json.dumps(report, allow_nan=False))
+            if report["state"] == "UNAVAILABLE":
+                sys.exit(1)
+            sys.exit(0)
         if len(sys.argv) > 2 and sys.argv[1] == "--rejected-structure":
             with open(sys.argv[2], encoding="utf-8") as f:
                 print("WEEX_OPTUNA_STRUCTURE_399 " + json.dumps(rejected_structure_grid399(json.load(f)), allow_nan=False))
@@ -171,4 +245,6 @@ if __name__ == "__main__":
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps(evaluate(data), allow_nan=False))
     except Exception as e:
         print("WEEX_PRELIMINARY_OPTUNA_397 " + json.dumps({"state": "UNAVAILABLE", "reason": type(e).__name__}))
+        if len(sys.argv) > 1 and sys.argv[1] == "--timing-403":
+            sys.exit(1)
 

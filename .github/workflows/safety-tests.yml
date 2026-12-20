@@ -66,3 +66,8 @@ jobs:
           if test -f "$RUNNER_TEMP/joint402.json"; then
             "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/joint402.json"
           fi
+
+      - name: One-shot canonical timing #403 on existing public aggregates
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/403-canonical-audit'
+        run: |
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --timing-403
