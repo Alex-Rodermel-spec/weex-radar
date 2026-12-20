@@ -77,3 +77,9 @@ jobs:
         run: |
           node scripts/weex-volume-404.mjs "$RUNNER_TEMP/volume404.json"
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --volume-404 "$RUNNER_TEMP/volume404.json"
+
+      - name: One-shot historical economic entry and partial-exit replay
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/405-economic-entry'
+        run: |
+          node scripts/weex-economics-405.mjs "$RUNNER_TEMP/economics405.json"
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/economics405.json"
