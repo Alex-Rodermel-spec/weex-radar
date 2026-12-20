@@ -83,3 +83,9 @@ jobs:
         run: |
           node scripts/weex-economics-405.mjs "$RUNNER_TEMP/economics405.json"
           "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/economics405.json"
+
+      - name: One-shot direction conflict and joint execution history
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/406-direction-entry'
+        run: |
+          node scripts/weex-direction-406.mjs "$RUNNER_TEMP/direction406.json"
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/direction406.json"
