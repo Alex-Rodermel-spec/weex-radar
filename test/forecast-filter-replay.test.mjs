@@ -96,3 +96,16 @@ test('continuation hypothesis recognizes symmetric retreat and recovery, rejects
   assert.equal(continuationShadow({...d,timeframes:[{...d.timeframes[0],relativeVolume:0.1},...d.timeframes.slice(1)]},bars),'MIXED');
  }
 });
+
+test('408 replay compares fixed relaxed settings on same snapshots; chronological economic benchmark is not realized PnL',async()=>{
+ const q=replayFilterOutcomes(completedForecastBars(raw(MIN),MIN,now),completedForecastBars(raw(FIVE),FIVE,now),{symbol:'BTCUSDT',now});
+ for(const k of ['actualGates','v4Score10','majorityV4Score12','majorityV4Score10']){
+  assert.equal(q.models[k].totalSnapshots,q.snapshots);
+  const a=q.economics408.models[k][5];assert.equal(a.all.opportunities,q.snapshots);assert.ok(a.train.opportunities+a.later.opportunities<=q.snapshots);
+  assert.ok(Math.abs(a.all.stressBpsSum-a.all.netBpsSum+10*a.all.trades)<0.02);
+ }
+ assert.equal(q.economics408.actualFills,false);assert.equal(q.economics408.independentValidation,false);
+ const requests=[],fetchImpl=async url=>{requests.push(String(url));return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(raw(url.includes('interval=1m')?MIN:FIVE))}};
+ const response=res();await handleForecastFilterReplay({method:'GET',query:{symbol:'BTCUSDT',expanded:'1'}},response,['BTCUSDT'],{fetchImpl,now});
+ assert.equal(response.code,200);assert.equal(requests.length,2);assert.ok(requests.every(x=>x.includes('limit=500')));
+});
