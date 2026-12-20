@@ -48,7 +48,7 @@ def evaluate(data):
 def recorded_entry_grid398(data):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     groups = {}
-    joint = data.get("policy") == "joint-replay-402-v1"
+    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1")
     scopes = dict(data.get("groups", {}))
     if joint:
         cells = data.get("byInstrumentDirection", {})
@@ -79,7 +79,7 @@ def recorded_entry_grid398(data):
                              "trainExpected": group["trainExpected"],"holdoutExpected": group["holdoutExpected"]}
     ledger = {}
     for direction, group in data.get("ledgerChase", {}).items():
-        eligible = {k:v for k,v in group["train"].items() if v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
+        eligible = {k:v for k,v in group["train"].items() if (data.get("policy") != "economics-replay-405-v1" or k != "BASE_30") and v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"])}
         if not eligible:
             ledger[direction] = {"state":"INSUFFICIENT_SAMPLE"}
             continue
@@ -100,6 +100,7 @@ def recorded_entry_grid398(data):
                 "optuna":optuna.__version__,"journal":data["journal"],"eligible":data["eligible"],
                 "requests":data["requests"],"reasons":data["reasons"],"cut":data["cut"],
                 "byDirection":groups,"byInstrumentDirection":by_instrument,
+                **({"ledgerRrScreen": ledger} if data.get("policy") == "economics-replay-405-v1" else {}),
                 "fundingVerified":False,"actualFillsVerified":False,"independentValidation":False,
                 "ordersSent":0,"promotion":False}
     return {"state":"HISTORICAL_SCREEN_ONLY","ledgerChase":ledger,"optuna":optuna.__version__,"journal":data["journal"],
@@ -199,8 +200,19 @@ def timing_screen403(data):
                     ("FULL", "WITHOUT_RR1", "WITHOUT_CHASE8", "WITHOUT_ATR", "ATR_CHASE")}, "FULL"),
                 "timing": screen({k: v for k, v in arms.items() if k in
                     ("RR1", "DELAY5_RR1", "DELAY10_RR1", "DELAY15_RR1", "RETEST_RR1")}, "RR1")}
+    econ = {}
+    audit405 = timing.get("audit405") or {}
+    if audit405.get("policy") == "canonical-economics-405-v1" and audit405.get("automaticPromotion") is False:
+        for key, cell in audit405.get("cells", {}).items():
+            if not key.startswith("TRAIN/"):
+                continue
+            arms = {k: dict(zip(("expected", "n", "skipped", "missing", "net", "stress", "wins"), v[:7]))
+                    for k, v in cell.items() if isinstance(v, list) and len(v) == 10
+                    and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)}
+            # Complete common opportunity denominator only; no holdout or portfolio qualification.
+            econ[key] = screen(arms, "RR1_CONTROL")
     return {"state": "TRAIN_DIAGNOSTIC_ONLY", "sourceSlot": timing.get("slot"),
-            "optuna": optuna.__version__, "historicalGroupSource": historical, "prospectiveInstrumentSide": future,
+            "optuna": optuna.__version__, "historicalGroupSource": historical, "prospectiveInstrumentSide": future, "economics405Train": econ,
             "newsAssociationExisting15m": (data.get("entryAudit") or {}).get("news", []),
             "newsAssociation403Train": {k:v for k,v in audit.get("news", {}).items() if k.startswith("TRAIN/")},
             "fundingVerified": False, "ordersSent": 0, "promotion": False, "independentValidation": False}
@@ -271,7 +283,7 @@ if __name__ == "__main__":
         if len(sys.argv) > 2 and sys.argv[1] == "--recorded-entry":
             with open(sys.argv[2], encoding="utf-8") as f:
                 data = json.load(f)
-                tag = "WEEX_OPTUNA_JOINT_402" if data.get("policy") == "joint-replay-402-v1" else "WEEX_OPTUNA_ENTRY_398"
+                tag = "WEEX_OPTUNA_ECONOMICS_405" if data.get("policy") == "economics-replay-405-v1" else "WEEX_OPTUNA_JOINT_402" if data.get("policy") == "joint-replay-402-v1" else "WEEX_OPTUNA_ENTRY_398"
                 print(tag + " " + json.dumps(recorded_entry_grid398(data), allow_nan=False))
             sys.exit(0)
         if len(sys.argv) > 1:
