@@ -104,3 +104,22 @@ test('preexisting same-minute offline report waits for next slot without creatin
  const same=await cloudCron385(opt);assert.equal(same.state,'WAITING_REPORT_SLOT');assert.equal(same.nextCheckAt,NOW+M);assert.equal(m.creates.length,0);
  const later=await cloudCron385({...opt,now:NOW+M,statusFetch:async()=>status(NOW+M,true)});assert.equal(later.state,'ALREADY_REPORTED');assert.equal(later.syntheticSmokeOnly,false);assert.equal(m.creates.length,0);
 });
+
+
+test('waiting worker follows a fresh newer TRAIN epoch without private study read or paid launch',async()=>{
+ const store=storage(),m=mockSDK(store),now=T+20*M,newStart=T+10*M;
+ store.m.set(CLOUD_CONTROL,JSON.stringify({policy:'optuna-cloud-385-v1',state:'WAITING_COMPLETE_TRAIN',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:END+M,...flags}));
+ const fresh={...status(now),slot:now-M};fresh.entryExit370={...fresh.entryExit370,since:newStart,slot:fresh.slot};
+ let calls=0;
+ const opt={now,env,...store,sdk:m.sdk,statusFetch:async()=>{calls++;return fresh;},privateRead:async()=>assert.fail('no TRAIN reads')};
+ const r=await cloudCron385(opt);
+ assert.equal(r.sourceStart,newStart);assert.equal(r.nextCheckAt,newStart+10080*M);assert.equal(r.nextEpochCheckAt,now+60*M);assert.equal(m.creates.length,0);
+ const again=await cloudCron385({...opt,now:now+M});assert.equal(again.sourceStart,newStart);assert.equal(calls,1);
+});
+test('waiting worker rejects stale or earlier epoch metadata without launch',async()=>{
+ const store=storage(),m=mockSDK(store),now=T+20*M;
+ store.m.set(CLOUD_CONTROL,JSON.stringify({policy:'optuna-cloud-385-v1',state:'WAITING_COMPLETE_TRAIN',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:END+M,...flags}));
+ const s=status(now);s.completedAt=now-4*M;s.entryExit370.since=T+M;
+ const r=await cloudCron385({now,env,...store,sdk:m.sdk,statusFetch:async()=>s,privateRead:async()=>assert.fail('no TRAIN reads')});
+ assert.equal(r.sourceStart,T);assert.equal(r.nextCheckAt,END+M);assert.equal(m.creates.length,0);
+});
