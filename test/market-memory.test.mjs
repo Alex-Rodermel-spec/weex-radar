@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {collectMarketMemory,normalizeMemoryPair,memoryEnabled,MEMORY_SYMBOLS} from '../lib/market-memory.mjs';
 const M=60000,t=1800000000000,now=t+10000,env={WEEX_MEMORY_ENABLED:'true',WEEX_MEMORY_UNTIL:new Date(now+M).toISOString()};
 const candles=Array.from({length:12},(_,i)=>{const a=t+(i-11)*M;return [a,100,101,99,100,10,a+M-1,0,0,6]});
@@ -31,3 +32,11 @@ test('closed or stale feed never creates a fresh observation, all 30 remain conf
  const r=await collectMarketMemory({env,clock:()=>now,fetchImpl,read:async()=>null,write});assert.equal(r.state,'SAVED');assert.equal(r.recorded,0);assert.equal(r.universe,30);assert.equal(r.missing,30);
 });
 
+
+test('core paper, entry/exit TRAIN and checkpoint work precede optional network and chart studies',()=>{
+ const source=readFileSync(new URL('../lib/market-memory.mjs',import.meta.url),'utf8');
+ const order=['await runUnifiedPilot','stepDynamicDesk(dynamicDesk','const recovery=await recoverStudies376','stepFinance372(recovered','await archiveLedger','nextLongContextSymbol(contextCache','await checkSettlements','stepChochComparison(chochComparison'];
+ let last=-1;for(const marker of order){const at=source.indexOf(marker);assert.ok(at>last,marker+' must follow the higher-priority stage');last=at;}
+ assert.match(source,/const executionBudget=\(\)=>clock\(\)-start<22500&&slot\+M-clock\(\)>4500/);
+ for(const version of [396,397,398,399])assert.ok(source.includes('canRun'+version+':executionBudget'));
+});
