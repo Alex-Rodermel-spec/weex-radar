@@ -105,3 +105,9 @@ jobs:
           if test -f "$RUNNER_TEMP/quality414.json"; then
             "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/quality414.json"
           fi
+
+      - name: One-shot fixed-fill 240m exit audit with cached public pages
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/415-fixed-exit-audit'
+        run: |
+          node scripts/weex-fixed-exit-415.mjs "$RUNNER_TEMP/fixed415.json"
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/fixed415.json"
