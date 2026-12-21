@@ -105,3 +105,8 @@ jobs:
           if test -f "$RUNNER_TEMP/quality414.json"; then
             "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --recorded-entry "$RUNNER_TEMP/quality414.json"
           fi
+
+      - name: One-shot preliminary canonical Optuna screen during the archive replay
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.head_ref == 'research/419-full-ledger'
+        run: |
+          "$RUNNER_TEMP/weex-optuna-test/bin/python" scripts/weex-optuna-preliminary-397.py --timing-403
