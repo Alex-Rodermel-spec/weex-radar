@@ -29,7 +29,8 @@ export function tradeHistory371(history,{group='ALL',direction='ALL',result='ALL
  return (Array.isArray(history)?history:[]).filter(h=>(group==='ALL'||memoryGroup(h.symbol)===group)&&(direction==='ALL'||h.direction===direction)&&(result==='ALL'||finite(h.netBeforeFunding)&&(result==='WIN'?h.netBeforeFunding>0:result==='LOSS'?h.netBeforeFunding<0:h.netBeforeFunding===0)));
 }
 export function decisionScope371(data,now,symbol){
- const market=coverage371(data,now),x=market.rows.find(r=>r.symbol===symbol),p=unifiedPilotMobileView(data);
+ const market=coverage371(data,now),x=market.rows.find(r=>r.symbol===symbol),freshPaper=data?.paper420,p=freshPaper??unifiedPilotMobileView(data);
+ if(freshPaper){if(!market.fresh||!x||!finite(p.slot)||p.slot>now||now-p.slot>=180000||!finite(p.balance)||!Array.isArray(p.positions)||!Array.isArray(p.pending))return {status:'Нет свежей сверки нового PAPER',reason:null,rejection:null};const open=p.positions.find(t=>t.symbol===symbol),pending=p.pending.find(t=>t.symbol===symbol);return {status:open?'Новый PAPER: позиция '+(open.d===1?'LONG':'SHORT'):pending?'Новый PAPER: ожидает проверки':'Новый PAPER: нет позиции',reason:x.reason?reasonText(x.reason):null,rejection:null};}
  if(!market.fresh||!x||!p||!finite(p.slot)||p.slot>now||now-p.slot>=180000||!finite(p.balance)||!Array.isArray(data?.unifiedPilot?.positions)||!Array.isArray(data?.unifiedPilot?.pending))return {status:'Нет свежей сверки #347',reason:null,rejection:null};
  const open=p.positions.find(t=>t.symbol===symbol),pending=p.pending.find(t=>t.symbol===symbol);
  return {status:open?'Портфель #347: позиция '+(open.d===1?'LONG':'SHORT'):pending?'Портфель #347: ожидает проверки':'Портфель #347: нет открытой позиции',reason:x.reason?reasonText(x.reason):null,rejection:x.lastRejection?.reason?reasonText(x.lastRejection.reason):null};

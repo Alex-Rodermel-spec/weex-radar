@@ -35,7 +35,7 @@ test('closed or stale feed never creates a fresh observation, all 30 remain conf
 
 test('core paper, entry/exit TRAIN and checkpoint work precede optional network and chart studies',()=>{
  const source=readFileSync(new URL('../lib/market-memory.mjs',import.meta.url),'utf8');
- const order=['await runUnifiedPilot','stepDynamicDesk(dynamicDesk','const recovery=await recoverStudies376','stepFinance372(recovered','await archiveLedger','nextLongContextSymbol(contextCache','await checkSettlements','stepChochComparison(chochComparison'];
+ const order=['await transition420','stepDynamicDesk(dynamicDesk','const recovery=await recoverStudies376','stepFinance372(recovered','await archiveLedger','nextLongContextSymbol(contextCache','await checkSettlements','stepChochComparison(chochComparison'];
  let last=-1;for(const marker of order){const at=source.indexOf(marker);assert.ok(at>last,marker+' must follow the higher-priority stage');last=at;}
  assert.match(source,/const executionBudget=\(\)=>clock\(\)-start<22500&&slot\+M-clock\(\)>4500/);
  for(const version of [396,397,398,399])assert.ok(source.includes('canRun'+version+':executionBudget'));
