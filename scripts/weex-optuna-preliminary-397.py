@@ -48,7 +48,7 @@ def evaluate(data):
 def recorded_entry_grid398(data):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     groups = {}
-    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1", "direction-replay-406-v1", "quality-replay-414-v1")
+    joint = data.get("policy") in ("joint-replay-402-v1", "economics-replay-405-v1", "direction-replay-406-v1", "quality-replay-414-v1", "historical-replay-419-v1")
     scopes = dict(data.get("groups", {}))
     if joint:
         cells = data.get("byInstrumentDirection", {})
@@ -59,7 +59,7 @@ def recorded_entry_grid398(data):
         train, holdout = group["train"], group["holdout"]
         eligible = {k: v for k, v in train.items() if k != "BASE_30" and
                     v["opportunities"] >= 20 and v["admitted"] >= max(10, .2*v["opportunities"]) and
-                    (data.get("policy") != "direction-replay-406-v1" or (v["opportunities"] == train["BASE_30"]["opportunities"] and holdout[k]["opportunities"] == holdout["BASE_30"]["opportunities"]))}
+                    (data.get("policy") not in ("direction-replay-406-v1", "historical-replay-419-v1") or (v["opportunities"] == train["BASE_30"]["opportunities"] and holdout[k]["opportunities"] == holdout["BASE_30"]["opportunities"]))}
         if not eligible:
             groups[direction] = {"state": "INSUFFICIENT_MATCHED_TRAIN", "trainMeasured": group["trainMeasured"],
                                  "holdoutMeasured": group["holdoutMeasured"]}
