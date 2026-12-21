@@ -39,7 +39,7 @@ test('unchanged evidence is not paid again merely because the source timestamp c
 test('concurrent invocation and lost mutable pointer cannot double bill a reserved window',async()=>{
  const f=fixture();const x=await Promise.all([f.run(batch(at(0)),at(0)),f.run(batch(at(0)),at(0))]);assert.equal(f.paid.length,1);assert.equal(x.reduce((n,r)=>n+r.requests,0),1);
  const g=fixture({failCurrent:true});assert.equal((await g.run(batch(at(0)),at(0))).state,'CONTROL_WRITE_FAILED');
- assert.equal((await g.run(batch(at(1),20),at(1))).state,'QUOTA_USED_OR_LOCK_UNAVAILABLE');assert.equal(g.paid.length,1);
+ const skipped=await g.run(batch(at(1),20),at(1));assert.equal(skipped.state,'CONTROL_WRITE_FAILED');assert.equal(skipped.previousState,'QUOTA_USED_OR_LOCK_UNAVAILABLE');assert.equal(skipped.requests,0);assert.equal(g.paid.length,1);
 });
 test('old daily and emergency reservations count toward the cutover day quota',async()=>{
  const f=fixture();f.files.set(daily(at(0)),JSON.stringify({at:at(0)}));f.files.set(incident(at(0)),JSON.stringify({at:at(3)}));
