@@ -1,7 +1,7 @@
 // Authenticated research cron. Separate from minute collection, never places orders.
 import {memoryAuthorized} from './market-memory-cron.mjs';
 import {readBatch,memoryEnabled} from '../lib/market-memory.mjs';
-import {runAstraWeek,hourlyAstraDiagnostics} from '../lib/astra-weekly-342.mjs';
+import {runAstraContinuous417,hourlyAstraDiagnostics} from '../lib/astra-weekly-342.mjs';
 import {runClosedExitReplay375} from '../lib/closed-exit-replay-375.mjs';
 import {saveHourlyExit376} from '../lib/hourly-exit-report-376.mjs';
 export default async function handler(req,res){
@@ -17,14 +17,13 @@ export default async function handler(req,res){
  console.info('WEEX_ASTRA_HOURLY_LOCAL '+JSON.stringify(hourly));
  const replayTask=runClosedExitReplay375(batch,now,readBatch).catch(()=>({state:'UNAVAILABLE',reason:'REPLAY_ERROR',notTrade:true,ordersSent:0,automaticPromotion:false})).then(async report=>({report,storage:await saveHourlyExit376(report,now)}));
  const token=typeof runtimeToken==='string'&&runtimeToken?runtimeToken:process.env.VERCEL_OIDC_TOKEN;
- const result=await runAstraWeek(batch,now,{cadence:'daily',token});
- // Separate daily atomic lock, existing project gateway cap; no second model
- // request in a cron that already attempted a paid daily review.
- const incident397=['ALREADY_ATTEMPTED','NO_TRAIN_COHORT'].includes(result.state)?await runAstraWeek(batch,now,{cadence:'incident',token}):{state:'DAILY_REVIEW_PRIORITY',requests:0};
- console.info('WEEX_ASTRA_INCIDENT_397 '+JSON.stringify({state:incident397.state,requests:incident397.requests,at:incident397.at,usage:incident397.usage??null}));
+ // The existing hourly cron makes at most one paid request; the coordinator
+ // checks new evidence, durable UTC-window quotas and the emergency reserve.
+ const result=await runAstraContinuous417(batch,now,{token});
+ console.info('WEEX_ASTRA_CONTINUOUS_417 '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,reason:result.reason??null,reviewKind:result.reviewKind??null,normalAttemptsUsed:result.normalAttemptsUsed??null,incidentAttemptsUsed:result.incidentAttemptsUsed??null,usage:result.usage??null,notTrade:true}));
  const {report:closedExitReplay,storage:exitReportStorage}=await replayTask;
  console.info('WEEX_CLOSED_EXIT_REPLAY_375 '+JSON.stringify({closedExitReplay,exitReportStorage}));
- console.info('WEEX_ASTRA_DAILY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,notTrade:true}));
- const {review,...safe}=result;return res.status(200).json({...safe,incident397:{state:incident397.state,requests:incident397.requests},closedExitReplay,exitReportStorage});
+ console.info('WEEX_ASTRA_DAILY '+JSON.stringify({state:result.state,requests:result.requests,at:result.at,usage:result.usage??null,cadence:'HOURLY_EVENT_DRIVEN',notTrade:true}));
+ const {review,candidatePlan,...safe}=result;return res.status(200).json({...safe,closedExitReplay,exitReportStorage});
 }
 
