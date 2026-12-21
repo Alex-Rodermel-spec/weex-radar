@@ -10,7 +10,7 @@ function desktopLiveOptions(root){
  const feed=createPaperLiveFeed({paint:v=>paintPaperLive(root,v)});
  const sync=()=>feed.setEnabled(!document.hidden);sync();
  setInterval(()=>{if(!document.hidden)feed.tick();},1000);document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',()=>feed.stop());window.addEventListener('pageshow',sync);
- return {onData(data){updatePaper(data);feed.setSnapshot(data);renderFinance372(finance,data,Date.now(),{state:reportState});},onError(){updatePaper(null);feed.setSnapshot(null);renderFinance372(finance,null,Date.now(),{state:reportState});},afterRender:()=>feed.tick(),intervalMs:60000};
+ return {onData(data){updatePaper(data);feed.setSnapshot(data?.paper420?null:data);finance.hidden=!!data?.paper420;link.hidden=!!data?.paper420;if(!data?.paper420)renderFinance372(finance,data,Date.now(),{state:reportState});},onError(){updatePaper(null);feed.setSnapshot(null);renderFinance372(finance,null,Date.now(),{state:reportState});},afterRender:()=>feed.tick(),intervalMs:60000};
 }
 if(document.documentElement.classList.contains('mobile-brain')){
  const {mountMobileBrain}=await import('./mobile-brain.mjs');

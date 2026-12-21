@@ -1,4 +1,5 @@
 // Desktop renderer. Saved server aggregates plus an explicitly separate LIVE display overlay.
+import {renderPaper420} from './paper-epoch-420-view.mjs';
 import {liveRole} from './paper-live-view.mjs';
 import {renderEvolutionEvidence382} from './evolution-evidence-382-view.mjs';
 const GROUP={CRYPTO:'Крипто',METALS:'Металлы',FX:'Валюты',EQUITY:'Акции'};
@@ -17,7 +18,7 @@ export function renderEvolution(root,data){
  root.append(el('b',fresh?'СЕРВЕР · ДАННЫЕ СВЕЖИЕ':data?.state==='FRESH'?'ДАННЫЕ УСТАРЕЛИ':label(data?.state),fresh?'green':'neutral'));
  root.append(el('p','Версия: '+(data?.commit??'—')+' · '+(data?.continuous?'бессрочный режим':'срок ограничен / неизвестен')+' · '+local(data?.completedAt),'muted'));
  root.append(el('small','Только исследование. Рабочие сигналы NTFY не изменены. Результаты условные, не реальные сделки.'));
- renderEvolutionEvidence382(root,data);
+ if(data?.paper420){const panel=el('section');renderPaper420(panel,data);root.append(panel);data={...data,unifiedPilot:null,megaPaper:null,allSignals:null,autoTrader:null};}else renderEvolutionEvidence382(root,data);
  if(!data||!['FRESH','STALE'].includes(data.state))return;
  root.append(el('p','Данные рынка: '+fmt(data.recorded)+' / '+fmt(data.configured),'evo-heading'));
  if(data.missingMarkets?.length)for(const m of data.missingMarkets)root.append(el('small','Нет записи: '+m.symbol+' · '+m.reason,'neutral'));
@@ -25,7 +26,7 @@ export function renderEvolution(root,data){
  for(const p of data.marketCoverage?.diagnostics??data.partialMarkets??[])root.append(el('small',p.symbol+' · только цена, не вход · '+(p.detail==='SPREAD_EXCEEDS_10BPS_EACH_SIDE'?'спред шире рабочего диапазона ±10 bps':p.detail==='NO_CONFIRMED_EXECUTED_VOLUME'?'нет подтверждённого объёма':p.reason)+' · спред '+pct(p.spreadBps),'neutral'));
  const cd=data.canonicalDecision,cl=data.canonicalLifecycle,ct=data.canonicalTiming,gate=data.unifiedPaperReview;
  if(cd||cl||ct||gate){const d=details('MEGA #344 · ОБЩЕЕ ЯДРО · '+(cd?.state??'НЕТ ДАННЫХ'));
- d.append(el('small','Исследование, не вход. Единый портфель $250: '+(data.unifiedPilot?.state??'НЕТ ПОДТВЕРЖДЁННОГО СОСТОЯНИЯ')+' · старые счета отдельно.'));
+ d.append(el('small','Исследование, не вход. Исследовательское ядро: '+(data.unifiedPilot?.state??'НЕТ ПОДТВЕРЖДЁННОГО СОСТОЯНИЯ')+' · старые счета отдельно.'));
  if(cd?.sourceAudit){const a=cd.sourceAudit;d.append(el('small','Общий снимок: '+a.inputState+' · записей '+fmt(a.inputRows)+' · рынков с кандидатами '+fmt(a.marketsWithCandidates)+'. Отсутствие записи не подтверждает остановку источника или отсутствие сигнала.'));
  d.append(table(['Источник','Прямые записи','Происхождение','Согласование','Невалидные','Нет записи','Статус сканера'],Object.entries(a.sources??{}).map(([k,x])=>[k,fmt(x.directMarkets),fmt(x.declaredMarkets),fmt(x.alignmentMarkets),fmt(x.invalidMarkets),fmt(x.noEvidenceMarkets),x.scanState])));}
  if(cd)d.append(table(['Рынок','Направление','Статус','Причина','Проверка'],(cd.decisions??[]).map(x=>[x.symbol,x.direction??'—',x.state,(x.reasons??[]).join(' · ')||'—',local(x.nextCheckAt)])));
