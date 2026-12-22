@@ -35,9 +35,10 @@ export function renderPaperTrace(root,t,markers=[]){
  root.append(e('b',s.direction+' · '+(s.closed?'закрытая сделка':'открытая позиция'),s.direction==='LONG'?'green':'red'));
  const row=(name,a,p)=>{const d=e('div','','trace-row');d.append(e('b',name),e('span',stamp(a)),e('b',fmt(p)));return d;};
  root.append(row(s.direction==='LONG'?'BUY IN':'SELL IN',s.entryAt,s.entryPrice));
+ if(s.partialAt)root.append(row('TP1 · 50%',s.partialAt,s.take1));
  if(s.closed)root.append(row('EXIT · '+(s.direction==='LONG'?'SELL':'BUY'),s.exitAt,s.exitPrice),e('small','Причина: '+(s.reason??'—')));
  else root.append(e('small','Цена на снимке: '+fmt(s.mark)));
- root.append(e('p','SL '+fmt(s.stop)+' · TP '+fmt(s.target)));
+ root.append(e('p','SL '+fmt(s.activeStop??s.stop)+' · TP '+fmt(s.target)));
  root.append(e('b','Результат до funding: '+(Number.isFinite(s.net)?(s.net>0?'+':'')+s.net.toFixed(2)+(t.epoch420?' €':' $'):'—'),s.net>0?'green':s.net<0?'red':'muted'));
  if(markers.length<(s.closed?2:1))root.append(e('small','Часть отметок вне видимой области. Точные время и цена сохранены выше.'));
  root.append(e('small','Берлин · только модельные сделки. SMART SCENARIO ниже — отдельное исследование.'));
