@@ -1,3 +1,4 @@
+import {run425} from '../lib/paired-425.mjs';
 // Dedicated authenticated production cron. No exchange access or real orders.
 import {memoryAuthorized} from './market-memory-cron.mjs';
 import {cloudCron385} from '../lib/optuna-cloud-385.mjs';
@@ -9,6 +10,7 @@ export default async function handler(req,res){
  try{const x=await cloudCron385();console.info('WEEX_OPTUNA_CLOUD_385 '+JSON.stringify(x));let historical419=null;
   // Do not compete with the independent full TRAIN worker.
   if(x.state==='WAITING_COMPLETE_TRAIN'||x.state==='WAITING_FRESH_STATUS'||x.state==='REPORT_VERIFIED'||x.state==='ALREADY_REPORTED'){
+   try{await run425();}catch{console.warn("WEEX_PAIRED_425_UNAVAILABLE");}
    try{historical419=await runHistorical419();if(historical419)console.info('WEEX_HISTORICAL_419 '+JSON.stringify(historical419));}
    catch{console.warn('WEEX_HISTORICAL_419_UNAVAILABLE');}
   }
