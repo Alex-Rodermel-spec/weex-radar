@@ -49,3 +49,16 @@ test('partial and protected stop are retained',async()=>{
  const r=await runClosedExitReplay375(batch,slot,async()=>older);
  assert.ok(Math.abs(r.byDirection.LONG[30].net-2.95)<1e-8);
 });
+
+import {paired425} from './lib/closed-exit-replay-375.mjs';
+for(const side of [1,-1])test('archive parity and recovery '+side,()=>{
+ const {batch,older,t}=fixture(side);t.plannedLevel=100;
+ const r=paired425([t],[batch,older]);
+ assert.equal(r.matched,1);
+ const g=Object.values(r.groups)[0];
+ assert.ok(Math.abs(g.hold120.net-2.8)<1e-8);
+ assert.equal(g.reclaim5.fills,0);
+ assert.equal(g.delay10.fills,0);
+ t.exitPrice=20;
+ assert.equal(paired425([t],[batch,older]).mismatch,1);
+});
