@@ -62,3 +62,45 @@ test('stale or disabled input, missing OIDC and atomic lock failure make no paid
  assert.equal((await f.run(batch(at(2)),at(2),{write:async()=>{throw Error('DENIED')}})).state,'ALREADY_CHECKED_OR_LOCK_UNAVAILABLE');
  assert.equal(f.paid.length,0);
 });
+
+import {lossReview397} from '../lib/execution-review-397.mjs';
+function current420(now,{losses=3,stale=false,corrupt=false}={}){
+ const slot=now-M-(stale?M:0),start=slot-2*H;
+ const history=Array.from({length:losses},(_,i)=>({id:'private420-'+i,symbol:'BTCUSDT',direction:i%2?'SHORT':'LONG',
+  entryAt:slot-(20-i)*M,exitAt:slot-(10-i)*M,notional:50,costBps:26,netBeforeFunding:-.25,reason:'STOP',margin:50}));
+ return {policy:'weex-paper-epoch-420-v1',state:'MODEL_RUNNING',notTrade:true,ordersSent:0,currency:'EUR',margin:50,slot,
+  active:{state:'MODEL_RUNNING',initial:1000,startAt:start,slot,history,balance:1000-.25*losses+(corrupt?1:0)}};
+}
+test('current EUR #420 incidents use reconciled journal instead of frozen #347, no raw IDs and no TRAIN promotion',async()=>{
+ const f=fixture(),now=at(0),b=batch(now);
+ b.paper420=current420(now);b.unifiedPilot={slot:now-5*D,history:[]};
+ const out=await f.run(b,now,{incidentFor:lossReview397});
+ assert.equal(out.state,'REVIEW_RECEIVED');assert.equal(f.paid.length,1);assert.equal(f.paid[0].cadence,'incident');
+ const p=f.paid[0].brief;
+ assert.equal(p.source,'paper420');assert.equal(p.currency,'EUR');assert.equal(p.hour.losses,3);assert.equal(p.hour.net,-.75);
+ assert.ok(!JSON.stringify(p).includes('private420-'));assert.equal(out.normalAttemptsUsed,0);assert.equal(out.incidentAttemptsUsed,1);
+ const v=publicContinuous417(await readContinuous417(f.read),now);
+ assert.deepEqual(v.lastCheck.incident,{source:'paper420',currency:'EUR',state:'OBSERVED',triggered:true});
+ assert.equal(v.incident397.source,'paper420');assert.equal(v.incident397.currency,'EUR');assert.equal(v.lastTrainingReview,null);
+ const next=at(1),nextB=batch(next);nextB.paper420=current420(next);
+ await f.run(nextB,next,{incidentFor:lossReview397});
+ assert.equal(f.paid.filter(x=>x.cadence==='incident').length,1);
+});
+test('stale or corrupt current EUR ledger never falls back to legacy losses or claims zero incident risk',async()=>{
+ for(const bad of [{stale:true},{corrupt:true},null]){
+  const f=fixture(),now=at(0),b=batch(now);
+  b.paper420=bad===null?null:current420(now,bad);
+  // A deliberately losing fresh legacy source must not trigger the wrong wallet.
+  b.unifiedPilot={slot:b.slot,history:current420(now).active.history};
+  const out=await f.run(b,now,{incidentFor:lossReview397});
+  assert.equal(out.incidentAttemptsUsed,0);assert.ok(f.paid.every(x=>x.cadence==='daily'));
+  const v=publicContinuous417(await readContinuous417(f.read),now);
+  assert.deepEqual(v.lastCheck.incident,{source:'paper420',currency:'EUR',state:'UNAVAILABLE',triggered:false});
+ }
+});
+test('pre-#420 legacy USD incidents still work when new account is absent, source labeled',async()=>{
+ const f=fixture(),now=at(0),b=batch(now);
+ b.unifiedPilot={slot:b.slot,history:current420(now).active.history};
+ await f.run(b,now,{incidentFor:lossReview397});
+ assert.equal(f.paid[0].cadence,'incident');assert.equal(f.paid[0].brief.source,'unifiedPilot');assert.equal(f.paid[0].brief.currency,'USD');
+});
