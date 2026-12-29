@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recorder426,writeOpportunity426,validJournal426,recording426} from '../lib/opportunity-ledger-426.mjs';
+import {recorder426,writeOpportunity426,validJournal426,recording426,recordingWindow426,recordingStatus426} from '../lib/opportunity-ledger-426.mjs';
 import {matureHour426,matureOpportunity426,runOutcomeHour426} from '../lib/opportunity-outcomes-426.mjs';
 import {create420,step420} from '../lib/paper-epoch-420.mjs';
 import {stepCanonicalTiming} from '../lib/canonical-timing.mjs';
@@ -19,6 +19,30 @@ test('journal disabled by default, flags do not affect decisions or balances',()
  assert.deepEqual(a,b);assert.equal(j.finish().events[0].decision,'PENDING');
  const broken=step420(empty(),timing,life,[],T,NOW,true,()=>{throw Error('journal failure');});
  assert.deepEqual(a,broken);
+});
+test('recording needs exact owner window and stops on first expired minute without writes',()=>{
+ const end=T+7*24*60*M,env={VERCEL_ENV:'production',WEEX_LEARN_426_RECORD_WINDOW:`${T}:${end}`};
+ assert.deepEqual(recordingWindow426(env),{start:T,end});
+ assert.equal(recording426(env,T-M,T-1),false);
+ assert.equal(recording426(env,T,T-1),false);
+ assert.equal(recording426(env,T,T),true);
+ assert.equal(recording426(env,end-M,end-1),true);
+ assert.equal(recording426(env,end-M,end),false);
+ assert.equal(recording426(env,end,end),false);
+ assert.equal(recording426(env,T+1,T+1),false);
+ assert.equal(recording426(env,T+M,T),false);
+ assert.equal(recording426(env,T,NaN),false);
+ assert.equal(recording426({VERCEL_ENV:'production',WEEX_LEARN_426_RECORD:'true'},T,T),false);
+ assert.equal(recording426({...env,VERCEL_ENV:'preview'},T,T),false);
+ assert.equal(recording426({...env,WEEX_LEARN_426_RECORD:'false'},T,T),false);
+ for(const window of [`${T}:${end+M}`,`${T}:${T}`,`${T}:${T+1}`,`${T}:${T-M}`,'true','2099-01-01',`${T}:${end}:extra`]){
+  assert.equal(recording426({...env,WEEX_LEARN_426_RECORD_WINDOW:window},T,T),false);
+ }
+ assert.equal(recordingStatus426(env,T-1).state,'SCHEDULED');
+ const status=recordingStatus426(env,T);
+ assert.equal(status.state,'ACTIVE');assert.equal(status.maximumSlots,10080);assert.equal(status.maximumBytes,5160960000);assert.equal(status.evaluateEnabled,false);assert.equal(status.ordersSent,0);
+ assert.equal(recordingStatus426(env,end).state,'EXPIRED');
+ assert.equal(recordingStatus426({...env,WEEX_LEARN_426_RECORD:'false'},T).state,'DISABLED');
 });
 test('recorded shadow refusal after halt does not reset or bypass ledger',()=>{
  const s=empty();s.active.halt='TOTAL_DRAWDOWN';const j=rec();j.emit('TIMING','PLAN_READY',plan);
@@ -57,6 +81,9 @@ test('mature hour preserves coverage gaps, marks paths with missing bars, not ze
 });
 test('hourly job cannot run without both flags',async()=>{
  const no=await runOutcomeHour426({env:{VERCEL_ENV:'production'},read:()=>assert.fail('read'),write:()=>assert.fail('write')});assert.equal(no.state,'DISABLED');
+ const env={VERCEL_ENV:'production',WEEX_LEARN_426_RECORD_WINDOW:`${T}:${T+7*24*60*M}`};
+ const recordOnly=await runOutcomeHour426({now:T+5*M,env,read:()=>assert.fail('read'),write:()=>assert.fail('write')});assert.equal(recordOnly.state,'DISABLED');
+ const expired=await runOutcomeHour426({now:T+7*24*60*M,env:{...env,WEEX_LEARN_426_EVALUATE:'true'},read:()=>assert.fail('read'),write:()=>assert.fail('write')});assert.equal(expired.state,'DISABLED');
 });
 test('a later SHORT conflicts with earlier LONG canonical lifecycle without erasing its identity',async()=>{
  const {stepCanonicalLifecycle}=await import('../lib/canonical-decision.mjs');

@@ -14,7 +14,7 @@ This branch is not an active release. Automatic Git deployment is disabled for t
 - EUR-only active evidence with currency, time bounds, models, fees, open risk and history. Legacy USD evidence stays labeled and separate. No new ASTRA model trigger/quota. Incident monitoring remains on the existing active account.
 
 ## Flags (all disabled unless separately authorized)
-- `WEEX_LEARN_426_RECORD=true`: immutable journal in production only.
+- `WEEX_LEARN_426_RECORD_WINDOW=<epoch-ms-start>:<epoch-ms-end>`: immutable journal in production only, exact minute-aligned owner-approved period, at most seven days. The legacy boolean alone cannot enable recording; `WEEX_LEARN_426_RECORD=false` disables even a valid window on a new deployment. Missing, malformed, future and expired windows fail closed. No more than 10,080 unique minute objects or 5,160,960,000 bytes for a seven-day window; no catch-up writes or new schedules. `opportunityRecord426` in evolution status shows the window and configured bounds, not actual storage utilization. Actual bytes and coverage are checked against runtime logs and the private store.
 - `WEEX_LEARN_426_EVALUATE=true`: requires RECORD. Hourly path diagnostics.
 - `WEEX_LEARN_426_RETRY_SETUP=true`: opt-in bounded retry, exact eligibility and hash evidence mandatory.
 - `WEEX_LEARN_426_PROMOTE`: intentionally not connected to production. No promotion or activation is implemented; owner authorization and hash-bound validation are required before wiring any change of active policy.
