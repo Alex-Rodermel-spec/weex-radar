@@ -81,3 +81,25 @@ try:
     raise AssertionError("incorrect parity count accepted")
 except ValueError:
     pass
+
+
+# #426: frozen finite managed-policy TRAIN grid; incomplete positions cannot
+# win, no HOLDOUT observations enter the optimizer.
+path = Path(__file__).with_name("weex-optuna-managed-426.py")
+spec = importlib.util.spec_from_file_location("weex_optuna_426", path)
+managed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(managed)
+a = dict(net=-2, stress1_5=-3, drawdown=4, opportunities=5, open=0, pending=0)
+b = dict(a, net=2, stress1_5=1, drawdown=3)
+c = dict(b, net=6, stress1_5=4, open=1)
+d = dict(b, net=3, stress1_5=2)
+train = dict(phase="TRAIN", holdoutExposed=False, ordersSent=0, arms=dict(A=a, B=b, C=c, D=d))
+choice = managed.train_select(train)
+assert choice["candidate"] == "D" and choice["trials"] == 3 and not choice["automaticPromotion"]
+assert managed.train_select(dict(train, arms=dict(A=a, B=a, C=a, D=a)))["candidate"] is None
+try:
+    managed.train_select(dict(train, holdoutExposed=True))
+    raise AssertionError("HOLDOUT entered Optuna")
+except ValueError:
+    pass
+print("OPTUNA 4.6.0: #426 TRAIN-only fixed grid, open positions and HOLDOUT leakage blocked.")

@@ -123,3 +123,24 @@ test('waiting worker rejects stale or earlier epoch metadata without launch',asy
  const r=await cloudCron385({now,env,...store,sdk:m.sdk,statusFetch:async()=>s,privateRead:async()=>assert.fail('no TRAIN reads')});
  assert.equal(r.sourceStart,T);assert.equal(r.nextCheckAt,END+M);assert.equal(m.creates.length,0);
 });
+
+test('426 setup retry requires prior hash, stopped sandbox, absent result and different package; concurrent cron launches once',async()=>{
+ const store=storage(),m=mockSDK(store),s=study(),firstFiles=[{path:'scripts/smoke.py',content:Buffer.from('old')}];
+ const {packageHash426}=await import('../lib/optuna-cloud-385.mjs');
+ const oldHash=packageHash426(firstFiles);
+ const prior=await m.sdk.create({name:'weex-optuna-385-'+T,persistent:false,resources:{vcpus:1}});await prior.stop();
+ const initial={policy:'optuna-cloud-385-v1',state:'WORKER_BLOCKED',resultState:'STAGE_PYTHON_SMOKE',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:NOW,attempt:1,packageHash:oldHash,...flags};
+ const lock='optuna-cloud-385/claim/epoch-'+T+'.json';
+ store.m.set(CLOUD_CONTROL,JSON.stringify(initial));store.m.set(lock,JSON.stringify({sourceStart:T,packageHash:oldHash}));
+ const opt={now:NOW,env:{...env,WEEX_LEARN_426_RETRY_SETUP:'true'},...store,sdk:m.sdk,packageFiles:async()=>[{path:'scripts/smoke.py',content:Buffer.from('fixed')}],statusFetch:async()=>status(NOW,true),privateRead:async()=>({slot:END,entryExit370:s})};
+ const pair=await Promise.all([cloudCron385(opt),cloudCron385(opt)]);
+ assert.equal(m.creates.length,2);assert.ok(m.creates[1].name.endsWith('-attempt-2'));assert.ok(pair.some(x=>x.state==='WORKER_RUNNING'));
+ assert.ok(store.m.has(lock));assert.ok(store.m.has(lock.replace('.json','-attempt-2.json')));
+ assert.equal(JSON.parse(store.m.get(CLOUD_CONTROL)).attempt,2);
+});
+test('426 refuses legacy unknown package hash and does not create any sandbox',async()=>{
+ const store=storage(),m=mockSDK(store);
+ store.m.set(CLOUD_CONTROL,JSON.stringify({policy:'optuna-cloud-385-v1',state:'WORKER_BLOCKED',resultState:'STAGE_PYTHON_SMOKE',smokeVerifiedAt:T,sourceStart:T,sourceEnd:END,nextCheckAt:NOW,...flags}));
+ const r=await cloudCron385({now:NOW,env:{...env,WEEX_LEARN_426_RETRY_SETUP:'true'},...store,sdk:m.sdk,statusFetch:async()=>status(NOW,true),privateRead:async()=>assert.fail('no TRAIN read')});
+ assert.equal(r.state,'WORKER_BLOCKED');assert.equal(r.retryState,'LEGACY_PACKAGE_HASH_UNVERIFIED');assert.equal(m.creates.length,0);
+});
