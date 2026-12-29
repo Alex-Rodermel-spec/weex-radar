@@ -2,7 +2,8 @@
   "version": 2,
   "git": {
     "deploymentEnabled": {
-      "repair/weex-426-learning-cycle": false
+      "repair/weex-426-learning-cycle": false,
+      "ops/weex-426-bounded-record": false
     }
   },
   "functions": {
