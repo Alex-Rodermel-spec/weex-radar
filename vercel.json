@@ -1,5 +1,10 @@
 {
   "version": 2,
+  "git": {
+    "deploymentEnabled": {
+      "repair/weex-426-learning-cycle": false
+    }
+  },
   "functions": {
     "api/signals.mjs": {
       "maxDuration": 30
