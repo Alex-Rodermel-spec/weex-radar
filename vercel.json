@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "repair/weex-426-learning-cycle": false,
-      "ops/weex-426-bounded-record": false
+      "ops/weex-426-bounded-record": false,
+      "fix/weex-426-record-deadline": false
     }
   },
   "functions": {

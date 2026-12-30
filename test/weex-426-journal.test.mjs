@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recorder426,writeOpportunity426,validJournal426,recording426,recordingWindow426,recordingStatus426} from '../lib/opportunity-ledger-426.mjs';
+import {recorder426,writeOpportunity426,validJournal426,recording426,recordingWindow426,recordingStatus426,opportunityWriteDeadline426,opportunityPath426} from '../lib/opportunity-ledger-426.mjs';
 import {matureHour426,matureOpportunity426,runOutcomeHour426} from '../lib/opportunity-outcomes-426.mjs';
 import {create420,step420} from '../lib/paper-epoch-420.mjs';
 import {stepCanonicalTiming} from '../lib/canonical-timing.mjs';
@@ -49,6 +49,32 @@ test('recorded shadow refusal after halt does not reset or bypass ledger',()=>{
  const out=step420(s,timing,life,[],T,NOW,true,j.emit);
  assert.equal(out.active.halt,'TOTAL_DRAWDOWN');assert.equal(out.active.balance,s.active.balance);assert.deepEqual(out.active.history,s.active.history);assert.equal(out.active.pending.length,0);
  assert.equal(j.finish().events.find(e=>e.stage==='PAPER').reason,'RISK_HALT');
+});
+test('late committed checkpoint keeps original journal slot across minute boundary within invocation budget',async()=>{
+ const env={VERCEL_ENV:'production',WEEX_LEARN_426_RECORD_WINDOW:`${T}:${T+7*24*60*M}`};
+ const start=T+50000,data=rec().finish();
+ for(const now of [T+57528,T+62000]){
+  const s=writeStore();
+  const deadline=opportunityWriteDeadline426(env,T,start,now);
+  assert.equal(deadline,start+34000);
+  const result=await writeOpportunity426(data,{...s,deadline,clock:()=>now});
+  assert.equal(result.state,'SAVED');
+  assert.equal(result.slot,T);
+  assert.equal((await writeOpportunity426(data,{...s,deadline,clock:()=>now})).state,'ALREADY_EXISTS');
+  assert.deepEqual([...s.map.keys()],[opportunityPath426(T)]);
+ }
+ const late=writeStore(),now=start+34000;
+ assert.equal((await writeOpportunity426(data,{...late,deadline:opportunityWriteDeadline426(env,T,start,now),clock:()=>now})).state,'TIME_BUDGET');
+ assert.equal(late.map.size,0);
+});
+test('late journal never extends the owner window, writes after expiry or aliases another slot',async()=>{
+ const end=T+7*24*60*M,slot=end-M,start=end-10000;
+ const env={VERCEL_ENV:'production',WEEX_LEARN_426_RECORD_WINDOW:`${T}:${end}`};
+ const s=writeStore(),now=end-499,data=rec(slot).finish();
+ assert.equal(opportunityWriteDeadline426(env,slot,start,now),end);
+ assert.equal((await writeOpportunity426(data,{...s,deadline:end,clock:()=>now})).state,'TIME_BUDGET');
+ assert.equal(s.map.size,0);
+ for(const [e,t,b,n] of [[env,slot,start,end],[env,slot,start,end+1],[env,end,start,end],[env,slot,start,start-1],[env,slot,slot-M,start],[env,slot,NaN,start],[{...env,VERCEL_ENV:'preview'},slot,start,start],[{...env,WEEX_LEARN_426_RECORD:'false'},slot,start,start]])assert.equal(opportunityWriteDeadline426(e,t,b,n),null);
 });
 test('early no-plan and conflicting directions are recorded, not traded',()=>{
  const j=rec();j.canonical({inputSlot:T,decisions:[{symbol:S,rawCount:2,validCount:2,state:'NOT_READY',reasons:['DIRECTION_CONFLICT'],lineage:['one','two'],sources:['FORECAST','RADAR']}]});
